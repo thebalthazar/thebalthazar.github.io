@@ -261,3 +261,6 @@ body.telao.modo-controle { overflow: auto; font-size: 1rem; }
 .modo-controle .roteiro-relogio { margin: 0.7rem 0 0; padding-top: 0.6rem; border-top: 1px solid var(--fio); font-size: 1.1rem; }
 .modo-controle .roteiro-relogio b { font-size: 1.6em; }
 .modo-controle .roteiro-relogio span { display: block; margin: 0.2rem 0 0; }
+
+/* pergunta teste: aviso de que não vale pontos */
+.tela-nota-teste { max-width: 62rem; margin: 2.6vh 0 0; color: var(--tinta-2); font-size: calc(var(--ajuste, 1) * clamp(1.1rem, 1.7vw, 1.6rem)); line-height: 1.4; }

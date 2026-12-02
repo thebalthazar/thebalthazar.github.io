@@ -33,3 +33,7 @@
   .relatorio h2, .relatorio h3, .rel-alt { break-after: avoid; }
   .rel-tabela tr, .rel-notas li { break-inside: avoid; }
 }
+
+/* acesso pelo código do link, quando o aparelho ainda não tem o acesso guardado */
+.rel-form { max-width: 26rem; margin: 1.6rem 0 0; }
+.rel-form .botao { margin-top: 0.4rem; }

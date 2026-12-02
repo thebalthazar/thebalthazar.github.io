@@ -500,7 +500,7 @@
       '<h2 id="sobre-oficiais">Fontes oficiais da companhia</h2><p>Para conferir as informações direto na origem:</p>' + oficiaisHtml() +
       '<h2 id="sobre-aviso">Aviso</h2>' + P.aviso.map(function (t) { return "<p>" + esc(t) + "</p>"; }).join("") +
       "<h2>Como funciona</h2>" +
-      "<p>Cada pesquisa abre um tema do caso, com um resumo, números e os resultados das fontes. Na aula, a turma tem quatro minutos para ler as pesquisas neste buscador. Depois, joga pelo celular: aquecimento, cinco perguntas-relâmpago, com a resposta certa logo depois de cada uma, e um teste cego entre assistentes de IA, com os autores e o pódio no fim. Em seguida, cada pessoa vota o dilema. As regras e a pontuação estão em <a href=\"#/regras\">como funciona o jogo</a>.</p>" +
+      "<p>Cada pesquisa abre um tema do caso, com um resumo, números e os resultados das fontes. Na aula, a turma tem quatro minutos para ler as pesquisas neste buscador. Depois, joga pelo celular: uma pergunta teste, que não vale pontos, cinco perguntas-relâmpago, com a resposta certa logo depois de cada uma, e um teste cego entre assistentes de IA, com os autores e o pódio no fim. Em seguida, cada pessoa vota o dilema. As regras e a pontuação estão em <a href=\"#/regras\">como funciona o jogo</a>.</p>" +
       '<h2 id="sobre-privacidade">Privacidade</h2>' +
       "<p>O jogo pede nome e e-mail do Insper, de aluno ou de professor, só para montar o placar desta aula. O placar mostra o primeiro nome e a inicial do sobrenome. Neste aparelho, o site guarda apenas o seu nome e o código da sua sessão no jogo. Os dados da turma são apagados depois da apresentação.</p>" +
       "<h2>Método</h2><p>" + esc(G.metodo) + "</p>" +
@@ -549,7 +549,7 @@
     if (p.tipo === "decisao") return "O resultado aparece quando o apresentador encerrar a votação.";
     if (p.tipo === "quiz") return "A resposta certa aparece quando a pergunta fechar.";
     if (p.tipo === "cego") return "O resultado sai quando a votação fechar, com os autores de cada resposta.";
-    return "A próxima pergunta aparece sozinha nesta tela.";
+    return "O resultado aparece no telão quando a pergunta fechar.";
   }
 
   function agoraHtml() {
@@ -604,9 +604,12 @@
       '<dl class="conta-numeros" data-numeros>' + numerosHtml() + "</dl>" +
       '<p class="status-apoio conta-equipe" data-equipe' + (J.estado && J.estado.eu && J.estado.eu.equipe ? "" : " hidden") + ">" + AVISO_EQUIPE + "</p>" +
       '<section class="conta-agora" aria-live="polite"><h2>Agora</h2><div data-agora>' + agoraHtml() + "</div></section>" +
+      '<section class="conta-resultados" data-resultados' + (temResultados() ? "" : " hidden") + "><h2>Resultados da aula</h2>" +
+      "<p>A votação com as justificativas, os acertos e o tempo de resposta de cada pergunta e a linha do tempo da apresentação, com PDF e planilha para baixar.</p>" +
+      '<a class="botao" href="resultado.html">Abrir os resultados</a></section>' +
       '<section class="conta-como"><h2>Como funciona</h2><ol>' +
       "<li>Deixe esta página aberta. Quando o apresentador abre uma pergunta, ela aparece sozinha na sua tela.</li>" +
-      "<li>Primeiro, quatro minutos para ler as pesquisas no buscador. Depois, o jogo: aquecimento, cinco perguntas-relâmpago e teste cego. Nas perguntas-relâmpago, quem acerta mais rápido ganha mais pontos.</li>" +
+      "<li>Primeiro, quatro minutos para ler as pesquisas no buscador. Depois, o jogo: uma pergunta teste, que não vale pontos, cinco perguntas-relâmpago e teste cego. Nas perguntas-relâmpago, quem acerta mais rápido ganha mais pontos.</li>" +
       "<li>Depois de cada pergunta-relâmpago, o telão mostra a resposta certa. No fim do jogo saem os autores do teste cego e o pódio.</li>" +
       "<li>Depois do jogo, cada pessoa vota o dilema: escolha uma alternativa e justifique em uma linha.</li>" +
       '<li>As regras completas e a pontuação estão em <a href="#/regras">como funciona o jogo</a>.</li>' +
@@ -617,6 +620,11 @@
     ultimoAgora = "";
   }
 
+  // atalho para os resultados da aula: aparece para o professor (acesso de leitura) e em quem já abriu o link dele
+  function temResultados() {
+    return Boolean((J.estado && J.estado.eu && J.estado.eu.leitor) || lerLocal("gemeos.leitura"));
+  }
+
   var ultimoAgora = "";
   function atualizarAreaJogo() {
     if (rotaAtual !== "/jogo" || !J.token) return;
@@ -624,6 +632,8 @@
     if (n) n.innerHTML = numerosHtml();
     var q = el("[data-equipe]");
     if (q) q.hidden = !(J.estado && J.estado.eu && J.estado.eu.equipe);
+    var rs = el("[data-resultados]");
+    if (rs) rs.hidden = !temResultados();
     var a = el("[data-agora]");
     if (a) {
       var h = agoraHtml();
@@ -1141,6 +1151,7 @@
     if (e.tela === "resultado") return conteudoResultado(e);
 
     var html = topoPergunta(p, true);
+    if (p.tipo === "voto") html += '<p class="status-apoio">Pergunta teste: não vale pontos. Serve para testar o celular e mostrar como o jogo funciona.</p>';
     if (!J.token) {
       return html + '<p class="status-apoio">Entre no jogo para responder. Leva menos de um minuto.</p>' +
         '<a class="botao botao-principal" href="#/entrar" data-ir-entrar>Entrar no jogo</a>';
@@ -1198,6 +1209,9 @@
       html += '<p class="status-apoio">A resposta certa era: ' + esc(p.opcoes[r.correta]) + ". " + esc(r.explicacao || "") + "</p>";
     } else {
       html += '<h2 class="status-grande">' + esc(p.enunciado) + "</h2>";
+      if (p.tipo === "voto") {
+        html += '<p class="status-apoio">Pergunta teste, sem resposta certa e sem pontos. Nas perguntas-relâmpago, esta tela mostra se você acertou e quantos pontos ganhou.</p>';
+      }
       if (p.tipo === "cego") {
         html += '<p class="status-apoio">' + (r.autores ? "Os autores foram revelados." : "Os autores de cada resposta são revelados no fim da apresentação.") + "</p>";
       }

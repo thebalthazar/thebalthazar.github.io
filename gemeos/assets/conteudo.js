@@ -686,25 +686,25 @@ window.GEMEOS = {
   regras: {
     titulo: "Como funciona o jogo",
     resumo:
-      "Antes do jogo, a turma tem quatro minutos para ler as pesquisas no buscador. Depois vêm o aquecimento, cinco perguntas-relâmpago, com a resposta certa no telão logo depois de cada uma, e o teste cego. No fim do jogo saem os autores do teste cego e o pódio, e em seguida cada pessoa vota o dilema.",
+      "Antes do jogo, a turma tem quatro minutos para ler as pesquisas no buscador. O jogo começa com uma pergunta teste, que não vale pontos e mostra como aparece o resultado. Depois vêm cinco perguntas-relâmpago, com a resposta certa no telão logo depois de cada uma, e o teste cego. No fim do jogo saem os autores do teste cego e o pódio, e em seguida cada pessoa vota o dilema.",
     pontuacao: [
-      { etapa: "Aquecimento", tempo: "30 segundos", pontos: "50 pontos por votar" },
+      { etapa: "Pergunta teste", tempo: "30 segundos", pontos: "Não vale pontos: serve para testar o celular" },
       { etapa: "Perguntas-relâmpago (5)", tempo: "20 segundos cada", pontos: "Certa: 500 pontos, mais até 500 pela rapidez. Errada: 0" },
       { etapa: "Teste cego", tempo: "60 segundos", pontos: "100 pontos por votar" },
     ],
     itens: [
       "A rapidez conta só nas perguntas-relâmpago. O bônus cai de forma contínua ao longo dos 20 segundos: quem acerta logo no início leva perto de 1.000 pontos, e quem acerta no último segundo leva 500.",
-      "Nas perguntas-relâmpago, a resposta só vale dentro do tempo. No aquecimento e no teste cego, vale enquanto a pergunta estiver aberta.",
+      "Nas perguntas-relâmpago, a resposta só vale dentro do tempo. Na pergunta teste e no teste cego, vale enquanto a pergunta estiver aberta.",
       "Cada pessoa responde uma vez por pergunta, e a resposta não pode ser trocada depois de enviada.",
-      "No aquecimento e no teste cego não há resposta certa: os pontos são pela participação.",
+      "Na pergunta teste e no teste cego não há resposta certa. A pergunta teste não vale pontos, e o teste cego vale pela participação.",
       "Depois de cada pergunta-relâmpago, o telão mostra a resposta certa. No fim do jogo saem os autores do teste cego e o pódio. Quem tem a mesma pontuação divide a posição.",
       "A votação do dilema é individual, vem depois do resultado e não vale pontos.",
       "Para jogar, use o seu e-mail do Insper: de aluno, terminado em @al.insper.edu.br, ou de professor, terminado em @insper.edu.br. O placar mostra o primeiro nome e a inicial do sobrenome, e os dados são apagados depois da aula.",
     ],
     telao: [
-      "Aquecimento, cinco perguntas-relâmpago e teste cego.",
+      "Pergunta teste, cinco perguntas-relâmpago e teste cego.",
       "Pergunta-relâmpago: 20 segundos. A certa vale 500 pontos, mais até 500 pela rapidez.",
-      "Aquecimento e teste cego: pontos por participar.",
+      "A pergunta teste não vale pontos. O teste cego vale pontos por participar.",
       "Uma resposta por pergunta. A resposta certa aparece logo depois de cada pergunta-relâmpago.",
     ],
   },

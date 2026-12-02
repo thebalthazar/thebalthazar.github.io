@@ -67,7 +67,8 @@
     { tela: "espera", rotulo: "Entrada no jogo: QR code e código da sala" },
     { tela: "leitura", rotulo: "Leitura do caso no buscador: 4 minutos, com o cronômetro" },
     { tela: "regras", rotulo: "Regras do jogo" },
-    abrir("aquecimento", "o aquecimento"),
+    abrir("aquecimento", "a pergunta teste (não vale pontos)"),
+    { tela: "resultado", pergunta: "aquecimento", rotulo: "Resultado da pergunta teste: exemplo da tela de resposta" },
     abrir("q1", "a pergunta-relâmpago 1"), certa("q1", 1),
     abrir("q2", "a pergunta-relâmpago 2"), certa("q2", 2),
     abrir("q3", "a pergunta-relâmpago 3"), certa("q3", 3),
@@ -366,6 +367,7 @@
       html += '<h1 class="tela-enunciado">' + esc(p.enunciado) + '</h1><ol class="tela-opcoes">' + p.opcoes.map(function (o, i) {
         return '<li><span class="letra">' + letra(i) + "</span><span>" + esc(o.replace(/^[A-D]\.\s*/, "")) + "</span></li>";
       }).join("") + "</ol>";
+      if (p.tipo === "voto") html += '<p class="tela-nota-teste">Pergunta teste: não vale pontos. Serve para testar o celular antes das perguntas-relâmpago.</p>';
     }
     return html + "</div>" + rodapeTela(respostasTexto());
   }
@@ -384,6 +386,10 @@
       }).join("") + "</ul></div>";
     if (p.tipo === "quiz") {
       html += '<p class="tela-explicacao">A resposta certa era ' + esc(p.opcoes[r.correta]) + ". " + esc(r.explicacao || "") + "</p>";
+    }
+    if (p.tipo === "voto") {
+      html += '<p class="tela-explicacao">Pergunta teste, sem resposta certa e sem pontos. É assim que aparece o resultado de cada pergunta: ' +
+        "nas perguntas-relâmpago, a resposta certa vem em verde, com a explicação.</p>";
     }
     if (dividida) {
       var grupos = p.opcoes.map(function (o, i) {

@@ -65,10 +65,30 @@
     return tentar(0);
   }
 
-  if (!API) { aviso("O endereço do servidor do jogo não está configurado."); return; }
-  if (!chave && !leitura) {
-    aviso('Abra esta página pelo link de acesso aos resultados ou, no caso do Grupo 7, entre primeiro na <a href="telao.html">área do apresentador</a> neste navegador.');
-    return;
+  // Sem acesso neste aparelho: o professor digita uma vez o código que está no fim do link do e-mail.
+  function pedirCodigo(msg) {
+    alvo.innerHTML = '<header class="rel-topo"><img class="rel-logo" src="assets/logo-gemeos.svg" width="2924" height="896" alt="gêmeos">' +
+      "<h1>Resultados da aula</h1>" +
+      '<p class="rel-sub">Abra pelo link de acesso que o Grupo 7 enviou por e-mail ou digite o código que aparece no fim do link, depois de acesso=. ' +
+      "O código fica guardado neste aparelho.</p></header>" +
+      '<form class="conta-form rel-form" data-acesso novalidate><label class="campo"><span>Código de acesso</span>' +
+      '<input name="codigo" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="40" required></label>' +
+      '<button class="botao botao-principal" type="submit">Abrir os resultados</button>' +
+      '<p class="mensagem mensagem-erro" role="alert"' + (msg ? "" : " hidden") + ">" + esc(msg || "") + "</p></form>" +
+      '<p class="rel-nota">Integrantes do Grupo 7: entrem antes na <a href="telao.html">área do apresentador</a> neste navegador.</p>';
+    var f = alvo.querySelector("[data-acesso]");
+    f.addEventListener("submit", function (ev) {
+      ev.preventDefault();
+      var codigo = f.codigo.value.trim();
+      if (!codigo) { f.codigo.focus(); return; }
+      leitura = codigo;
+      gravarLocal("gemeos.leitura", codigo);
+      parar = false;
+      dados = null;
+      assinatura = "";
+      alvo.innerHTML = "<p>Carregando os resultados…</p>";
+      ciclo();
+    });
   }
 
   var dados = null;
@@ -91,9 +111,10 @@
         parar = true;
         if (e.leitura) {
           gravarLocal("gemeos.leitura", "");
-          aviso("Este link de acesso aos resultados não confere mais. Peça um novo link ao Grupo 7.");
+          leitura = "";
+          pedirCodigo("Este código de acesso não confere. Confira o link no e-mail do Grupo 7.");
         } else {
-          aviso('O acesso não confere. Entre de novo na <a href="telao.html">área do apresentador</a> e abra esta página outra vez.');
+          pedirCodigo("O acesso do apresentador não confere. Entre de novo na área do apresentador, ou use o código de acesso.");
         }
         return;
       }
@@ -131,7 +152,7 @@
         if (p.tipo === "quiz") return "Resposta certa da " + minusculaInicial(p.titulo);
         if (p.tipo === "cego") return "Resultado do teste cego";
         if (p.tipo === "decisao") return "Resultado da votação";
-        return "Resultado do " + minusculaInicial(p.titulo);
+        return "Resultado da " + minusculaInicial(p.titulo);
       case "placar": return "Placar";
       case "podio": return "Pódio";
       case "caso": return "Pesquisa no telão: " + (porCapitulo[v.capitulo] ? porCapitulo[v.capitulo].consulta : v.capitulo);
@@ -253,7 +274,7 @@
     if (aq) {
       var ca = contagem(aq);
       var ta = lista("aquecimento").length;
-      html += "<section><h2>" + esc(aq.titulo) + '</h2><p class="rel-enunciado">' + esc(aq.enunciado) + "</p>" +
+      html += "<section><h2>" + esc(aq.titulo) + '</h2><p class="rel-enunciado">' + esc(aq.enunciado) + " Não vale pontos: serve para testar o celular.</p>" +
         tabela(["Resposta", "Votos", "%"], aq.opcoes.map(function (o, i) { return [esc(o), num(fmt(ca[i])), num(pct(ca[i], ta))]; })) + "</section>";
     }
 
@@ -364,5 +385,7 @@
     }).join("") + "</tbody></table>";
   }
 
-  ciclo();
+  if (!API) aviso("O endereço do servidor do jogo não está configurado.");
+  else if (!chave && !leitura) pedirCodigo("");
+  else ciclo();
 })();

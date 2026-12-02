@@ -501,6 +501,10 @@ h1.marca { margin: 0; }
 .conta-agora { padding: 0 0 1.6rem; border-bottom: 1px solid var(--fio); }
 .conta-agora h2, .conta-como h2 { margin: 0 0 0.4rem; color: var(--tinta-2); font-size: 0.875rem; font-weight: 400; }
 .agora-texto { margin: 0 0 0.9rem; font-size: 1.15rem; }
+.conta-resultados { padding: 1.4rem 0 1.6rem; border-bottom: 1px solid var(--fio); }
+.conta-resultados[hidden] { display: none; }
+.conta-resultados h2 { margin: 0 0 0.4rem; color: var(--tinta-2); font-size: 0.875rem; font-weight: 400; }
+.conta-resultados p { margin: 0 0 0.9rem; color: var(--tinta-3); }
 .conta-como { padding: 1.4rem 0 0; }
 .conta-como ol { margin: 0; padding-left: 1.2rem; color: var(--tinta-3); }
 .conta-como li { margin: 0 0 0.45rem; }
