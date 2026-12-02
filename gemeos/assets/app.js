@@ -532,11 +532,13 @@
     }
   }
 
+  var AVISO_EQUIPE = "Você está no jogo como integrante do Grupo 7: suas respostas não entram no contador, nos resultados nem no placar.";
+
   function numerosHtml() {
     var e = J.estado;
     var eu = e && e.eu;
     return "<div><dt>Pontos</dt><dd>" + (eu ? fmt(eu.pontos) : "0") + "</dd></div>" +
-      "<div><dt>Posição</dt><dd>" + (eu ? eu.posicao + "º <small>de " + fmt(eu.de) + "</small>" : "…") + "</dd></div>" +
+      "<div><dt>Posição</dt><dd>" + (eu ? (eu.equipe ? "Grupo 7" : eu.posicao + "º <small>de " + fmt(eu.de) + "</small>") : "…") + "</dd></div>" +
       "<div><dt>Participantes</dt><dd>" + (e ? fmt(e.jogadores) : "…") + "</dd></div>";
   }
 
@@ -578,6 +580,7 @@
       (J.recemEntrou ? '<p class="conta-confirmacao" role="status">Pronto. Você está no jogo.</p>' : "") +
       "<h1>Olá, " + esc(primeiroNome(J.nome)) + ".</h1>" +
       '<dl class="conta-numeros" data-numeros>' + numerosHtml() + "</dl>" +
+      '<p class="status-apoio conta-equipe" data-equipe' + (J.estado && J.estado.eu && J.estado.eu.equipe ? "" : " hidden") + ">" + AVISO_EQUIPE + "</p>" +
       '<section class="conta-agora" aria-live="polite"><h2>Agora</h2><div data-agora>' + agoraHtml() + "</div></section>" +
       '<section class="conta-como"><h2>Como funciona</h2><ol>' +
       "<li>Deixe esta página aberta. Quando o apresentador abre uma pergunta, ela aparece sozinha na sua tela.</li>" +
@@ -597,6 +600,8 @@
     if (rotaAtual !== "/jogo" || !J.token) return;
     var n = el("[data-numeros]");
     if (n) n.innerHTML = numerosHtml();
+    var q = el("[data-equipe]");
+    if (q) q.hidden = !(J.estado && J.estado.eu && J.estado.eu.equipe);
     var a = el("[data-agora]");
     if (a) {
       var h = agoraHtml();
@@ -1158,7 +1163,8 @@
         return '<li><p class="nota-autor">' + esc(n.nome) + ", " + esc(p.opcoes[n.escolha]) + "</p><p>" + esc(n.nota) + "</p></li>";
       }).join("") + "</ul>";
     }
-    if (e.eu) html += '<p class="status-apoio" style="margin-top:1.4rem">Você soma ' + fmt(e.eu.pontos) + " pontos e está em " + e.eu.posicao + "º lugar entre " + e.eu.de + ".</p>";
+    if (e.eu && e.eu.equipe) html += '<p class="status-apoio" style="margin-top:1.4rem">' + AVISO_EQUIPE + "</p>";
+    else if (e.eu) html += '<p class="status-apoio" style="margin-top:1.4rem">Você soma ' + fmt(e.eu.pontos) + " pontos e está em " + e.eu.posicao + "º lugar entre " + e.eu.de + ".</p>";
     return html;
   }
 
@@ -1167,7 +1173,8 @@
     var lista = (e.placar || []).slice(0, podio ? 3 : 10);
     var html = '<p class="pergunta-titulo"><span>' + (podio ? "Fim do jogo" : "Placar") + "</span></p>" +
       '<h2 class="status-grande">' + (podio ? "Pódio" : "Os 10 primeiros") + "</h2>";
-    if (e.eu) html += '<p class="status-apoio">Você está em ' + e.eu.posicao + "º lugar entre " + e.eu.de + ", com " + fmt(e.eu.pontos) + " pontos.</p>";
+    if (e.eu && e.eu.equipe) html += '<p class="status-apoio">' + AVISO_EQUIPE + "</p>";
+    else if (e.eu) html += '<p class="status-apoio">Você está em ' + e.eu.posicao + "º lugar entre " + e.eu.de + ", com " + fmt(e.eu.pontos) + " pontos.</p>";
     if (e.eu && typeof e.eu.acertos === "number" && e.eu.relampago) {
       html += '<p class="status-apoio">Perguntas-relâmpago: ' + e.eu.acertos + (e.eu.acertos === 1 ? " acerto" : " acertos") + " de " + e.eu.relampago + ".</p>";
     }

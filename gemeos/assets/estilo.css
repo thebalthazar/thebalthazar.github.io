@@ -770,3 +770,7 @@ html.modo-telao { font-size: 137.5%; }
   .topo, .abas-busca, .jogo-barra, .painel, .inicio-botoes, .busca, .rodape { display: none !important; }
   body { font-size: 11pt; }
 }
+
+/* aviso para integrantes do Grupo 7 na área do participante */
+.conta-equipe { margin: 0 0 1.6rem; padding-top: 0.8rem; border-top: 1px solid var(--fio); }
+.conta-equipe[hidden] { display: none; }

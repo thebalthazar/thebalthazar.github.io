@@ -411,7 +411,8 @@
     if (!conectado) return "Sem conexão com o servidor do jogo. Tentando de novo.";
     var e = estado, p = e.pergunta;
     if (e.tela === "espera") {
-      return fmt(e.jogadores) + (e.jogadores === 1 ? " participante" : " participantes") + " na sala" + (painel ? " " + painel.sala : "") + ".";
+      return fmt(e.jogadores) + (e.jogadores === 1 ? " participante" : " participantes") + " na sala" + (painel ? " " + painel.sala : "") +
+        (painel && painel.equipe ? ", sem contar " + fmt(painel.equipe) + " do Grupo 7" : "") + ".";
     }
     if (e.tela === "aberta" && p) {
       var s = segundosRestantes();
