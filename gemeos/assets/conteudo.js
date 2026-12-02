@@ -686,7 +686,7 @@ window.GEMEOS = {
   regras: {
     titulo: "Como funciona o jogo",
     resumo:
-      "O jogo vem depois da apresentação do caso: aquecimento, cinco perguntas-relâmpago e teste cego, em sequência, sem resultado entre uma pergunta e outra. O resultado sai no fim do jogo, e em seguida vem a votação do dilema.",
+      "Antes do jogo, a turma tem cinco minutos para ler as pesquisas no buscador. Depois vêm o aquecimento, cinco perguntas-relâmpago e o teste cego, em sequência, sem resultado entre uma pergunta e outra. O resultado sai no fim do jogo, e em seguida cada pessoa vota o dilema.",
     pontuacao: [
       { etapa: "Aquecimento", tempo: "30 segundos", pontos: "50 pontos por votar" },
       { etapa: "Perguntas-relâmpago (5)", tempo: "20 segundos cada", pontos: "Certa: 500 pontos, mais até 500 pela rapidez. Errada: 0" },
@@ -698,7 +698,7 @@ window.GEMEOS = {
       "Cada pessoa responde uma vez por pergunta, e a resposta não pode ser trocada depois de enviada.",
       "No aquecimento e no teste cego não há resposta certa: os pontos são pela participação.",
       "O resultado sai no fim do jogo, com os autores do teste cego e o pódio. Quem tem a mesma pontuação divide a posição.",
-      "A votação do dilema vem depois do resultado e não vale pontos.",
+      "A votação do dilema é individual, vem depois do resultado e não vale pontos.",
       "Para jogar, use o seu e-mail do Insper: de aluno, terminado em @al.insper.edu.br, ou de professor, terminado em @insper.edu.br. O placar mostra o primeiro nome e a inicial do sobrenome, e os dados são apagados depois da aula.",
     ],
     telao: [
@@ -719,14 +719,14 @@ window.GEMEOS = {
       "O formato é uma provocação. O buscador, produto que fez do Google o que ele é, vira a ferramenta para contar a história do próprio Google na corrida da IA. Cada pesquisa abre um tema, com um resumo, números e os resultados das fontes, e a turma participa pelo celular.",
       "A pergunta final é de gestão de pessoas: que estratégia transforma o Google em empresa de IA sem perder quem faz a IA?",
     ],
-    pautaResumo: "25 minutos em 2 de dezembro de 2026: 10 de apresentação, 5 para os grupos responderem ao dilema e 10 de discussão conduzida pelo Grupo 7.",
+    pautaResumo: "25 minutos em 2 de dezembro de 2026: abertura, cinco minutos de leitura no buscador, o jogo, o dilema com votação individual pelo celular e a discussão conduzida pelo Grupo 7.",
     pauta: [
-      { tempo: "0 a 1 min", titulo: "Abertura", texto: "QR code e cadastro, com os nomes de quem entra no telão." },
-      { tempo: "1 a 4 min", titulo: "O caso no buscador", texto: "as sete pesquisas, com números e gráficos, apresentadas no próprio site." },
-      { tempo: "4 a 9 min", titulo: "O jogo", texto: "regras, aquecimento, cinco perguntas-relâmpago e teste cego, em sequência, com comentários rápidos." },
-      { tempo: "9 a 10 min", titulo: "Resultado e dilema", texto: "autores do teste cego, pódio e a pergunta que fecha a apresentação." },
-      { tempo: "10 a 15 min", titulo: "Os grupos respondem", texto: "cada participante escolhe uma estratégia e justifica, pelo celular." },
-      { tempo: "15 a 25 min", titulo: "Discussão conduzida", texto: "resultado da votação e recomendação do Grupo 7." },
+      { tempo: "0 a 2 min", titulo: "Abertura", texto: "breve introdução do projeto, com o QR code do jogo no telão." },
+      { tempo: "2 a 7 min", titulo: "Leitura no buscador", texto: "cinco minutos para ler as pesquisas no celular e entrar no jogo, com o cronômetro no telão." },
+      { tempo: "7 a 12 min", titulo: "O jogo", texto: "regras, aquecimento, cinco perguntas-relâmpago e teste cego, em sequência." },
+      { tempo: "12 a 14 min", titulo: "Resultado e dilema", texto: "autores do teste cego, pódio e a pergunta do dilema." },
+      { tempo: "14 a 17 min", titulo: "A turma vota", texto: "cada pessoa escolhe uma estratégia no celular e justifica em uma linha." },
+      { tempo: "17 a 25 min", titulo: "Discussão conduzida", texto: "resultado da votação e recomendação do Grupo 7." },
     ],
     ia: [
       ["Claude (Anthropic)", "apoio à pesquisa e à conferência das fontes, rascunhos dos textos, construção do site, do jogo e da versão escrita"],

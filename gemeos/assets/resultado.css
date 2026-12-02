@@ -1,0 +1,29 @@
+/* Resultados da aula para o professor: página de leitura e impressão, com fios finos e sem caixas */
+.relatorio-pagina { max-width: 50rem; margin: 0 auto; padding: 2.4rem 1.4rem 4rem; color: var(--tinta); }
+.rel-topo { margin: 0 0 1.4rem; padding: 0 0 1.2rem; border-bottom: 1px solid var(--tinta); }
+.rel-logo { display: block; width: 8.5rem; height: auto; margin: 0 0 1.1rem; }
+.relatorio h1 { margin: 0 0 0.4rem; font-family: var(--serif); font-size: 2.1rem; font-weight: 500; line-height: 1.15; }
+.rel-sub { margin: 0; color: var(--tinta-2); line-height: 1.5; }
+.rel-acoes { display: flex; flex-wrap: wrap; gap: 0.7rem; margin: 1.2rem 0 0; }
+.relatorio h2 { margin: 2.2rem 0 0.5rem; font-family: var(--serif); font-size: 1.5rem; font-weight: 500; }
+.relatorio h3 { margin: 1.5rem 0 0.3rem; font-family: var(--serif); font-size: 1.15rem; font-weight: 500; }
+.rel-enunciado { margin: 0 0 0.5rem; line-height: 1.5; }
+.rel-tabela { width: 100%; margin: 0.3rem 0 0.4rem; border-collapse: collapse; font-variant-numeric: tabular-nums; line-height: 1.4; }
+.rel-tabela th { padding: 0.35rem 0.9rem 0.35rem 0; border-bottom: 1px solid var(--tinta); font-weight: 600; text-align: left; vertical-align: bottom; }
+.rel-tabela td { padding: 0.45rem 0.9rem 0.45rem 0; border-bottom: 1px solid var(--fio); vertical-align: top; }
+.rel-tabela .num { width: 6rem; padding-right: 0; text-align: right; white-space: nowrap; }
+.rel-certa { color: var(--acerto); font-weight: 600; }
+.rel-total { margin: 0.2rem 0 0; color: var(--tinta-2); font-size: 0.95rem; line-height: 1.5; }
+.rel-alt { margin: 1rem 0 0.2rem; font-weight: 600; }
+.rel-notas { margin: 0 0 0.6rem; padding-left: 1.2rem; line-height: 1.5; }
+.rel-notas li { margin: 0 0 0.35rem; }
+.rel-autor { color: var(--tinta-2); }
+.rel-nota { margin: 2.6rem 0 0; padding-top: 0.9rem; border-top: 1px solid var(--fio); color: var(--tinta-2); font-size: 0.9rem; line-height: 1.5; }
+
+@media print {
+  @page { size: A4; margin: 16mm 18mm; }
+  .no-print { display: none !important; }
+  .relatorio-pagina { max-width: none; padding: 0; }
+  .relatorio h2, .relatorio h3, .rel-alt { break-after: avoid; }
+  .rel-tabela tr, .rel-notas li { break-inside: avoid; }
+}

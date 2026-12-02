@@ -60,7 +60,8 @@
   }
 
   var ROTEIRO = [
-    { tela: "espera", rotulo: "Tela de entrada com o QR code (depois, apresente o caso pelo buscador)" },
+    { tela: "espera", rotulo: "Tela de entrada com o QR code, durante a introdução" },
+    { tela: "leitura", rotulo: "Leitura do caso no buscador: 5 minutos, com o cronômetro" },
     { tela: "regras", rotulo: "Regras do jogo" },
     abrir("aquecimento", "o aquecimento"),
     abrir("q1", "a pergunta-relâmpago 1"),
@@ -72,8 +73,8 @@
     { tela: "resultado", pergunta: "cego1", revelar: true, rotulo: "Resultado do jogo: o teste cego, com os autores" },
     { tela: "podio", rotulo: "Resultado do jogo: o pódio" },
     { tela: "caso", capitulo: "dilema", rotulo: "Pesquisa: qual é o dilema do Google? (fim da apresentação, 10 min)" },
-    { tela: "aberta", pergunta: "decisao", rotulo: "Abrir a decisão: 5 minutos para os grupos responderem" },
-    { tela: "resultado", pergunta: "decisao", rotulo: "Resultado da decisão: início da discussão conduzida" },
+    { tela: "aberta", pergunta: "decisao", rotulo: "Abrir a votação do dilema: cada pessoa vota no celular (3 minutos)" },
+    { tela: "resultado", pergunta: "decisao", rotulo: "Resultado da votação: início da discussão conduzida" },
     { tela: "caso", capitulo: "recomendacao", liberar: true, rotulo: "Liberar a recomendação do Grupo 7 e mostrar no telão" },
   ];
 
@@ -211,7 +212,7 @@
     return fetch(API + "/api/estado", { cache: "no-store" }).then(function (r) { return r.json(); }).then(function (d) {
       estado = d;
       conectado = true;
-      if (d.tela === "aberta" && typeof d.restante === "number") {
+      if ((d.tela === "aberta" || d.tela === "leitura") && typeof d.restante === "number") {
         var novo = Date.now() + d.restante * 1000;
         if (!prazo || Math.abs(novo - prazo) > 1500) prazo = novo;
       } else {
@@ -269,6 +270,29 @@
         recentes.map(function (n) { return "<li>" + esc(n) + "</li>"; }).join("") + "</ul></div>" : "") +
       (CREDITOS ? '<p class="espera-creditos">' + esc(CREDITOS) + "</p>" : "") +
       "</div>" + '<div class="qr">' + qrSvg(linkEntrada()) + "</div></div>";
+  }
+
+  function relogio(seg) {
+    var s = Math.max(0, Math.ceil(seg));
+    return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
+  }
+
+  var LUPA = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/>' +
+    '<path d="M15.5 15.5 21 21" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
+  var TEXTO_LEITURA = "Leia as pesquisas no celular. Em cada uma, comece pela resposta em destaque e pela nota de pessoas.";
+  var FIM_LEITURA = "Tempo de leitura encerrado. O jogo vai começar.";
+
+  // Leitura do caso: o telão vira a página inicial do buscador, com o cronômetro e o QR code para entrar no jogo.
+  function telaLeitura() {
+    var sala = painel ? painel.sala : "";
+    var resta = segundosRestantes();
+    return '<div class="tela-leitura"><div class="leitura-logo">' + LOGO + "</div>" +
+      '<div class="leitura-caixa" aria-hidden="true">' + LUPA + "<span>O Google, a corrida da IA e as pessoas que fazem a IA</span></div>" +
+      '<p class="leitura-tempo' + (resta ? "" : " esgotado") + '" data-tempo-leitura>' + relogio(resta) + "</p>" +
+      '<p class="leitura-texto" data-leitura-texto>' + (resta ? TEXTO_LEITURA : FIM_LEITURA) + "</p>" +
+      '<div class="leitura-entrar"><div class="qr">' + qrSvg(linkEntrada()) + "</div><p>Entre no jogo: <b>" + esc(SITE_CURTO) + "</b>" +
+      (sala ? "<br>Código da sala: <b>" + esc(sala) + "</b>" : "") + "<br>" + fmt(estado.jogadores) +
+      (estado.jogadores === 1 ? " participante" : " participantes") + "</p></div></div>";
   }
 
   function telaRegras() {
@@ -376,7 +400,7 @@
     tela.hidden = false;
     var assinatura = [e.tela, e.pergunta ? e.pergunta.id : "", e.pergunta && e.pergunta.textos ? e.pergunta.textos.join("¦").length : "",
       e.resultado ? JSON.stringify(e.resultado) : "", e.placar ? JSON.stringify(e.placar) : "",
-      e.tela === "espera" ? e.jogadores + ":" + (e.recentes || []).join(",") : "", painel ? painel.sala : ""].join("|");
+      e.tela === "espera" || e.tela === "leitura" ? e.jogadores + ":" + (e.recentes || []).join(",") : "", painel ? painel.sala : ""].join("|");
     if (assinatura !== assinaturaTela) {
       assinaturaTela = assinatura;
       if (e.tela === "aberta" && e.pergunta) tela.innerHTML = telaAberta(e.pergunta);
@@ -384,6 +408,7 @@
       else if (e.tela === "placar") tela.innerHTML = telaPlacar(e.placar || []);
       else if (e.tela === "podio") tela.innerHTML = telaPodio(e.placar || []);
       else if (e.tela === "regras") tela.innerHTML = telaRegras();
+      else if (e.tela === "leitura") tela.innerHTML = telaLeitura();
       else tela.innerHTML = telaEspera();
       ajustarTela();
     }
@@ -430,6 +455,16 @@
   function marcarTempo() {
     var t = tela.querySelector("[data-tempo]");
     if (t) t.textContent = prazo ? segundosRestantes() + " s" : "";
+    var tl = tela.querySelector("[data-tempo-leitura]");
+    if (tl && estado && estado.tela === "leitura") {
+      var r = segundosRestantes();
+      tl.textContent = relogio(r);
+      tl.classList.toggle("final", r > 0 && r <= 30);
+      tl.classList.toggle("esgotado", r === 0);
+      var tx = tela.querySelector("[data-leitura-texto]");
+      if (tx) tx.textContent = r ? TEXTO_LEITURA : FIM_LEITURA;
+      detalheEl.textContent = descricaoEstado();
+    }
     if (estado && estado.tela === "aberta") detalheEl.textContent = descricaoEstado();
   }
 
@@ -459,6 +494,12 @@
     }
     if (e.tela === "placar" || e.tela === "podio") return fmt(e.jogadores) + " participantes.";
     if (e.tela === "regras") return "O telão mostra as regras do jogo. " + fmt(e.jogadores) + " participantes.";
+    if (e.tela === "leitura") {
+      var rl = segundosRestantes();
+      return (rl ? "Leitura do caso: faltam " + relogio(rl) + ". " : "Leitura do caso encerrada. Avance para as regras do jogo. ") +
+        fmt(e.jogadores) + (e.jogadores === 1 ? " participante" : " participantes") +
+        (painel && painel.equipe ? ", sem contar " + fmt(painel.equipe) + " do Grupo 7" : "") + ".";
+    }
     if (e.tela === "caso") return "O telão mostra a pesquisa do caso. Role a página com o mouse, se precisar.";
     return "";
   }

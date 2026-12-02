@@ -201,3 +201,18 @@ body.telao.modo-controle { overflow: auto; font-size: 1rem; }
 
 /* ajuste automático: em projetores de resolução menor, o conteúdo encolhe até caber (telao.js, ajustarTela) */
 .tela .tela-corpo { --ajuste: 1; }
+
+/* leitura do caso: página inicial do buscador, com cronômetro e QR code */
+.tela-leitura { display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100%; text-align: center; }
+.leitura-logo { line-height: 0; }
+.leitura-logo img { display: block; width: min(30vw, 46vh); height: auto; }
+.leitura-caixa { display: flex; align-items: center; gap: 1rem; width: min(58vw, 54rem); height: min(4.4rem, 8vh); margin: 3.2vh 0 0; padding: 0 1.6rem; border: 1px solid var(--fio-forte); border-radius: 2.2rem; color: var(--tinta-2); font-size: clamp(1rem, min(1.6vw, 2.8vh), 1.55rem); text-align: left; }
+.leitura-caixa svg { flex: none; width: 1.3em; height: 1.3em; }
+.leitura-caixa span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.leitura-tempo { margin: 3vh 0 0; font-family: var(--serif); font-size: min(11vw, 19vh); font-weight: 500; line-height: 1; color: var(--tinta); font-variant-numeric: tabular-nums; }
+.leitura-tempo.final, .leitura-tempo.esgotado { color: var(--destaque); }
+.leitura-texto { max-width: 52rem; margin: 2vh 0 0; color: var(--tinta-2); font-size: clamp(1.05rem, min(1.6vw, 2.9vh), 1.6rem); line-height: 1.4; }
+.leitura-entrar { display: flex; align-items: center; gap: 2vw; margin: 3.2vh 0 0; padding-top: 2.4vh; border-top: 1px solid var(--fio); text-align: left; }
+.leitura-entrar .qr svg { display: block; width: min(12vw, 20vh); height: auto; }
+.leitura-entrar p { margin: 0; color: var(--tinta-2); font-size: clamp(1rem, min(1.4vw, 2.5vh), 1.4rem); line-height: 1.45; }
+.leitura-entrar b { color: var(--tinta); }

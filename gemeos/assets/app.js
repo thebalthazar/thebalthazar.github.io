@@ -498,7 +498,7 @@
       '<h2 id="sobre-oficiais">Fontes oficiais da companhia</h2><p>Para conferir as informações direto na origem:</p>' + oficiaisHtml() +
       '<h2 id="sobre-aviso">Aviso</h2>' + P.aviso.map(function (t) { return "<p>" + esc(t) + "</p>"; }).join("") +
       "<h2>Como funciona</h2>" +
-      "<p>Cada pesquisa abre um tema do caso, com um resumo, números e os resultados das fontes. Na apresentação, o Grupo 7 mostra o caso pelo próprio buscador. Depois, a turma joga pelo celular: aquecimento, cinco perguntas-relâmpago e um teste cego entre assistentes de IA, em sequência, com o resultado no fim. Em seguida, vem a votação do dilema. As regras e a pontuação estão em <a href=\"#/regras\">como funciona o jogo</a>.</p>" +
+      "<p>Cada pesquisa abre um tema do caso, com um resumo, números e os resultados das fontes. Na aula, a turma tem cinco minutos para ler as pesquisas neste buscador. Depois, joga pelo celular: aquecimento, cinco perguntas-relâmpago e um teste cego entre assistentes de IA, em sequência, com o resultado no fim. Em seguida, cada pessoa vota o dilema. As regras e a pontuação estão em <a href=\"#/regras\">como funciona o jogo</a>.</p>" +
       '<h2 id="sobre-privacidade">Privacidade</h2>' +
       "<p>O jogo pede nome e e-mail do Insper, de aluno ou de professor, só para montar o placar desta aula. O placar mostra o primeiro nome e a inicial do sobrenome. Neste aparelho, o site guarda apenas o seu nome e o código da sua sessão no jogo. Os dados da turma são apagados depois da apresentação.</p>" +
       "<h2>Método</h2><p>" + esc(G.metodo) + "</p>" +
@@ -522,7 +522,7 @@
     document.title = "Entrar no jogo: Gêmeos";
     app.innerHTML = cabecalho("", "jogo") + '<main class="conta-pagina" id="conteudo">' +
       "<h1>Entrar no jogo</h1>" +
-      '<p class="conta-intro">Depois da apresentação do caso, as perguntas aparecem aqui na sua tela, uma depois da outra. Nas perguntas-relâmpago, quem acerta mais rápido ganha mais pontos. <a href="#/regras">Veja as regras e a pontuação</a>.</p>' +
+      '<p class="conta-intro">Depois da leitura do caso, as perguntas aparecem aqui na sua tela, uma depois da outra. Nas perguntas-relâmpago, quem acerta mais rápido ganha mais pontos. <a href="#/regras">Veja as regras e a pontuação</a>.</p>' +
       (API ? formEntrarHtml(sala) : '<p class="status-apoio">O jogo não está disponível neste endereço.</p>') +
       "</main>" + rodape();
     var f = el("#form-entrar");
@@ -563,6 +563,12 @@
     if (e.tela === "caso" && e.capitulo && porId[e.capitulo]) {
       return '<p class="agora-texto">No telão: ' + esc(porId[e.capitulo].consulta) + '</p><a class="botao" href="' + linkCap(e.capitulo) + '">Acompanhar no celular</a>';
     }
+    if (e.tela === "leitura") {
+      return '<p class="agora-texto">Tempo de leitura: <b data-leitura></b></p>' +
+        '<p class="status-apoio">Leia as pesquisas do caso no buscador. Em cada uma, comece pela resposta em destaque e pela nota de pessoas. ' +
+        "Quando o tempo acabar, o jogo começa e as perguntas aparecem sozinhas nesta página.</p>" +
+        '<a class="botao" href="#/">Ler as pesquisas</a>';
+    }
     if (e.tela === "regras") {
       return '<p class="agora-texto">O jogo vai começar.</p><p class="status-apoio">Deixe esta página aberta: as perguntas aparecem sozinhas, uma depois da outra.</p>' +
         '<a class="botao" href="#/regras">Ver as regras e a pontuação</a>';
@@ -584,9 +590,9 @@
       '<section class="conta-agora" aria-live="polite"><h2>Agora</h2><div data-agora>' + agoraHtml() + "</div></section>" +
       '<section class="conta-como"><h2>Como funciona</h2><ol>' +
       "<li>Deixe esta página aberta. Quando o apresentador abre uma pergunta, ela aparece sozinha na sua tela.</li>" +
-      "<li>O jogo vem depois da apresentação: aquecimento, cinco perguntas-relâmpago e teste cego, em sequência. Nas perguntas-relâmpago, quem acerta mais rápido ganha mais pontos.</li>" +
+      "<li>Primeiro, cinco minutos para ler as pesquisas no buscador. Depois, o jogo: aquecimento, cinco perguntas-relâmpago e teste cego, em sequência. Nas perguntas-relâmpago, quem acerta mais rápido ganha mais pontos.</li>" +
       "<li>O resultado sai no fim do jogo, com o pódio no telão.</li>" +
-      "<li>Depois do jogo, a turma vota o dilema: escolha uma alternativa e justifique em uma linha.</li>" +
+      "<li>Depois do jogo, cada pessoa vota o dilema: escolha uma alternativa e justifique em uma linha.</li>" +
       '<li>As regras completas e a pontuação estão em <a href="#/regras">como funciona o jogo</a>.</li>' +
       "</ol></section>" +
       '<p class="conta-sair"><button class="botao-texto" type="button" data-sair>Sair do jogo neste aparelho</button></p>' +
@@ -946,7 +952,7 @@
       }
       var recAntes = J.estado ? J.estado.recomendacao : null;
       J.estado = d;
-      if (d.tela === "aberta" && typeof d.restante === "number") {
+      if ((d.tela === "aberta" || d.tela === "leitura") && typeof d.restante === "number") {
         var novoPrazo = Date.now() + d.restante * 1000;
         if (!J.prazo || Math.abs(novoPrazo - J.prazo) > 1500) J.prazo = novoPrazo;
       } else {
@@ -1046,7 +1052,9 @@
       return;
     }
     if (!J.token) {
-      if (e && e.tela === "regras" && rotaAtual !== "/entrar") {
+      if (e && e.tela === "leitura" && rotaAtual !== "/entrar") {
+        mostrarBarra(textoLeitura(false), '<a class="botao botao-principal" href="#/entrar">Entrar no jogo</a>');
+      } else if (e && e.tela === "regras" && rotaAtual !== "/entrar") {
         mostrarBarra("O jogo vai começar. Entre para jogar.", '<a class="botao botao-principal" href="#/entrar">Entrar no jogo</a>');
       } else if (e && e.tela === "aberta" && rotaAtual !== "/entrar") {
         mostrarBarra("Há uma pergunta aberta. Entre no jogo para responder.", '<a class="botao botao-principal" href="#/entrar">Entrar no jogo</a>');
@@ -1056,6 +1064,7 @@
       return;
     }
     if (rotaAtual === "/jogo") { esconderBarra(); return; }
+    if (e && e.tela === "leitura") { mostrarBarra(textoLeitura(true), '<a class="botao" href="#/jogo">Sua área</a>'); return; }
     if (e && e.tela === "regras") { mostrarBarra("O jogo vai começar. Deixe esta página aberta.", '<a class="botao" href="#/regras">Regras</a>'); return; }
     if (e && e.tela === "caso" && e.capitulo && porId[e.capitulo] && location.hash !== linkCap(e.capitulo)) {
       mostrarBarra("No telão: " + porId[e.capitulo].consulta, '<a class="botao" href="' + linkCap(e.capitulo) + '">Acompanhar</a>');
@@ -1067,6 +1076,23 @@
     }
     mostrarBarra("Você está no jogo. As perguntas aparecem aqui quando o apresentador abrir.", '<a class="botao" href="#/jogo">Sua área</a>');
   }
+
+  // Leitura do caso: cronômetro no celular, na área do participante e na barra das outras páginas.
+  function restanteLeitura() { return J.prazo ? Math.max(0, Math.ceil((J.prazo - Date.now()) / 1000)) : 0; }
+  function relogioLeitura() {
+    var s = restanteLeitura();
+    return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
+  }
+  function textoLeitura(logado) {
+    if (!restanteLeitura()) return logado ? "Tempo de leitura encerrado. O jogo vai começar." : "O jogo vai começar. Entre para jogar.";
+    return "Tempo de leitura: " + relogioLeitura() + ". " + (logado ? "Depois, o jogo começa." : "Entre no jogo para participar.");
+  }
+  setInterval(function () {
+    if (!J.estado || J.estado.tela !== "leitura") return;
+    var alvos = document.querySelectorAll("[data-leitura]");
+    for (var i = 0; i < alvos.length; i++) alvos[i].textContent = relogioLeitura();
+    if (!barra.hidden && !(rotaAtual === "/entrar" && !J.token)) barraTexto.textContent = textoLeitura(Boolean(J.token));
+  }, 250);
 
   setInterval(marcarTempo, 250);
   function marcarTempo() {
