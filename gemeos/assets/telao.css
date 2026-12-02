@@ -57,33 +57,33 @@ body.telao.modo-controle { overflow: auto; font-size: 1rem; }
   max-width: 62rem;
   margin: 0 0 4vh;
   font-family: var(--serif);
-  font-size: clamp(2rem, 4.4vw, 4rem);
+  font-size: calc(var(--ajuste, 1) * clamp(2rem, 4.4vw, 4rem));
   font-weight: 500;
   line-height: 1.18;
 }
-.tela-enunciado.menor { margin-bottom: 3vh; font-size: clamp(1.4rem, 2.6vw, 2.4rem); }
+.tela-enunciado.menor { margin-bottom: 3vh; font-size: calc(var(--ajuste, 1) * clamp(1.4rem, 2.6vw, 2.4rem)); }
 .tela-opcoes { max-width: 62rem; list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--tinta); }
-.tela-opcoes li { display: flex; align-items: baseline; gap: 1.6rem; padding: 1.6vh 0; border-bottom: 1px solid var(--fio); font-size: clamp(1.4rem, 2.4vw, 2.2rem); }
+.tela-opcoes li { display: flex; align-items: baseline; gap: 1.6rem; padding: 1.6vh 0; border-bottom: 1px solid var(--fio); font-size: calc(var(--ajuste, 1) * clamp(1.4rem, 2.4vw, 2.2rem)); }
 .tela-opcoes .letra { min-width: 2.2rem; color: var(--tinta-2); font-family: var(--serif); }
 
 .tela-cego { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2.4vw; }
 .tela-cego section { padding-top: 1.2vh; border-top: 1px solid var(--tinta); }
-.tela-cego h3 { margin: 0 0 0.8vh; font-family: var(--serif); font-size: 2rem; font-weight: 500; }
-.tela-cego p { margin: 0; font-size: clamp(1.05rem, 1.5vw, 1.75rem); line-height: 1.42; white-space: pre-line; }
+.tela-cego h3 { margin: 0 0 0.8vh; font-family: var(--serif); font-size: calc(var(--ajuste, 1) * 2rem); font-weight: 500; }
+.tela-cego p { margin: 0; font-size: calc(var(--ajuste, 1) * clamp(1.05rem, 1.5vw, 1.75rem)); line-height: 1.42; white-space: pre-line; }
 
 .tela-barras { max-width: 66rem; list-style: none; margin: 0; padding: 0; }
 .tela-barras li { padding: 1.2vh 0; border-bottom: 1px solid var(--fio); }
-.tela-barras .barra-rotulo { margin-bottom: 0.7vh; font-size: clamp(1.2rem, 2vw, 1.9rem); }
+.tela-barras .barra-rotulo { margin-bottom: 0.7vh; font-size: calc(var(--ajuste, 1) * clamp(1.2rem, 2vw, 1.9rem)); }
 .tela-barras .barra { height: 1.3vh; min-height: 8px; }
 .tela-barras li.certa .barra-rotulo { color: var(--acerto); font-weight: 700; }
 .tela-barras li.certa .barra span { background: var(--acerto); }
-.tela-explicacao { max-width: 62rem; margin: 3vh 0 0; font-family: var(--serif); font-size: clamp(1.3rem, 2.1vw, 2rem); }
+.tela-explicacao { max-width: 62rem; margin: 3vh 0 0; font-family: var(--serif); font-size: calc(var(--ajuste, 1) * clamp(1.3rem, 2.1vw, 2rem)); }
 
 .tela-dividida { display: grid; grid-template-columns: 1fr 1fr; gap: 4vw; align-items: start; }
 .tela-notas { display: grid; grid-template-columns: 1fr; gap: 1.6vh; }
 .tela-notas section { padding-top: 1vh; border-top: 1px solid var(--tinta); }
-.tela-notas h3 { margin: 0 0 0.6vh; font-family: var(--serif); font-size: 1.5rem; font-weight: 500; }
-.tela-notas p { margin: 0 0 0.7vh; font-size: clamp(1rem, 1.3vw, 1.35rem); line-height: 1.35; }
+.tela-notas h3 { margin: 0 0 0.6vh; font-family: var(--serif); font-size: calc(var(--ajuste, 1) * 1.5rem); font-weight: 500; }
+.tela-notas p { margin: 0 0 0.7vh; font-size: calc(var(--ajuste, 1) * clamp(1rem, 1.3vw, 1.35rem)); line-height: 1.35; }
 .tela-notas span { color: var(--tinta-2); }
 
 .tela-espera { display: grid; grid-template-columns: 1.3fr 1fr; gap: 4vw; align-items: center; height: 100%; }
@@ -105,16 +105,16 @@ body.telao.modo-controle { overflow: auto; font-size: 1rem; }
   gap: 1.5rem;
   padding: 1vh 0;
   border-bottom: 1px solid var(--fio);
-  font-size: clamp(1.3rem, 2.2vw, 2.1rem);
+  font-size: calc(var(--ajuste, 1) * clamp(1.3rem, 2.2vw, 2.1rem));
   font-variant-numeric: tabular-nums;
 }
 .tela-placar .pos { font-family: var(--serif); }
 
 .tela-podio { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3vw; align-items: center; height: 100%; }
 .tela-podio section { padding-top: 2vh; border-top: 1px solid var(--tinta); }
-.tela-podio .pos { font-family: var(--serif); font-size: clamp(3rem, 7vw, 7rem); line-height: 1; }
-.tela-podio .nome { margin: 1vh 0 0.4vh; font-family: var(--serif); font-size: clamp(1.8rem, 3.4vw, 3.4rem); }
-.tela-podio .pts { color: var(--tinta-2); font-size: 1.6rem; font-variant-numeric: tabular-nums; }
+.tela-podio .pos { font-family: var(--serif); font-size: calc(var(--ajuste, 1) * clamp(3rem, 7vw, 7rem)); line-height: 1; }
+.tela-podio .nome { margin: 1vh 0 0.4vh; font-family: var(--serif); font-size: calc(var(--ajuste, 1) * clamp(1.8rem, 3.4vw, 3.4rem)); }
+.tela-podio .pts { color: var(--tinta-2); font-size: calc(var(--ajuste, 1) * 1.6rem); font-variant-numeric: tabular-nums; }
 .tela-podio .primeiro .pos { color: var(--destaque); }
 
 /* ---------- Controles no computador ---------- */
@@ -193,8 +193,11 @@ body.telao.modo-controle { overflow: auto; font-size: 1rem; }
 
 /* tela de regras do jogo */
 .tela-regras { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4vw; align-items: center; }
-.regras-lista { margin: 2.5vh 0 0; padding-left: 1.3em; font-size: clamp(1.4rem, 2.5vw, 2.5rem); line-height: 1.35; }
+.regras-lista { margin: 2.5vh 0 0; padding-left: 1.3em; font-size: calc(var(--ajuste, 1) * clamp(1.4rem, 2.5vw, 2.5rem)); line-height: 1.35; }
 .regras-lista li { margin: 0 0 1.8vh; }
 .regras-entrar { text-align: center; }
 .regras-entrar .qr svg { display: block; width: min(20vw, 32vh); height: auto; }
-.regras-entrar p { margin: 1.4vh 0 0; font-size: clamp(1rem, 1.4vw, 1.35rem); line-height: 1.4; color: var(--tinta-2); }
+.regras-entrar p { margin: 1.4vh 0 0; font-size: calc(var(--ajuste, 1) * clamp(1rem, 1.4vw, 1.35rem)); line-height: 1.4; color: var(--tinta-2); }
+
+/* ajuste automático: em projetores de resolução menor, o conteúdo encolhe até caber (telao.js, ajustarTela) */
+.tela .tela-corpo { --ajuste: 1; }

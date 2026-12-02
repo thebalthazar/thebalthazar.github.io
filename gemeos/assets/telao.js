@@ -385,11 +385,46 @@
       else if (e.tela === "podio") tela.innerHTML = telaPodio(e.placar || []);
       else if (e.tela === "regras") tela.innerHTML = telaRegras();
       else tela.innerHTML = telaEspera();
+      ajustarTela();
     }
     var rod = tela.querySelector("[data-rodape]");
     if (rod && e.tela === "aberta") rod.textContent = respostasTexto();
     marcarTempo();
   }
+
+  // Em projetores de resolução menor, encolhe o conteúdo até caber na tela. No resultado da decisão,
+  // antes de encolher demais, mostra menos justificativas por alternativa.
+  function ajustarTela() {
+    var corpo = tela.querySelector(".tela-corpo");
+    if (!corpo || tela.hidden) return;
+    var ajuste = 1;
+    corpo.style.setProperty("--ajuste", "1");
+    function sobra() { return corpo.scrollHeight > corpo.clientHeight + 1; }
+    function encolher(ate) {
+      while (sobra() && ajuste > ate) {
+        ajuste = Math.round((ajuste - 0.05) * 100) / 100;
+        corpo.style.setProperty("--ajuste", String(ajuste));
+      }
+    }
+    function tirarNotas(minimo) {
+      while (sobra()) {
+        var maior = null, maiorN = minimo;
+        [].slice.call(corpo.querySelectorAll(".tela-notas section")).forEach(function (sec) {
+          var n = sec.querySelectorAll("p").length;
+          if (n > maiorN) { maior = sec; maiorN = n; }
+        });
+        if (!maior) break;
+        var ps = maior.querySelectorAll("p");
+        if (ps.length > 1) ps[ps.length - 1].remove();
+        else maior.remove();
+      }
+    }
+    encolher(0.8);
+    tirarNotas(1);
+    encolher(0.6);
+    tirarNotas(0);
+  }
+  window.addEventListener("resize", function () { if (!modoControle && !emCaso) ajustarTela(); });
 
   setInterval(marcarTempo, 250);
   function marcarTempo() {
