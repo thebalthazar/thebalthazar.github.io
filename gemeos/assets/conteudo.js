@@ -686,26 +686,26 @@ window.GEMEOS = {
   regras: {
     titulo: "Como funciona o jogo",
     resumo:
-      "Antes do jogo, a turma tem cinco minutos para ler as pesquisas no buscador. Depois vêm o aquecimento, cinco perguntas-relâmpago e o teste cego, em sequência, sem resultado entre uma pergunta e outra. O resultado sai no fim do jogo, e em seguida cada pessoa vota o dilema.",
+      "Antes do jogo, a turma tem quatro minutos para ler as pesquisas no buscador. Depois vêm o aquecimento, cinco perguntas-relâmpago, com a resposta certa no telão logo depois de cada uma, e o teste cego. No fim do jogo saem os autores do teste cego e o pódio, e em seguida cada pessoa vota o dilema.",
     pontuacao: [
       { etapa: "Aquecimento", tempo: "30 segundos", pontos: "50 pontos por votar" },
       { etapa: "Perguntas-relâmpago (5)", tempo: "20 segundos cada", pontos: "Certa: 500 pontos, mais até 500 pela rapidez. Errada: 0" },
-      { etapa: "Teste cego", tempo: "90 segundos", pontos: "100 pontos por votar" },
+      { etapa: "Teste cego", tempo: "60 segundos", pontos: "100 pontos por votar" },
     ],
     itens: [
       "A rapidez conta só nas perguntas-relâmpago. O bônus cai de forma contínua ao longo dos 20 segundos: quem acerta logo no início leva perto de 1.000 pontos, e quem acerta no último segundo leva 500.",
       "Nas perguntas-relâmpago, a resposta só vale dentro do tempo. No aquecimento e no teste cego, vale enquanto a pergunta estiver aberta.",
       "Cada pessoa responde uma vez por pergunta, e a resposta não pode ser trocada depois de enviada.",
       "No aquecimento e no teste cego não há resposta certa: os pontos são pela participação.",
-      "O resultado sai no fim do jogo, com os autores do teste cego e o pódio. Quem tem a mesma pontuação divide a posição.",
+      "Depois de cada pergunta-relâmpago, o telão mostra a resposta certa. No fim do jogo saem os autores do teste cego e o pódio. Quem tem a mesma pontuação divide a posição.",
       "A votação do dilema é individual, vem depois do resultado e não vale pontos.",
       "Para jogar, use o seu e-mail do Insper: de aluno, terminado em @al.insper.edu.br, ou de professor, terminado em @insper.edu.br. O placar mostra o primeiro nome e a inicial do sobrenome, e os dados são apagados depois da aula.",
     ],
     telao: [
-      "Aquecimento, cinco perguntas-relâmpago e teste cego, em sequência.",
+      "Aquecimento, cinco perguntas-relâmpago e teste cego.",
       "Pergunta-relâmpago: 20 segundos. A certa vale 500 pontos, mais até 500 pela rapidez.",
       "Aquecimento e teste cego: pontos por participar.",
-      "Uma resposta por pergunta. O resultado sai no fim do jogo.",
+      "Uma resposta por pergunta. A resposta certa aparece logo depois de cada pergunta-relâmpago.",
     ],
   },
 
@@ -719,14 +719,11 @@ window.GEMEOS = {
       "O formato é uma provocação. O buscador, produto que fez do Google o que ele é, vira a ferramenta para contar a história do próprio Google na corrida da IA. Cada pesquisa abre um tema, com um resumo, números e os resultados das fontes, e a turma participa pelo celular.",
       "A pergunta final é de gestão de pessoas: que estratégia transforma o Google em empresa de IA sem perder quem faz a IA?",
     ],
-    pautaResumo: "25 minutos em 2 de dezembro de 2026: abertura, cinco minutos de leitura no buscador, o jogo, o dilema com votação individual pelo celular e a discussão conduzida pelo Grupo 7.",
+    pautaResumo: "25 minutos em 2 de dezembro de 2026, na divisão proposta pelo professor: 10 de apresentação, 5 de resposta da turma e 10 de discussão.",
     pauta: [
-      { tempo: "0 a 2 min", titulo: "Abertura", texto: "breve introdução do projeto, com o QR code do jogo no telão." },
-      { tempo: "2 a 7 min", titulo: "Leitura no buscador", texto: "cinco minutos para ler as pesquisas no celular e entrar no jogo, com o cronômetro no telão." },
-      { tempo: "7 a 12 min", titulo: "O jogo", texto: "regras, aquecimento, cinco perguntas-relâmpago e teste cego, em sequência." },
-      { tempo: "12 a 14 min", titulo: "Resultado e dilema", texto: "autores do teste cego, pódio e a pergunta do dilema." },
-      { tempo: "14 a 17 min", titulo: "A turma vota", texto: "cada pessoa escolhe uma estratégia no celular e justifica em uma linha." },
-      { tempo: "17 a 25 min", titulo: "Discussão conduzida", texto: "resultado da votação e recomendação do Grupo 7." },
+      { tempo: "0 a 10 min", titulo: "Apresentação", texto: "abertura rápida, quatro minutos de leitura neste buscador, o jogo pelo celular, com a resposta certa depois de cada pergunta-relâmpago, e o dilema.", curto: "O caso no buscador, o jogo pelo celular e o dilema" },
+      { tempo: "10 a 15 min", titulo: "Resposta da turma", texto: "cada pessoa escolhe uma estratégia no celular e a justifica em uma linha.", curto: "Cada pessoa vota no celular e justifica em uma linha" },
+      { tempo: "15 a 25 min", titulo: "Discussão", texto: "resultado da votação, recomendação do Grupo 7, conclusão e debate com a turma, com o buscador à mão para retomar qualquer ponto.", curto: "O resultado da votação, a nossa recomendação e o debate" },
     ],
     ia: [
       ["Claude (Anthropic)", "apoio à pesquisa e à conferência das fontes, rascunhos dos textos, construção do site, do jogo e da versão escrita"],

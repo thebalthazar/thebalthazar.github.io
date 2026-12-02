@@ -5,6 +5,8 @@
   var G = window.GEMEOS;
   var API = ((window.GEMEOS_CONFIG && window.GEMEOS_CONFIG.api) || "").replace(/\/+$/, "");
   var MODO_TELAO = /(?:^|[?&])modo=telao(?:&|$)/.test(location.search);
+  // buscador aberto sobre o telão, na discussão: navegação livre, e Esc ou B voltam ao telão
+  var MODO_BUSCADOR = MODO_TELAO && /(?:^|[?&])buscador=1(?:&|$)/.test(location.search);
   if (MODO_TELAO) document.documentElement.classList.add("modo-telao");
 
   var app = document.getElementById("app");
@@ -498,7 +500,7 @@
       '<h2 id="sobre-oficiais">Fontes oficiais da companhia</h2><p>Para conferir as informações direto na origem:</p>' + oficiaisHtml() +
       '<h2 id="sobre-aviso">Aviso</h2>' + P.aviso.map(function (t) { return "<p>" + esc(t) + "</p>"; }).join("") +
       "<h2>Como funciona</h2>" +
-      "<p>Cada pesquisa abre um tema do caso, com um resumo, números e os resultados das fontes. Na aula, a turma tem cinco minutos para ler as pesquisas neste buscador. Depois, joga pelo celular: aquecimento, cinco perguntas-relâmpago e um teste cego entre assistentes de IA, em sequência, com o resultado no fim. Em seguida, cada pessoa vota o dilema. As regras e a pontuação estão em <a href=\"#/regras\">como funciona o jogo</a>.</p>" +
+      "<p>Cada pesquisa abre um tema do caso, com um resumo, números e os resultados das fontes. Na aula, a turma tem quatro minutos para ler as pesquisas neste buscador. Depois, joga pelo celular: aquecimento, cinco perguntas-relâmpago, com a resposta certa logo depois de cada uma, e um teste cego entre assistentes de IA, com os autores e o pódio no fim. Em seguida, cada pessoa vota o dilema. As regras e a pontuação estão em <a href=\"#/regras\">como funciona o jogo</a>.</p>" +
       '<h2 id="sobre-privacidade">Privacidade</h2>' +
       "<p>O jogo pede nome e e-mail do Insper, de aluno ou de professor, só para montar o placar desta aula. O placar mostra o primeiro nome e a inicial do sobrenome. Neste aparelho, o site guarda apenas o seu nome e o código da sua sessão no jogo. Os dados da turma são apagados depois da apresentação.</p>" +
       "<h2>Método</h2><p>" + esc(G.metodo) + "</p>" +
@@ -542,6 +544,14 @@
       "<div><dt>Participantes</dt><dd>" + (e ? fmt(e.jogadores) : "…") + "</dd></div>";
   }
 
+  // o que o celular diz depois que a pessoa responde
+  function depoisDeResponder(p) {
+    if (p.tipo === "decisao") return "O resultado aparece quando o apresentador encerrar a votação.";
+    if (p.tipo === "quiz") return "A resposta certa aparece quando a pergunta fechar.";
+    if (p.tipo === "cego") return "O resultado sai quando a votação fechar, com os autores de cada resposta.";
+    return "A próxima pergunta aparece sozinha nesta tela.";
+  }
+
   function agoraHtml() {
     var e = J.estado;
     if (!J.conectado) return '<p class="agora-texto">Sem conexão com o jogo. Tentando de novo.</p>';
@@ -549,8 +559,7 @@
     var p = e.pergunta;
     if (e.tela === "aberta" && p) {
       if (e.minha) {
-        return '<p class="agora-texto">Resposta enviada: ' + esc(p.titulo) + '.</p><p class="status-apoio">' +
-          (p.tipo === "decisao" ? "O resultado aparece quando o apresentador encerrar a votação." : "O resultado sai no fim do jogo, no telão.") + "</p>";
+        return '<p class="agora-texto">Resposta enviada: ' + esc(p.titulo) + '.</p><p class="status-apoio">' + depoisDeResponder(p) + "</p>";
       }
       return '<p class="agora-texto"><b>Pergunta aberta: ' + esc(p.titulo) + '.</b></p><button class="botao botao-principal" type="button" data-voltar-pergunta>Responder agora</button>';
     }
@@ -576,6 +585,13 @@
     if (e.tela === "espera") {
       return '<p class="agora-texto">Aguardando o início.</p><p class="status-apoio">Os nomes de quem entra aparecem no telão. Deixe esta página aberta: a primeira pergunta aparece sozinha.</p>';
     }
+    if (e.tela === "abertura") {
+      return '<p class="agora-texto">A apresentação vai começar.</p><p class="status-apoio">Deixe esta página aberta: a leitura do caso e o jogo aparecem aqui.</p>';
+    }
+    if (e.tela === "conclusao") {
+      return '<p class="agora-texto">Obrigado por participar.</p><p class="status-apoio">Agora é a discussão. As pesquisas continuam abertas no buscador.</p>' +
+        '<a class="botao" href="#/">Ver as pesquisas</a>';
+    }
     return '<p class="agora-texto">Aguardando a próxima pergunta.</p>';
   }
 
@@ -590,8 +606,8 @@
       '<section class="conta-agora" aria-live="polite"><h2>Agora</h2><div data-agora>' + agoraHtml() + "</div></section>" +
       '<section class="conta-como"><h2>Como funciona</h2><ol>' +
       "<li>Deixe esta página aberta. Quando o apresentador abre uma pergunta, ela aparece sozinha na sua tela.</li>" +
-      "<li>Primeiro, cinco minutos para ler as pesquisas no buscador. Depois, o jogo: aquecimento, cinco perguntas-relâmpago e teste cego, em sequência. Nas perguntas-relâmpago, quem acerta mais rápido ganha mais pontos.</li>" +
-      "<li>O resultado sai no fim do jogo, com o pódio no telão.</li>" +
+      "<li>Primeiro, quatro minutos para ler as pesquisas no buscador. Depois, o jogo: aquecimento, cinco perguntas-relâmpago e teste cego. Nas perguntas-relâmpago, quem acerta mais rápido ganha mais pontos.</li>" +
+      "<li>Depois de cada pergunta-relâmpago, o telão mostra a resposta certa. No fim do jogo saem os autores do teste cego e o pódio.</li>" +
       "<li>Depois do jogo, cada pessoa vota o dilema: escolha uma alternativa e justifique em uma linha.</li>" +
       '<li>As regras completas e a pontuação estão em <a href="#/regras">como funciona o jogo</a>.</li>' +
       "</ol></section>" +
@@ -770,7 +786,10 @@
     document.addEventListener("keydown", function (ev) {
       if (ev.target.matches && ev.target.matches("input, textarea, select")) return;
       var msg = null;
-      if (ev.key === "c" || ev.key === "C") msg = "alternar-controles";
+      if (MODO_BUSCADOR) {
+        // no buscador sobre o telão, as setas rolam a página, como em qualquer site
+        if (ev.key === "Escape" || ev.key === "b" || ev.key === "B") msg = "fechar-buscador";
+      } else if (ev.key === "c" || ev.key === "C") msg = "alternar-controles";
       else if (ev.key === "ArrowRight" || ev.key === "PageDown") msg = "avancar";
       else if (ev.key === "ArrowLeft" || ev.key === "PageUp") msg = "voltar";
       if (!msg) return;
@@ -1066,6 +1085,7 @@
     if (rotaAtual === "/jogo") { esconderBarra(); return; }
     if (e && e.tela === "leitura") { mostrarBarra(textoLeitura(true), '<a class="botao" href="#/jogo">Sua área</a>'); return; }
     if (e && e.tela === "regras") { mostrarBarra("O jogo vai começar. Deixe esta página aberta.", '<a class="botao" href="#/regras">Regras</a>'); return; }
+    if (e && e.tela === "conclusao") { mostrarBarra("Obrigado por participar. Agora é a discussão.", '<a class="botao" href="#/jogo">Sua área</a>'); return; }
     if (e && e.tela === "caso" && e.capitulo && porId[e.capitulo] && location.hash !== linkCap(e.capitulo)) {
       mostrarBarra("No telão: " + porId[e.capitulo].consulta, '<a class="botao" href="' + linkCap(e.capitulo) + '">Acompanhar</a>');
       return;
@@ -1127,8 +1147,7 @@
     }
     if (e.minha) {
       var escolhida = p.tipo === "cego" ? "Resposta " + letra(e.minha.escolha) : p.opcoes[e.minha.escolha];
-      return html + '<p class="status-grande">Resposta enviada.</p><p class="status-apoio">Você escolheu: ' + esc(escolhida) +
-        (p.tipo === "decisao" ? ". O resultado aparece quando o apresentador encerrar a votação.</p>" : ". O resultado sai no fim do jogo, no telão.</p>");
+      return html + '<p class="status-grande">Resposta enviada.</p><p class="status-apoio">Você escolheu: ' + esc(escolhida) + ". " + depoisDeResponder(p) + "</p>";
     }
     if (p.tipo === "cego") {
       if (!p.textos || !p.textos.some(function (t) { return t; })) {
@@ -1147,7 +1166,7 @@
     }).join("") + "</ul>";
     if (p.tipo === "decisao") {
       html += '<label class="campo" style="margin-top:1.4rem"><span>Justifique em uma linha, ou proponha outra estratégia</span>' +
-        '<textarea id="nota-decisao" maxlength="280"></textarea><small>Justificativas com pelo menos 15 caracteres valem o dobro de pontos.</small></label>' +
+        '<textarea id="nota-decisao" maxlength="280"></textarea><small>A votação não vale pontos. As justificativas abrem a discussão.</small></label>' +
         '<button class="botao botao-principal" type="button" data-enviar-decisao' + (J.selecao === null ? " disabled" : "") + ">Enviar decisão</button>";
     }
     return html + erroHtml();

@@ -28,6 +28,9 @@
   var dConfirmar = document.getElementById("dialogo-confirmar");
   var dCego = document.getElementById("dialogo-cego");
   var fCego = document.getElementById("form-cego");
+  var relogioEl = document.getElementById("roteiro-relogio");
+  var buscador = document.getElementById("buscador");
+  var frameBuscador = document.getElementById("frame-buscador");
 
   var chave = lerLocal("gemeos.chave");
   var emailAdmin = lerLocal("gemeos.email");
@@ -47,36 +50,44 @@
   var emCaso = false;
   var aviso = "";
   var timerAviso = null;
+  var inicioApresentacao = 0;
+  var chaveBuscador = "";
+  var ultimoRelogio = "";
 
   /* ---------------- roteiro da apresentação ---------------- */
   function pesquisa(id) {
     return { tela: "caso", capitulo: id, rotulo: "Pesquisa: " + (porId[id] ? porId[id].consulta : id) };
   }
   function abrir(id, nome) { return { tela: "aberta", pergunta: id, rotulo: "Abrir " + nome }; }
-  function resultado(id, nome, revelar) {
-    var et = { tela: "resultado", pergunta: id, rotulo: "Resultado " + nome };
-    if (typeof revelar === "boolean") et.revelar = revelar;
-    return et;
-  }
+  function certa(id, n) { return { tela: "resultado", pergunta: id, rotulo: "Resposta certa da pergunta-relâmpago " + n }; }
 
+  // Os 25 minutos seguem a divisão do professor: 10 de apresentação, 5 de resposta da turma e 10 de discussão.
   var ROTEIRO = [
-    { tela: "espera", rotulo: "Tela de entrada com o QR code, durante a introdução" },
-    { tela: "leitura", rotulo: "Leitura do caso no buscador: 5 minutos, com o cronômetro" },
+    { tela: "abertura", rotulo: "Abertura: o caso e o roteiro dos 25 minutos" },
+    { tela: "espera", rotulo: "Entrada no jogo: QR code e código da sala" },
+    { tela: "leitura", rotulo: "Leitura do caso no buscador: 4 minutos, com o cronômetro" },
     { tela: "regras", rotulo: "Regras do jogo" },
     abrir("aquecimento", "o aquecimento"),
-    abrir("q1", "a pergunta-relâmpago 1"),
-    abrir("q2", "a pergunta-relâmpago 2"),
-    abrir("q3", "a pergunta-relâmpago 3"),
-    abrir("q4", "a pergunta-relâmpago 4"),
-    abrir("q5", "a pergunta-relâmpago 5"),
+    abrir("q1", "a pergunta-relâmpago 1"), certa("q1", 1),
+    abrir("q2", "a pergunta-relâmpago 2"), certa("q2", 2),
+    abrir("q3", "a pergunta-relâmpago 3"), certa("q3", 3),
+    abrir("q4", "a pergunta-relâmpago 4"), certa("q4", 4),
+    abrir("q5", "a pergunta-relâmpago 5"), certa("q5", 5),
     abrir("cego1", "o teste cego"),
-    { tela: "resultado", pergunta: "cego1", revelar: true, rotulo: "Resultado do jogo: o teste cego, com os autores" },
-    { tela: "podio", rotulo: "Resultado do jogo: o pódio" },
-    { tela: "caso", capitulo: "dilema", rotulo: "Pesquisa: qual é o dilema do Google? (fim da apresentação, 10 min)" },
-    { tela: "aberta", pergunta: "decisao", rotulo: "Abrir a votação do dilema: cada pessoa vota no celular (3 minutos)" },
-    { tela: "resultado", pergunta: "decisao", rotulo: "Resultado da votação: início da discussão conduzida" },
-    { tela: "caso", capitulo: "recomendacao", liberar: true, rotulo: "Liberar a recomendação do Grupo 7 e mostrar no telão" },
+    { tela: "resultado", pergunta: "cego1", revelar: true, rotulo: "Resultado do teste cego, com os autores" },
+    { tela: "podio", rotulo: "Pódio do jogo" },
+    { tela: "caso", capitulo: "dilema", rotulo: "Pesquisa: qual é o dilema do Google? (fecha a apresentação)" },
+    { tela: "aberta", pergunta: "decisao", bloco: "resposta", rotulo: "Votação do dilema: cada pessoa vota no celular (5 minutos)" },
+    { tela: "resultado", pergunta: "decisao", bloco: "discussao", rotulo: "Resultado da votação: começa a discussão" },
+    { tela: "caso", capitulo: "recomendacao", liberar: true, bloco: "discussao", rotulo: "Liberar a recomendação do Grupo 7 e mostrar no telão" },
+    { tela: "conclusao", bloco: "discussao", rotulo: "Conclusão e agradecimento: discussão com a turma" },
   ];
+  ROTEIRO.forEach(function (et) { if (!et.bloco) et.bloco = "apresentacao"; });
+  var BLOCOS = {
+    apresentacao: { nome: "Apresentação", ate: 600 },
+    resposta: { nome: "Resposta da turma", ate: 900 },
+    discussao: { nome: "Discussão", ate: 1500 },
+  };
 
   function chaveEtapa(et) {
     return et.tela + ":" + (et.pergunta || et.capitulo || "") + (et.revelar ? ":rev" : "");
@@ -218,6 +229,13 @@
       } else {
         prazo = 0;
       }
+      if (typeof d.apresentacao === "number") {
+        var ini = Date.now() - d.apresentacao * 1000;
+        if (!inicioApresentacao || Math.abs(ini - inicioApresentacao) > 1500) inicioApresentacao = ini;
+      } else {
+        inicioApresentacao = 0;
+      }
+      if (!buscador.hidden && chaveEstado(d) !== chaveBuscador) fecharBuscador();
       renderTela();
       renderControle();
     }).catch(function () {
@@ -275,6 +293,34 @@
   function relogio(seg) {
     var s = Math.max(0, Math.ceil(seg));
     return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
+  }
+
+  // Abertura: o caso e o roteiro dos 25 minutos, antes do QR code
+  function telaAbertura() {
+    var pauta = (G.projeto && G.projeto.pauta) || [];
+    return '<div class="tela-corpo tela-abertura"><h1 class="abertura-logo">' + LOGO + "</h1>" +
+      '<p class="abertura-titulo">Um caso de gestão de pessoas sobre os dois Googles</p>' +
+      '<p class="abertura-sub">O da busca e da publicidade, que paga as contas, e o da inteligência artificial, que decide o futuro.</p>' +
+      '<ol class="abertura-pauta">' + pauta.map(function (x) {
+        return '<li><span class="pauta-min">' + esc(x.tempo) + '</span><span class="pauta-nome">' + esc(x.titulo) + "</span>" +
+          '<span class="pauta-desc">' + esc(x.curto || x.texto) + "</span></li>";
+      }).join("") + "</ol>" +
+      '<p class="abertura-grupo">' + esc(G.grupo || "") + "<br>" + esc(G.disciplina || "") + "</p></div>";
+  }
+
+  // Conclusão: a mensagem do grupo, o agradecimento e as perguntas para a discussão, com o buscador à mão
+  function telaConclusao() {
+    var dilema = porId.dilema || {};
+    var perguntas = (dilema.perguntas || []).filter(function (t, i) { return i === 0 || i === 2 || i === 4; });
+    return '<div class="tela-corpo tela-conclusao"><div class="conclusao-texto">' +
+      '<p class="conclusao-logo">' + LOGO + "</p>" +
+      '<h1 class="conclusao-tese">O problema do Google não é dinheiro nem tecnologia: é o desenho do sistema de gestão de pessoas.</h1>' +
+      '<p class="conclusao-ideia">Por mais que a IA seja uma máquina, ela depende das pessoas que a fizeram e que a mantêm.</p>' +
+      '<p class="conclusao-obrigado">Obrigado. Agora, a discussão.</p>' +
+      (perguntas.length ? '<ol class="conclusao-perguntas">' + perguntas.map(function (t) { return "<li>" + esc(t) + "</li>"; }).join("") + "</ol>" : "") +
+      '<p class="conclusao-grupo">' + esc(G.grupo || "") + "</p></div>" +
+      '<div class="conclusao-lado"><div class="qr">' + qrSvg(SITE) + '</div><p>As pesquisas continuam abertas:<br><b>' + esc(SITE_CURTO) + "</b></p>" +
+      '<button class="botao" type="button" data-abrir-buscador>Abrir o buscador no telão</button></div></div>';
   }
 
   var LUPA = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/>' +
@@ -409,6 +455,8 @@
       else if (e.tela === "podio") tela.innerHTML = telaPodio(e.placar || []);
       else if (e.tela === "regras") tela.innerHTML = telaRegras();
       else if (e.tela === "leitura") tela.innerHTML = telaLeitura();
+      else if (e.tela === "abertura") tela.innerHTML = telaAbertura();
+      else if (e.tela === "conclusao") tela.innerHTML = telaConclusao();
       else tela.innerHTML = telaEspera();
       ajustarTela();
     }
@@ -466,6 +514,31 @@
       detalheEl.textContent = descricaoEstado();
     }
     if (estado && estado.tela === "aberta") detalheEl.textContent = descricaoEstado();
+    marcarRelogio();
+  }
+
+  /* Cronômetro da apresentação: o tempo corrido e o bloco atual (10 de apresentação, 5 de resposta e 10 de discussão) */
+  function segundosApresentacao() { return inicioApresentacao ? Math.max(0, (Date.now() - inicioApresentacao) / 1000) : null; }
+  function corrido(seg) {
+    var s = Math.max(0, Math.floor(seg));
+    return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
+  }
+  function relogioParado() { return !estado || typeof estado.apresentacao !== "number"; }
+  function precisaComecar(i) { return i === 0 && relogioParado(); }
+  function marcarRelogio() {
+    if (!relogioEl) return;
+    var seg = segundosApresentacao();
+    var et = ROTEIRO[passoAtual()];
+    var bloco = BLOCOS[(et && et.bloco) || "apresentacao"];
+    var html, atrasado = false;
+    if (seg === null) {
+      html = "Cronômetro da apresentação parado. <span>O primeiro Avançar começa a contar.</span>";
+    } else {
+      atrasado = seg > bloco.ate;
+      html = "<b>" + corrido(seg) + "</b> de 25:00 <span>" + bloco.nome + (atrasado ? ": passou de " : " até ") + corrido(bloco.ate) + "</span>";
+    }
+    if (html !== ultimoRelogio) { relogioEl.innerHTML = html; ultimoRelogio = html; }
+    relogioEl.classList.toggle("atrasado", atrasado);
   }
 
   /* ---------------- controles ---------------- */
@@ -501,6 +574,8 @@
         (painel && painel.equipe ? ", sem contar " + fmt(painel.equipe) + " do Grupo 7" : "") + ".";
     }
     if (e.tela === "caso") return "O telão mostra a pesquisa do caso. Role a página com o mouse, se precisar.";
+    if (e.tela === "abertura") return "O telão mostra a abertura, com o roteiro dos 25 minutos.";
+    if (e.tela === "conclusao") return "O telão mostra a conclusão. Para retomar um ponto, a tecla B abre o buscador.";
     return "";
   }
 
@@ -526,10 +601,11 @@
     var i = passoAtual();
     var atual = ROTEIRO[i];
     var prox = ROTEIRO[i + 1];
+    var comecar = precisaComecar(i);
     agoraEl.textContent = atual ? atual.rotulo : "Fora do roteiro";
     detalheEl.textContent = descricaoEstado();
-    proximoEl.textContent = prox ? prox.rotulo : "Fim do roteiro";
-    bAvancar.disabled = ocupado || !prox || !painel;
+    proximoEl.textContent = comecar ? "Começar a apresentação: o cronômetro começa a contar" : (prox ? prox.rotulo : "Fim do roteiro");
+    bAvancar.disabled = ocupado || (!prox && !comecar) || !painel;
     bVoltar.disabled = ocupado || i <= 0 || !painel;
     Array.prototype.forEach.call(seletor.options, function (o, k) {
       var texto = (k + 1) + ". " + ROTEIRO[k].rotulo + (k === i ? " (agora)" : "");
@@ -541,6 +617,7 @@
     avisoEl.hidden = !msg;
     var rec = document.getElementById("botao-recomendacao");
     if (estado) rec.textContent = estado.recomendacao ? "Bloquear recomendação" : "Liberar recomendação";
+    marcarRelogio();
     medirControle();
   }
 
@@ -577,6 +654,8 @@
   function avancar() {
     if (ocupado || !painel) return;
     var i = passoAtual();
+    // na abertura, o primeiro Avançar só começa o cronômetro: a tela continua a mesma durante a introdução
+    if (precisaComecar(i)) { executar(admin("POST", "/api/admin/relogio", { acao: "iniciar" })); return; }
     if (i + 1 < ROTEIRO.length) executarEtapa(i + 1);
   }
   function voltar() {
@@ -606,8 +685,14 @@
     else if (acao === "ir") { seletorTocado = false; executarEtapa(Number(seletor.value)); }
     else if (acao === "recomendacao") executar(admin("POST", "/api/admin/recomendacao", { liberar: !(estado && estado.recomendacao) }));
     else if (acao === "editar-cego") abrirEditorCego();
+    else if (acao === "buscador") alternarBuscador();
+    else if (acao === "relogio") {
+      confirmar("Reiniciar o cronômetro da apresentação a partir de 0:00?").then(function (ok) {
+        if (ok) executar(admin("POST", "/api/admin/relogio", { acao: "iniciar" }));
+      });
+    }
     else if (acao === "zerar") {
-      confirmar("Zerar todas as respostas e pontos e voltar à tela de entrada? Os participantes continuam cadastrados. Use depois do ensaio, antes da apresentação.").then(function (ok) {
+      confirmar("Zerar todas as respostas, os pontos e o cronômetro e voltar à abertura? Os participantes continuam cadastrados. Use depois do ensaio, antes da apresentação.").then(function (ok) {
         if (ok) { ultimoPasso = -1; executar(admin("POST", "/api/admin/zerar", { tudo: false })); }
       });
     }
@@ -628,7 +713,26 @@
   });
   document.getElementById("esconder").addEventListener("click", alternarControles);
   tela.addEventListener("click", function (ev) {
+    if (ev.target.closest("[data-abrir-buscador]")) { abrirBuscador(); return; }
     if (ev.target.closest(".logo-tela, .logo-espera")) alternarControles();
+  });
+
+  /* Buscador sobre o telão: para mostrar qualquer pesquisa na discussão e voltar ao ponto em que o telão estava */
+  function abrirBuscador() {
+    if (modoControle || !buscador.hidden) return;
+    buscador.hidden = false;
+    chaveBuscador = chaveEstado(estado);
+    if (!frameBuscador.getAttribute("src")) frameBuscador.src = "index.html?modo=telao&buscador=1#/";
+    setTimeout(function () { try { frameBuscador.contentWindow.focus(); } catch (e) { /* sem foco */ } }, 80);
+  }
+  function fecharBuscador() {
+    if (buscador.hidden) return;
+    buscador.hidden = true;
+    try { window.focus(); } catch (e) { /* sem foco */ }
+  }
+  function alternarBuscador() { if (buscador.hidden) abrirBuscador(); else fecharBuscador(); }
+  buscador.addEventListener("click", function (ev) {
+    if (ev.target.closest("[data-fechar-buscador]")) fecharBuscador();
   });
 
   /* Teclado e passador de slides: setas e Page Up/Down avançam e voltam */
@@ -639,12 +743,15 @@
     if (ev.target.matches && ev.target.matches("input, textarea, select")) return;
     if (!podeUsarAtalho()) return;
     if (ev.key === "c" || ev.key === "C") alternarControles();
+    else if (ev.key === "b" || ev.key === "B") alternarBuscador();
+    else if (ev.key === "Escape" && !buscador.hidden) fecharBuscador();
     else if (ev.key === "ArrowRight" || ev.key === "PageDown") { ev.preventDefault(); avancar(); }
     else if (ev.key === "ArrowLeft" || ev.key === "PageUp") { ev.preventDefault(); voltar(); }
   });
   window.addEventListener("message", function (ev) {
     if (ev.origin !== location.origin || !ev.data || !ev.data.gemeos || !podeUsarAtalho()) return;
     if (ev.data.gemeos === "alternar-controles") alternarControles();
+    else if (ev.data.gemeos === "fechar-buscador") fecharBuscador();
     else if (ev.data.gemeos === "avancar") avancar();
     else if (ev.data.gemeos === "voltar") voltar();
   });

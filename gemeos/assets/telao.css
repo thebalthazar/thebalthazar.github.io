@@ -216,3 +216,48 @@ body.telao.modo-controle { overflow: auto; font-size: 1rem; }
 .leitura-entrar .qr svg { display: block; width: min(12vw, 20vh); height: auto; }
 .leitura-entrar p { margin: 0; color: var(--tinta-2); font-size: clamp(1rem, min(1.4vw, 2.5vh), 1.4rem); line-height: 1.45; }
 .leitura-entrar b { color: var(--tinta); }
+
+/* abertura: o caso e o roteiro dos 25 minutos, antes do QR code */
+.tela-abertura { display: flex; flex-direction: column; justify-content: center; }
+.abertura-logo { margin: 0 0 3vh; line-height: 0; }
+.abertura-logo img { display: block; width: calc(var(--ajuste, 1) * min(28vw, 32vh)); height: auto; }
+.abertura-titulo { max-width: 62rem; margin: 0; font-family: var(--serif); font-size: calc(var(--ajuste, 1) * clamp(2rem, 4vw, 3.8rem)); font-weight: 500; line-height: 1.12; }
+.abertura-sub { max-width: 58rem; margin: 1.4vh 0 0; color: var(--tinta-2); font-size: calc(var(--ajuste, 1) * clamp(1.15rem, 1.9vw, 1.8rem)); line-height: 1.35; }
+.abertura-pauta { max-width: 74rem; list-style: none; margin: 4.5vh 0 0; padding: 0; border-top: 1px solid var(--tinta); }
+.abertura-pauta li { display: grid; grid-template-columns: 7.5em 10em minmax(0, 1fr); gap: 1.5vw; align-items: baseline; padding: 1.8vh 0; border-bottom: 1px solid var(--fio); font-size: calc(var(--ajuste, 1) * clamp(1.1rem, 1.85vw, 1.75rem)); }
+.abertura-pauta .pauta-min { color: var(--tinta-2); font-variant-numeric: tabular-nums; }
+.abertura-pauta .pauta-nome { font-family: var(--serif); font-weight: 600; }
+.abertura-grupo { margin: 3.5vh 0 0; color: var(--tinta-2); font-size: calc(var(--ajuste, 1) * clamp(0.95rem, 1.2vw, 1.25rem)); line-height: 1.5; }
+
+/* conclusão: a mensagem do grupo, o agradecimento e as perguntas para a discussão */
+.tela-conclusao { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4vw; align-items: center; }
+.conclusao-logo { margin: 0 0 2.5vh; line-height: 0; }
+.conclusao-logo img { display: block; width: auto; height: calc(var(--ajuste, 1) * 3rem); }
+.conclusao-tese { max-width: 60rem; margin: 0; font-family: var(--serif); font-size: calc(var(--ajuste, 1) * clamp(1.8rem, 3.3vw, 3.2rem)); font-weight: 500; line-height: 1.15; }
+.conclusao-ideia { max-width: 56rem; margin: 2vh 0 0; color: var(--tinta-2); font-size: calc(var(--ajuste, 1) * clamp(1.1rem, 1.7vw, 1.65rem)); line-height: 1.4; }
+.conclusao-obrigado { margin: 3.5vh 0 0; padding-top: 2.2vh; border-top: 1px solid var(--tinta); color: var(--destaque); font-family: var(--serif); font-size: calc(var(--ajuste, 1) * clamp(1.5rem, 2.6vw, 2.5rem)); }
+.conclusao-perguntas { max-width: 60rem; margin: 1.6vh 0 0; padding-left: 1.3em; font-size: calc(var(--ajuste, 1) * clamp(1.05rem, 1.55vw, 1.5rem)); line-height: 1.38; }
+.conclusao-perguntas li { margin: 0 0 1vh; }
+.conclusao-grupo { margin: 2.5vh 0 0; color: var(--tinta-2); font-size: calc(var(--ajuste, 1) * clamp(0.95rem, 1.15vw, 1.2rem)); }
+.conclusao-lado { text-align: center; }
+.conclusao-lado .qr svg { display: block; width: min(18vw, 30vh); height: auto; margin: 0 auto; }
+.conclusao-lado p { margin: 1.4vh 0 2vh; color: var(--tinta-2); font-size: calc(var(--ajuste, 1) * clamp(1rem, 1.3vw, 1.3rem)); line-height: 1.45; }
+.conclusao-lado b { color: var(--tinta); }
+
+/* buscador aberto sobre o telão, com o botão de volta */
+.buscador { position: fixed; inset: 0 0 var(--altura-controle, 0) 0; z-index: 5; display: flex; flex-direction: column; background: var(--papel); }
+.buscador[hidden] { display: none; }
+.buscador-barra { display: flex; align-items: center; gap: 1rem; padding: 0.5rem 1.2rem; border-bottom: 1px solid var(--tinta); color: var(--tinta-2); font-size: 0.95rem; }
+.buscador-barra img { display: block; width: auto; height: 1.6rem; }
+.buscador-barra .botao { margin-left: auto; padding: 0.45rem 0.9rem; }
+.buscador iframe { flex: 1; width: 100%; min-height: 0; border: 0; }
+.modo-controle .buscador { display: none !important; }
+
+/* cronômetro da apresentação nos controles */
+.roteiro-relogio { flex-basis: 100%; margin: 0; color: var(--tinta-2); font-variant-numeric: tabular-nums; }
+.roteiro-relogio b { color: var(--tinta); font-family: var(--serif); font-size: 1.15em; }
+.roteiro-relogio span { margin-left: 0.5rem; }
+.roteiro-relogio.atrasado, .roteiro-relogio.atrasado b { color: var(--destaque); }
+.modo-controle .roteiro-relogio { margin: 0.7rem 0 0; padding-top: 0.6rem; border-top: 1px solid var(--fio); font-size: 1.1rem; }
+.modo-controle .roteiro-relogio b { font-size: 1.6em; }
+.modo-controle .roteiro-relogio span { display: block; margin: 0.2rem 0 0; }
