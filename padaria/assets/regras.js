@@ -38,9 +38,9 @@
   ];
 
   const CONFIG_PADRAO = {
-    nome: "", endereco: "", telefone: "", cnpj: "", rodape: "Obrigado pela preferência!",
+    nome: "", endereco: "", telefone: "", cnpj: "", logo: "", rodape: "Obrigado pela preferência!",
     margemMinima: 30, pixTipo: "", pixChave: "", pixNome: "", pixCidade: "",
-    saldoInicial: 0, saldoData: "", pin: "",
+    saldoInicial: 0, saldoData: "",
   };
 
   /* ================= margem ================= */
@@ -107,8 +107,8 @@
   }
 
   /* Controle de margem da venda.
-     "bloqueia": um desconto levou o item ou a venda para baixo do mínimo, e só a gerência libera.
-     "abaixo": o próprio preço de tabela já está abaixo do mínimo; avisa a gerência, não trava o caixa. */
+     "bloqueia": um desconto levou o item ou a venda para baixo do mínimo, e só um administrador libera.
+     "abaixo": o próprio preço de tabela já está abaixo do mínimo; avisa, não trava o caixa. */
   function controleMargem(itens, desconto, minimoGeral) {
     const f = fechar(itens, desconto);
     const problemas = [];
@@ -169,6 +169,8 @@
     if (d.recebido != null) { v.recebido = r2(d.recebido); v.troco = r2(d.troco || 0); }
     if (d.cliente) v.cliente = d.cliente;
     if (d.liberada) v.liberada = true;
+    if (d.liberada && d.liberadaPor) v.liberadaPor = d.liberadaPor;
+    if (d.quem) v.quem = d.quem;
     return v;
   }
 
@@ -221,7 +223,7 @@
 
   function estadoVazio() {
     return {
-      produtos: new Map(), financeiro: new Map(), caixas: new Map(),
+      produtos: new Map(), financeiro: new Map(), caixas: new Map(), usuarios: new Map(),
       formas: FORMAS_PADRAO.map((f) => Object.assign({}, f)),
       categorias: CATEGORIAS_PADRAO.map((c) => Object.assign({}, c)),
       config: Object.assign({}, CONFIG_PADRAO),
@@ -229,7 +231,7 @@
   }
   const produtoVazio = (id) => ({
     id, codigo: "", nome: "", descricao: "", categoria: "", tipo: "Revenda", unidade: "un", preco: 0, custo: null,
-    margemMinima: null, controla: true, estoque: 0, minimo: 0, barras: "", ativo: true, contado: "",
+    margemMinima: null, controla: true, estoque: 0, minimo: 0, perguntar: false, barras: "", ativo: true, contado: "",
   });
 
   /* Aplica uma operação ao estado em memória. A planilha faz a mesma conta quando
@@ -248,6 +250,7 @@
       case "cancelar":
         (op.itens || []).forEach((i) => mover(i.p, i.qtd, op.data));
         docs.cancelar = { id: op.venda, dados: { data: op.data, motivo: op.motivo || "", operador: op.operador || "" } };
+        if (op.liberadaPor) docs.cancelar.dados.liberou = op.liberadaPor;
         break;
       case "estoque": docs.movimentos = aplicarEstoque(est.produtos, op); break;
       case "produto": est.produtos.set(op.alvo, Object.assign(produtoVazio(op.alvo), est.produtos.get(op.alvo), op.campos)); break;
@@ -258,6 +261,14 @@
       case "config": est.config = Object.assign({}, est.config, op.campos); break;
       case "formas": est.formas = op.lista; break;
       case "categorias": est.categorias = op.lista; break;
+      case "usuario": est.usuarios.set(op.alvo, Object.assign({ id: op.alvo, nome: "", login: "", perfil: ACESSO.USUARIO, ativo: true, acesso: op.acesso || null, temChave: !!op.k }, est.usuarios.get(op.alvo), op.campos)); break;
+      case "usuario.senha": case "usuario.chave": {
+        const u = est.usuarios.get(op.alvo);
+        if (!u) break;
+        const acesso = op.acesso ? Object.assign({}, u.acesso && u.acesso.rec ? { rec: u.acesso.rec } : {}, op.acesso) : u.acesso;
+        est.usuarios.set(op.alvo, Object.assign({}, u, { acesso, temChave: true }));
+        break;
+      }
       default: throw new Error("Operação desconhecida: " + op.op);
     }
     return docs;
@@ -274,8 +285,13 @@
   function resumo(vendas) {
     const ok = validas(vendas);
     const canceladas = vendas.filter((v) => v.situacao === "cancelada");
-    const formas = new Map(), categorias = new Map();
+    const formas = new Map(), categorias = new Map(), pessoas = new Map();
+    /* pelo nome: é o que está escrito na venda, mesmo depois que a pessoa sai da equipe */
+    const pessoa = (v) => acumular(pessoas, v.operador || "", () => ({ nome: v.operador || "Sem nome", receita: 0, custo: 0, semCusto: 0, desconto: 0, n: 0, liberadas: 0, canceladas: 0, valorCancelado: 0 }));
+    canceladas.forEach((v) => { const x = pessoa(v); x.canceladas += 1; x.valorCancelado += v.total; });
     ok.forEach((v) => {
+      const x = pessoa(v);
+      x.n += 1; x.receita += v.total; x.custo += v.custo; x.semCusto += v.semCusto; x.desconto += v.desconto; if (v.liberada) x.liberadas += 1;
       v.pagamentos.forEach((p) => {
         const f = acumular(formas, p.forma, () => ({ nome: p.forma, valor: 0, taxa: 0, n: 0 }));
         f.valor += p.valor; f.taxa += p.taxa || 0; f.n += 1;
@@ -291,7 +307,7 @@
     const semCusto = r2(soma(ok, (v) => v.semCusto));
     const base = r2(receita - semCusto);
     const arr = (m, ordem) => Array.from(m.values()).map((x) => {
-      Object.keys(x).forEach((k) => { if (typeof x[k] === "number" && k !== "n") x[k] = r2(x[k]); });
+      Object.keys(x).forEach((k) => { if (typeof x[k] === "number" && !Number.isInteger(x[k])) x[k] = r2(x[k]); });
       return x;
     }).sort((a, b) => b[ordem] - a[ordem]);
     return {
@@ -303,7 +319,7 @@
       taxas: r2(soma(ok, (v) => soma(v.pagamentos, (p) => p.taxa))),
       canceladas: canceladas.length, valorCancelado: r2(soma(canceladas, (v) => v.total)),
       liberadas: ok.filter((v) => v.liberada).length,
-      formas: arr(formas, "valor"), categorias: arr(categorias, "receita"),
+      formas: arr(formas, "valor"), categorias: arr(categorias, "receita"), pessoas: arr(pessoas, "receita"),
     };
   }
 
@@ -638,8 +654,228 @@
     return corpo + crc16(corpo);
   }
 
+  /* ================= quem pode o quê, e o que fica no histórico ================= */
+
+/* >>> acesso
+   Este trecho é idêntico em assets/regras.js e em planilha/Codigo.gs. O aparelho responde na hora, e a
+   planilha, que é quem manda, confere de novo. testes/acesso.test.js não deixa os dois se afastarem.
+   "g" mostra como está tudo antes da operação: produto(id), conta(id), caixa(id), venda(id), usuario(id),
+   config, formas, categorias, aparelho (a identificação dele) e administradores(). */
+const ACESSO = (function () {
+  const ADMIN = 'Administrador', USUARIO = 'Usuário';
+
+  /* ---- valores por extenso ---- */
+  const nada = function (v) { return v == null || v === ''; };
+  function decimal(v, min, max) {
+    const p = (Number(v) || 0).toFixed(max).split('.');
+    let casas = p[1] || '';
+    while (casas.length > min && casas.charAt(casas.length - 1) === '0') casas = casas.slice(0, -1);
+    return p[0].replace(/\B(?=(\d{3})+$)/g, '.') + (casas ? ',' + casas : '');
+  }
+  const texto = function (v) { return nada(v) ? '' : String(v); };
+  const dinheiro = function (v, max) { return nada(v) ? '' : (v < 0 ? '-' : '') + 'R$ ' + decimal(Math.abs(v), 2, max); };
+  const reais = function (v) { return dinheiro(v, 2); };
+  const custo = function (v) { return dinheiro(v, 4); };
+  const pct = function (v) { return nada(v) ? '' : decimal(v, 0, 2) + '%'; };
+  const num = function (v) { return nada(v) ? '' : decimal(v, 0, 3); };
+  const simNao = function (v) { return v ? 'Sim' : 'Não'; };
+  const dia = function (v) { return nada(v) ? '' : v.slice(8, 10) + '/' + v.slice(5, 7) + '/' + v.slice(0, 4); };
+  const imagem = function (v) { return nada(v) ? '' : 'imagem de ' + decimal((v.length * 0.75) / 1024, 0, 1) + ' KB'; };
+  const pago = function (v) { return v ? 'Pago' : 'Pendente'; };
+
+  /* ---- o que se compara em cada cadastro: [campo, nome para quem lê, como escrever] ---- */
+  const CAMPOS = {
+    produto: [['nome', 'Nome', texto], ['codigo', 'Código', texto], ['descricao', 'Descrição', texto], ['categoria', 'Categoria', texto], ['tipo', 'Tipo', texto], ['unidade', 'Unidade', texto],
+      ['preco', 'Preço', reais], ['custo', 'Custo', custo], ['margemMinima', 'Margem mínima', pct], ['controla', 'Controla estoque', simNao], ['minimo', 'Estoque mínimo', num],
+      ['barras', 'Código de barras', texto], ['perguntar', 'Pergunta a quantidade', simNao], ['ativo', 'À venda', simNao]],
+    conta: [['tipo', 'Tipo', texto], ['descricao', 'Descrição', texto], ['categoria', 'Categoria', texto], ['valor', 'Valor', reais], ['vencimento', 'Vencimento', dia], ['pago', 'Situação', pago],
+      ['pagoEm', 'Pago em', dia], ['forma', 'Forma', texto], ['obs', 'Observação', texto]],
+    config: [['nome', 'Nome da padaria', texto], ['endereco', 'Endereço', texto], ['telefone', 'Telefone', texto], ['cnpj', 'CNPJ', texto], ['logo', 'Logo', imagem], ['rodape', 'Frase do cupom', texto],
+      ['margemMinima', 'Margem mínima', pct], ['pixTipo', 'Tipo da chave Pix', texto], ['pixChave', 'Chave Pix', texto], ['pixNome', 'Nome no Pix', texto], ['pixCidade', 'Cidade no Pix', texto],
+      ['saldoInicial', 'Saldo de partida', reais], ['saldoData', 'Data do saldo', dia]],
+    usuario: [['nome', 'Nome', texto], ['login', 'Usuário', texto], ['perfil', 'Perfil', texto], ['ativo', 'Ativo', simNao]],
+  };
+  const LISTAS = {
+    formas: function (f) { return [f.tipo, f.taxa ? 'taxa de ' + pct(f.taxa) : '', f.prazo ? num(f.prazo) + (f.prazo === 1 ? ' dia' : ' dias') : 'na hora', f.ativa === false ? 'desligada' : ''].filter(Boolean).join(', '); },
+    categorias: function (c) { return (c.tipo === 'Entrada' ? 'receita' : 'despesa') + (c.resultado === false ? ', só no fluxo de caixa' : ''); },
+  };
+  /* Um cadastro ou uma lista por extenso, para guardar e comparar depois */
+  const foto = function (campos, x) { return campos.map(function (c) { return c[2](x[c[0]]); }); };
+  const fotoLista = function (qual, lista) { return lista.map(function (x) { return [x.nome, LISTAS[qual](x)]; }); };
+
+  function comparar(campos, antes, depois) {
+    const r = [];
+    campos.forEach(function (c, k) { if (depois[k] != null && (antes[k] || '') !== depois[k]) r.push([c[1], antes[k] || '', depois[k]]); });
+    return r;
+  }
+  function compararListas(antes, depois) {
+    const r = [], por = {}, fica = {};
+    antes.forEach(function (x) { por[x[0]] = x[1]; });
+    depois.forEach(function (x) {
+      fica[x[0]] = true;
+      if (por[x[0]] !== x[1]) r.push([x[0], por[x[0]] || '', x[1]]);
+    });
+    antes.forEach(function (x) { if (!fica[x[0]]) r.push([x[0], x[1], 'excluída']); });
+    const ordem = function (l) { return l.map(function (x) { return x[0]; }).join('|'); };
+    return r.length || ordem(antes) === ordem(depois) ? r : [['Ordem', '', 'mudou']];
+  }
+  /* "atual" é como está onde a conta é feita. Se já ficou igual ao novo, porque a gravação parou no meio
+     e está sendo refeita, vale "de": como estava no aparelho de quem mudou. */
+  function mudancas(campos, atual, de, novo) {
+    const f = function (x) { return campos.map(function (c) { return c[0] in x ? c[2](x[c[0]]) : null; }); };
+    const depois = f(novo), agora = foto(campos, atual), antes = de ? f(de) : [];
+    return comparar(campos, agora.map(function (v, k) { return v === depois[k] && antes[k] != null ? antes[k] : v; }), depois);
+  }
+  function mesmaConta(x, l) { return texto(x.origem) === texto(l.origem) && texto(x.caixa) === texto(l.caixa) && !comparar(CAMPOS.conta, foto(CAMPOS.conta, x), foto(CAMPOS.conta, l)).length; }
+  function mesmoCaixa(x, c) { return x.fechamento === c.fechamento && x.contado === c.contado && (x.movs || []).length === (c.movs || []).length; }
+  function so(pares) { return pares.filter(function (p) { return !nada(p[1]); }).map(function (p) { return [p[0], '', String(p[1])]; }); }
+
+  /* ---- o que fica no histórico ---- */
+  /* Uma lista, quase sempre com um registro: { acao, tipo, alvo, sobre, mudou: [[o que, antes, depois]] }.
+     A venda comum não entra: ela já leva o nome de quem vendeu. */
+  function notar(op, g) {
+    const r = [];
+    const por = function (acao, tipo, alvo, sobre, mudou) { r.push({ acao: acao, tipo: tipo, alvo: alvo || '', sobre: String(sobre || '').slice(0, 120), mudou: mudou || [] }); };
+    switch (op.op) {
+      case 'venda': {
+        const v = op.venda || {};
+        if (v.liberada) por('Vendeu abaixo da margem', 'Venda', v.id, v.numero, so([['Desconto', v.desconto ? reais(v.desconto) : ''], ['Total', reais(v.total)]]));
+        break;
+      }
+      case 'cancelar': {
+        const v = g.venda(op.venda);
+        if (v && v.situacao !== 'cancelada') por('Cancelou', 'Venda', v.id, v.numero, so([['Total', reais(v.total)], ['Vendida por', v.operador], ['Motivo', op.motivo]]));
+        break;
+      }
+      case 'estoque': {
+        const linhas = op.linhas || [], contou = op.tipo === 'Contagem' || op.tipo === 'Saldo inicial', mudou = [];
+        linhas.slice(0, 12).forEach(function (l) {
+          const p = g.produto(l.p);
+          if (!p) return;
+          const un = ' ' + p.unidade, delta = op.tipo === 'Perda' ? -l.qtd : l.qtd;
+          if (contou) mudou.push([p.nome, p.controla ? num(p.estoque || 0) + un : '', num(l.contado) + un]);
+          else if (p.controla && !(p.contado && op.data <= p.contado)) mudou.push([p.nome, num(p.estoque || 0) + un, num((p.estoque || 0) + delta) + un]);
+          else mudou.push([p.nome, '', (delta > 0 ? '+' : '') + num(delta) + un]);
+        });
+        if (!mudou.length) break;
+        const varios = linhas.length > 1;
+        if (linhas.length > 12) mudou.push(['E mais', '', linhas.length - 12 + ' itens']);
+        por(op.tipo, 'Estoque', varios ? '' : linhas[0].p, varios ? linhas.length + ' itens' : mudou[0][0], mudou.concat(so([['Fornecedor', op.fornecedor], ['Motivo', op.motivo || linhas[0].motivo]])));
+        break;
+      }
+      case 'produto': {
+        const x = op.campos || {}, p = g.produto(op.alvo), d = p ? mudancas(CAMPOS.produto, p, op.de, x) : [];
+        if (!p || (op.novo && !d.length)) por('Criou', 'Produto', op.alvo, x.nome, so([['Preço', reais(x.preco)], ['Custo', custo(x.custo)], ['Unidade', x.unidade]]));
+        else if (d.length) por('Mudou', 'Produto', op.alvo, (op.de && op.de.nome) || p.nome, d);
+        break;
+      }
+      case 'produto.excluir': {
+        const p = g.produto(op.alvo) || op.era;
+        if (p) por('Excluiu', 'Produto', op.alvo, p.nome, so([['Preço', reais(p.preco)]]));
+        break;
+      }
+      case 'lancamento': {
+        const l = op.lancamento || {}, x = g.conta(l.id), sobre = l.descricao || l.categoria || l.tipo, quitou = l.tipo === 'Entrada' ? 'Recebeu' : 'Pagou';
+        if (!x || (op.novo && mesmaConta(x, l))) {
+          if (/^fiado:/.test(l.origem || '') && l.tipo === 'Entrada' && !l.pago) break; // nasceu com a venda, que já leva o nome de quem vendeu
+          por(l.pago ? quitou : 'Lançou', 'Conta', l.id, sobre, so([['Valor', reais(l.valor)], ['Vencimento', l.pago ? '' : dia(l.vencimento)], ['Categoria', l.categoria], ['Forma', l.forma]]));
+          break;
+        }
+        const d = mudancas(CAMPOS.conta, x, op.de, l), pagou = l.pago && d.some(function (y) { return y[0] === 'Situação'; });
+        if (!d.length) break;
+        const valor = pagou && !d.some(function (y) { return y[0] === 'Valor'; }) ? so([['Valor', reais(l.valor)]]) : [];
+        por(pagou ? quitou : 'Mudou', 'Conta', l.id, (op.de && op.de.descricao) || x.descricao || x.categoria || x.tipo, valor.concat(d));
+        break;
+      }
+      case 'lancamento.excluir': {
+        const l = g.conta(op.alvo) || op.era;
+        if (l) por('Excluiu', 'Conta', op.alvo, l.descricao || l.categoria || l.tipo, so([['Valor', reais(l.valor)], ['Vencimento', dia(l.vencimento)]]));
+        break;
+      }
+      case 'caixa': {
+        const c = op.caixa || {}, x = g.caixa(c.id), movs = c.movs || [], refeita = !!x && mesmoCaixa(x, c);
+        if (!x || (refeita && op.faz === 'abrir')) por('Abriu', 'Caixa', c.id, c.aparelho, so([['Fundo de troco', reais(c.fundo)]]));
+        (refeita ? (op.faz === 'mexer' ? movs.slice(-1) : []) : movs.slice(x ? (x.movs || []).length : 0)).forEach(function (m) {
+          por(m.tipo, 'Caixa', c.id, c.aparelho, so([['Valor', reais(m.valor)], ['Motivo', m.motivo]]));
+        });
+        if (c.fechamento && ((x && !x.fechamento) || (refeita && op.faz === 'fechar'))) {
+          por('Fechou', 'Caixa', c.id, c.aparelho, so([['Devia haver', reais(c.esperado)], ['Contado', reais(c.contado)], ['Diferença', reais(c.diferenca)], ['Observação', c.obs]]));
+        }
+        break;
+      }
+      case 'config': {
+        const d = mudancas(CAMPOS.config, g.config, op.de, op.campos || {});
+        if (d.length) por('Mudou', 'Ajustes', '', '', d);
+        break;
+      }
+      case 'formas': case 'categorias': {
+        const depois = fotoLista(op.op, op.lista || []);
+        let d = compararListas(fotoLista(op.op, g[op.op]), depois);
+        if (!d.length && op.de) d = compararListas(fotoLista(op.op, op.de), depois);
+        if (d.length) por('Mudou', 'Ajustes', '', op.op === 'formas' ? 'Formas de pagamento' : 'Categorias', d);
+        break;
+      }
+      case 'usuario': {
+        const x = op.campos || {}, u = g.usuario(op.alvo), d = u ? mudancas(CAMPOS.usuario, u, op.de, x) : [];
+        if (!u || (op.novo && !d.length)) por('Criou', 'Usuário', op.alvo, x.nome, so([['Usuário', x.login], ['Perfil', x.perfil]]));
+        else if (d.length) por('Mudou', 'Usuário', op.alvo, (op.de && op.de.nome) || u.nome, d);
+        break;
+      }
+      case 'usuario.senha': {
+        const u = g.usuario(op.alvo);
+        if (u) por(op.kr ? 'Recuperou o acesso' : (op.acesso || {}).trocar ? 'Deu código novo' : op.so === 'rec' && u.acesso && u.acesso.prova === (op.acesso || {}).prova ? 'Gerou código de recuperação' : 'Trocou a senha', 'Usuário', op.alvo, u.nome);
+        break;
+      }
+      case 'importar':
+        if ((op.produtos || []).length || (op.financeiro || []).length) por('Enviou', 'Dados', '', 'O que havia no aparelho', so([['Produtos', (op.produtos || []).length || ''], ['Contas', (op.financeiro || []).length || '']]));
+        break;
+      default: break;
+    }
+    return r;
+  }
+  const frase = function (mudou) { return mudou.map(function (m) { return m[0] + ': ' + (m[1] && m[2] ? m[1] + ' → ' + m[2] : m[1] ? m[1] + ' → vazio' : m[2]); }).join('; '); };
+
+  /* ---- quem pode o quê ---- */
+  /* Devolve o motivo da recusa, ou "" quando pode. "u" vazio quer dizer que ainda não há usuário nenhum:
+     é o primeiro acesso. "liberou": um administrador autorizou esta operação com a senha dele. */
+  function permitido(op, u, liberou, g) {
+    if (op.op === 'caixa') {
+      const c = op.caixa || {}, x = g.caixa(c.id);
+      if (x && x.fechamento && !mesmoCaixa(x, c)) return 'Esse caixa já foi fechado, em ' + dia(x.fechamento) + '.';
+    }
+    if (op.op === 'usuario') {
+      const x = g.usuario(op.alvo), c = op.campos || {}, sai = ('ativo' in c && !c.ativo) || ('perfil' in c && c.perfil !== ADMIN);
+      if (x && x.ativo && x.perfil === ADMIN && sai && g.administradores() < 2) return 'Precisa ficar pelo menos um administrador ativo.';
+    }
+    if (!u || u.perfil === ADMIN || liberou) return '';
+    switch (op.op) {
+      case 'venda': return (op.venda || {}).liberada ? 'Desconto abaixo da margem precisa de um administrador.' : '';
+      case 'cancelar': return 'Cancelar venda precisa de um administrador.';
+      case 'estoque': return op.tipo === 'Produção' || op.tipo === 'Perda' ? '' : op.tipo + ' de estoque precisa de um administrador.';
+      case 'caixa': {
+        const c = op.caixa || {}, x = g.caixa(c.id), movs = c.movs || [];
+        if (c.aparelhoId !== g.aparelho) return 'O caixa de outro aparelho é com um administrador.';
+        const intacto = !x || (x.fundo === c.fundo && x.abertura === c.abertura && (x.movs || []).every(function (m, k) { return movs[k] && movs[k].tipo === m.tipo && movs[k].valor === m.valor && movs[k].data === m.data; }));
+        return intacto ? '' : 'O que já foi registrado no caixa não muda.';
+      }
+      case 'lancamento': {
+        const l = op.lancamento || {}, igual = g.conta(l.id), x = igual && op.novo && mesmaConta(igual, l) ? null : igual;
+        /* fiado: nasce com a venda e é recebido no balcão, inteiro ou aos poucos */
+        if (/^fiado:/.test(l.origem || '') && l.tipo === 'Entrada' && (!x || (x.origem === l.origem && !x.pago && l.valor <= x.valor))) return '';
+        /* despesa miúda paga com o dinheiro da gaveta deste aparelho */
+        const c = !x && l.tipo === 'Saída' && l.pago && l.caixa ? g.caixa(l.caixa) : null;
+        return c && c.aparelhoId === g.aparelho ? '' : 'Contas a pagar e a receber são com um administrador.';
+      }
+      case 'usuario.senha': return op.alvo === u.id && !(op.acesso || {}).trocar ? '' : 'Só um administrador dá senha nova a outra pessoa.';
+      default: return 'Só um administrador pode fazer isso.';
+    }
+  }
+  return { ADMIN: ADMIN, USUARIO: USUARIO, CAMPOS: CAMPOS, LISTAS: LISTAS, foto: foto, fotoLista: fotoLista, comparar: comparar, compararListas: compararListas, notar: notar, frase: frase, permitido: permitido };
+})();
+/* <<< acesso */
+
   P.regras = {
-    TIPOS, UNIDADES, TIPOS_FORMA, FORMAS_PADRAO, CATEGORIAS_PADRAO, CONFIG_PADRAO,
+    ACESSO, TIPOS, UNIDADES, TIPOS_FORMA, FORMAS_PADRAO, CATEGORIAS_PADRAO, CONFIG_PADRAO,
     margem, precoParaMargem, minimoDe, ratear, fechar, controleMargem, descontoMaximo, pagamento, montarVenda, pagoCerto,
     custoMedio, mexeNoSaldo, estadoVazio, produtoVazio, aplicar, validas, resumo, porDia, ranking, matriz, porHorario, previsao, juntos,
     dre, fluxo, agruparFluxo, resumoCaixa, situacaoEstoque, posicaoEstoque, perdasPorProduto, crc16, chavePix, pix,

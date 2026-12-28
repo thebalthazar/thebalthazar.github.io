@@ -1,0 +1,309 @@
+/* A planilha conferindo quem fez: assinatura, perfil, troca de senha, recuperação e histórico */
+"use strict";
+const test = require("node:test"), igual = require("node:assert/strict");
+["util", "regras", "senha"].forEach((m) => require("../assets/" + m + ".js"));
+const { regras: R, senha: S } = globalThis.Padaria, { ACESSO } = R;
+const { criarPlanilha } = require("./planilha-simulada.js");
+
+const CHAVE = "chave-de-teste", AGORA = "2026-12-10T12:00:00";
+let n = 0;
+/* 10/12/2026 ao meio-dia em São Paulo, e o relógio anda quando o teste manda */
+function mundo() {
+  const m = { t: Date.parse("2026-12-10T15:00:00Z") };
+  m.s = criarPlanilha({ relogio: () => m.t });
+  m.s.instalar();
+  m.pedir = (ops, extra) => m.s.enviar(Object.assign({ chave: CHAVE, aparelho: { id: "a1", nome: "Balcão" }, ops: ops || [], cursor: 0 }, extra));
+  m.historico = () => m.s.linhas("Alterações").map((l) => [l.Quem, l["Ação"], l["O que"], l.Qual, l.Detalhe, l["Autorizado por"]]);
+  m.usuario = (id) => m.pedir().tabelas.usuarios.dados.find((u) => u.id === id);
+  return m;
+}
+const pessoa = async (id, nome, perfil, senha) => { const { acesso, k } = await S.nova(senha || nome + "-123", 50); return { id, nome, login: nome.toLowerCase(), perfil, acesso, k }; };
+/* como o aparelho manda: texto, quem, assinatura e, se houver, a do administrador que liberou */
+function assinada(quem, op, liberou, extra) {
+  const o = Object.assign({ id: "op" + ++n, em: AGORA, quem: quem ? quem.id : "" }, op), t = JSON.stringify(o);
+  const r = { id: o.id, t };
+  if (quem) { r.q = quem.id; r.s = S.assinar(quem.k, t); }
+  if (liberou) r.a = { q: liberou.id, s: S.assinar(liberou.k, t) };
+  return Object.assign(r, extra);
+}
+const criar = (u, extra) => Object.assign({ op: "usuario", novo: true, alvo: u.id, campos: { nome: u.nome, login: u.login, perfil: u.perfil, ativo: true }, acesso: u.acesso, k: u.k }, extra);
+const produto = (id, campos, extra) => Object.assign({ op: "produto", alvo: id, campos }, extra);
+const venda = (id, extra) => { const itens = [{ p: "p1", nome: "Pão", un: "un", preco: 1, custo: 0.4, qtd: 3 }]; return R.montarVenda(Object.assign({ id, numero: "A-" + id, data: AGORA, itens, pagamentos: [{ forma: "Pix", tipo: "Pix", valor: 3, taxa: 0, recebe: "2026-12-10" }] }, extra)); };
+
+/* Carlos administra; Ana atende */
+async function equipe() {
+  const m = mundo();
+  m.carlos = await pessoa("u1", "Carlos", ACESSO.ADMIN);
+  m.ana = await pessoa("u2", "Ana", ACESSO.USUARIO);
+  igual.deepEqual(m.pedir([assinada(m.carlos, criar(m.carlos)), assinada(m.carlos, criar(m.ana)), assinada(m.carlos, produto("p1", { codigo: "1", nome: "Pão", preco: 1, custo: 0.4 }, { novo: true }))]).recusadas, []);
+  return m;
+}
+
+test("o primeiro usuário nasce administrador, e a partir daí nada entra sem assinatura", async () => {
+  const m = mundo(), carlos = await pessoa("u1", "Carlos", ACESSO.ADMIN), ana = await pessoa("u2", "Ana", ACESSO.USUARIO);
+  igual.match(m.pedir([criar(ana, { id: "x1" })]).recusadas[0].motivo, /precisa ser administrador/);
+  igual.deepEqual(m.pedir([produto("p1", { nome: "Pão", preco: 1 }, { id: "x2" })]).recusadas, []); // antes de haver usuário, passa
+  igual.deepEqual(m.pedir([criar(carlos, { id: "x3", quem: "u1" })]).recusadas, []);
+  const r = m.pedir([produto("p1", { preco: 2 }, { id: "x4" }), criar(ana, { id: "x5" })]);
+  igual.equal(r.recusadas.length, 2);
+  igual.match(r.recusadas[0].motivo, /antes de haver usuários/);
+  igual.equal(m.s.linhas("Produtos")[0]["Preço"], 1);
+  igual.deepEqual(m.s.linhas("Usuários").map((l) => [l.Nome, l["Usuário"], l.Perfil, l.Ativo]), [["Carlos", "carlos", "Administrador", "Sim"]]);
+  /* a chave não sai da planilha */
+  const txt = JSON.stringify(m.pedir());
+  igual.ok(!txt.includes(carlos.k));
+  igual.deepEqual(m.usuario("u1"), { id: "u1", nome: "Carlos", login: "carlos", perfil: "Administrador", ativo: true, acesso: carlos.acesso, temChave: true });
+  igual.deepEqual(m.historico(), [["", "Criou", "Produto", "Pão", "Preço: R$ 1,00", ""], ["Carlos", "Criou", "Usuário", "Carlos", "Usuário: carlos; Perfil: Administrador", ""]]);
+});
+
+test("cada um assina o que faz, e a venda leva o nome de quem assinou", async () => {
+  const m = await equipe();
+  igual.deepEqual(m.pedir([assinada(m.ana, { op: "venda", venda: venda("v1", { operador: "Outra pessoa", quem: "u1" }) })]).recusadas, []);
+  const v = m.pedir().vendas[0];
+  igual.deepEqual([v.operador, v.quem], ["Ana", "u2"]);
+  igual.equal(m.s.linhas("Vendas")[0].Operador, "Ana");
+  /* texto mexido no caminho, assinatura de outra pessoa, assinatura inventada */
+  const boa = assinada(m.ana, { op: "venda", venda: venda("v2") });
+  const r = m.pedir([Object.assign({}, boa, { t: boa.t.replace('"total":3', '"total":1') }), Object.assign(assinada(m.ana, { op: "venda", venda: venda("v3") }), { q: "u1" }), Object.assign(assinada(m.ana, { op: "venda", venda: venda("v4") }), { s: "0".repeat(64) })]);
+  igual.equal(r.recusadas.length, 3);
+  igual.equal(m.s.linhas("Vendas").length, 1);
+});
+
+test("usuário não muda preço; com a liberação do administrador, muda, e os dois ficam registrados", async () => {
+  const m = await equipe();
+  const r = m.pedir([assinada(m.ana, produto("p1", { preco: 0.5 }))]);
+  igual.match(r.recusadas[0].motivo, /Só um administrador/);
+  igual.match(m.pedir([assinada(m.ana, produto("p1", { preco: 0.5 }), m.ana)]).recusadas[0].motivo, /não é mais administrador/); // liberar a si não vale
+  igual.deepEqual(m.pedir([assinada(m.ana, produto("p1", { preco: 0.9 }), m.carlos)]).recusadas, []);
+  igual.equal(m.s.linhas("Produtos")[0]["Preço"], 0.9);
+  igual.deepEqual(m.historico().pop(), ["Ana", "Mudou", "Produto", "Pão", "Preço: R$ 1,00 → R$ 0,90", "Carlos"]);
+  /* desconto liberado e cancelamento */
+  m.pedir([assinada(m.ana, { op: "venda", venda: venda("v1", { liberada: true, desconto: 0 }) }, m.carlos)]);
+  igual.equal(m.s.linhas("Vendas")[0]["Observação"], "Desconto abaixo da margem, liberado por Carlos");
+  igual.equal(m.pedir([assinada(m.ana, { op: "cancelar", venda: "v1", data: AGORA, motivo: "Troca" })]).recusadas.length, 1);
+  igual.deepEqual(m.pedir([assinada(m.ana, { op: "cancelar", venda: "v1", data: AGORA, motivo: "Troca" }, m.carlos)]).recusadas, []);
+  igual.deepEqual(m.pedir().vendas[0].cancelada, { data: AGORA, motivo: "Troca", operador: "Ana", liberou: "Carlos" });
+  igual.deepEqual(m.historico().pop(), ["Ana", "Cancelou", "Venda", "A-v1", "Total: R$ 3,00; Vendida por: Ana; Motivo: Troca", "Carlos"]);
+});
+
+test("senha trocada: a antiga ainda entrega o que ficou no aparelho sem internet, por três dias", async () => {
+  const m = await equipe(), nova = await S.nova("Outra-senha", 50), antiga = Object.assign({}, m.ana);
+  igual.deepEqual(m.pedir([assinada(m.ana, { op: "usuario.senha", alvo: "u2", acesso: nova.acesso, k: nova.k })]).recusadas, []);
+  m.ana.k = nova.k;
+  igual.deepEqual(m.usuario("u2").acesso, nova.acesso);
+  const vende = (quem, id, em) => m.pedir([assinada(quem, { op: "venda", venda: venda(id), em })]).recusadas.length === 0;
+  igual.ok(vende(m.ana, "v1", AGORA));
+  igual.ok(vende(antiga, "v2", "2026-12-12T18:00:00"));
+  igual.ok(!vende(antiga, "v3", "2026-12-14T18:00:00"));
+  m.t += 20 * 864e5; // vinte dias depois, nem com data antiga
+  igual.ok(!vende(antiga, "v4", AGORA));
+  igual.ok(vende(m.ana, "v5", AGORA));
+});
+
+test("código dado pelo administrador derruba a senha na hora, e vira senha própria no primeiro acesso", async () => {
+  const m = await equipe(), codigo = S.codigo(8), c = await S.nova(codigo, 0), antiga = Object.assign({}, m.ana);
+  c.acesso.trocar = true;
+  igual.equal(m.pedir([assinada(m.ana, { op: "usuario.senha", alvo: "u1", acesso: c.acesso, k: c.k })]).recusadas.length, 1); // Ana não troca a do Carlos
+  igual.deepEqual(m.pedir([assinada(m.carlos, { op: "usuario.senha", alvo: "u2", acesso: c.acesso, k: c.k })]).recusadas, []);
+  igual.equal(m.usuario("u2").acesso.trocar, true);
+  igual.equal(m.pedir([assinada(antiga, { op: "venda", venda: venda("v1"), em: "2026-12-10T12:00:01" })]).recusadas.length, 1);
+  igual.equal(m.pedir([assinada(antiga, { op: "venda", venda: venda("v2"), em: "2026-12-10T11:00:00" })]).recusadas.length, 0); // feita antes, chegou depois
+  const k = await S.conferir(S.limparCodigo(S.mostrarCodigo(codigo)), m.usuario("u2").acesso), nova = await S.nova("Senha da Ana", 50);
+  igual.deepEqual(m.pedir([assinada({ id: "u2", k }, { op: "usuario.senha", alvo: "u2", acesso: nova.acesso, k: nova.k })]).recusadas, []);
+  igual.equal(m.usuario("u2").acesso.trocar, undefined);
+  igual.deepEqual(m.historico().slice(-2).map((l) => l.slice(0, 4)), [["Carlos", "Deu código novo", "Usuário", "Ana"], ["Ana", "Trocou a senha", "Usuário", "Ana"]]);
+});
+
+test("quem sai da equipe perde o acesso, mas o que já tinha vendido entra", async () => {
+  const m = await equipe();
+  igual.deepEqual(m.pedir([assinada(m.carlos, { op: "usuario", alvo: "u2", campos: { ativo: false } })]).recusadas, []);
+  const vende = (id, em, lib) => m.pedir([assinada(m.ana, { op: "venda", venda: venda(id), em }, lib)]).recusadas;
+  igual.deepEqual(vende("v1", "2026-12-10T10:00:00"), []);
+  igual.match(vende("v2", "2026-12-10T12:30:00")[0].motivo, /Ana não tem mais acesso/);
+  igual.deepEqual(vende("v3", "2026-12-10T12:30:00", m.carlos), []); // o administrador aceita o registro atrasado
+  /* o último administrador não sai */
+  igual.match(m.pedir([assinada(m.carlos, { op: "usuario", alvo: "u1", campos: { ativo: false } })]).recusadas[0].motivo, /pelo menos um administrador/);
+  igual.deepEqual(m.pedir([assinada(m.carlos, { op: "usuario", alvo: "u2", campos: { ativo: true, perfil: ACESSO.ADMIN } })]).recusadas, []);
+  igual.deepEqual(vende("v4", "2026-12-10T13:30:00"), []);
+  igual.deepEqual(m.pedir([assinada(m.carlos, { op: "usuario", alvo: "u1", campos: { perfil: ACESSO.USUARIO } })]).recusadas, []); // agora há outro
+  igual.equal(m.pedir([assinada(m.carlos, produto("p1", { preco: 5 }))]).recusadas.length, 1);
+});
+
+test("código de recuperação devolve o acesso ao administrador uma vez só", async () => {
+  const m = mundo(), carlos = await pessoa("u1", "Carlos", ACESSO.ADMIN), codigo = S.codigo(12), rec = await S.nova(codigo, 0);
+  carlos.acesso.rec = { sal: rec.acesso.sal, prova: rec.acesso.prova };
+  m.pedir([criar(carlos, { id: "x1", quem: "u1" })]);
+  const pub = m.usuario("u1").acesso.rec, kr = await S.derivar(codigo, { sal: pub.sal, voltas: 0 });
+  igual.equal(S.prova(kr), pub.prova);
+  const nova = await S.nova("Senha nova", 50), rec2 = await S.nova(S.codigo(12), 0);
+  nova.acesso.rec = { sal: rec2.acesso.sal, prova: rec2.acesso.prova };
+  const op = (x) => ({ id: "r" + ++n, op: "usuario.senha", quem: "u1", alvo: "u1", em: AGORA, acesso: nova.acesso, k: nova.k, kr: x });
+  igual.match(m.pedir([op("0".repeat(64))]).recusadas[0].motivo, /não confere/);
+  igual.deepEqual(m.pedir([op(kr)]).recusadas, []);
+  igual.deepEqual(m.pedir([assinada({ id: "u1", k: nova.k }, produto("p1", { nome: "Pão", preco: 1 }))]).recusadas, []);
+  igual.equal(m.pedir([op(kr)]).recusadas.length, 1); // o código usado não serve de novo
+  igual.deepEqual(m.historico()[1], ["Carlos", "Recuperou o acesso", "Usuário", "Carlos", "", ""]);
+});
+
+test("pelo menu da planilha, o dono devolve o acesso mesmo sem código nenhum", async () => {
+  const m = await equipe();
+  m.s.script.recuperarAcesso();
+  const aviso = m.s.avisos.at(-1), codigo = /\n\n([0-9A-Z-]{14})\n\n/.exec(aviso)[1];
+  igual.match(aviso, /usuário "carlos"/);
+  const u = m.usuario("u1"), k = await S.conferir(S.limparCodigo(codigo), u.acesso);
+  igual.ok(k);
+  igual.equal(u.acesso.trocar, true);
+  igual.equal(m.pedir([assinada(m.carlos, produto("p1", { preco: 3 }), null, {})]).recusadas.length, 0); // o relógio do teste não andou: ainda é do instante da troca
+  m.t += 60000;
+  igual.equal(m.pedir([assinada(m.carlos, produto("p1", { preco: 4 }), null, {}), assinada(m.carlos, produto("p1", { preco: 4 }), null, {})].slice(0, 1).map((x) => Object.assign(x, assinada(m.carlos, produto("p1", { preco: 4 }, { em: "2026-12-10T12:01:00" }))))).recusadas.length, 1);
+  igual.deepEqual(m.pedir([assinada({ id: "u1", k }, produto("p1", { preco: 4 }))]).recusadas, []);
+  igual.deepEqual(m.historico().filter((l) => l[1] === "Deu código novo").map((l) => l.slice(0, 4)), [["Planilha", "Deu código novo", "Usuário", "Carlos"]]);
+  /* dois administradores: pergunta de quem é; cancelar não muda nada */
+  m.pedir([assinada({ id: "u1", k }, { op: "usuario", alvo: "u2", campos: { perfil: ACESSO.ADMIN } })]);
+  m.s.respostas = ["Aná"];
+  m.s.script.recuperarAcesso();
+  igual.match(m.s.avisos.at(-1), /usuário "ana"/);
+  const antes = JSON.stringify(m.usuario("u2"));
+  m.s.respostas = [];
+  m.s.script.recuperarAcesso();
+  igual.equal(JSON.stringify(m.usuario("u2")), antes);
+  /* sem ninguém cadastrado, explica o caminho */
+  const vazia = mundo();
+  vazia.s.script.recuperarAcesso();
+  igual.match(vazia.s.avisos.at(-1), /pede para criar o administrador/);
+});
+
+test("usuário digitado na planilha aparece no aplicativo à espera do código; perfil e ativo valem o que está lá", async () => {
+  const m = await equipe();
+  m.s.digitar("Usuários", 4, { Nome: "Ana Souza" });
+  m.s.digitar("Usuários", 5, { Nome: "João", Perfil: "adm" });
+  const us = m.pedir().tabelas.usuarios.dados;
+  igual.deepEqual(us.map((u) => [u.nome, u.login, u.perfil, u.ativo, !!u.acesso]), [["Carlos", "carlos", "Administrador", true, true], ["Ana", "ana", "Usuário", true, true], ["Ana Souza", "ana2", "Usuário", true, false], ["João", "joao", "Administrador", true, false]]);
+  igual.deepEqual(m.s.linhas("Usuários").map((l) => [l["Usuário"], l.Perfil, l.Ativo]).slice(2), [["ana2", "Usuário", "Sim"], ["joao", "Administrador", "Sim"]]);
+  igual.deepEqual(m.historico().slice(-2), [["Planilha", "Criou", "Usuário", "Ana Souza", "Usuário: ana2; Perfil: Usuário", ""], ["Planilha", "Criou", "Usuário", "João", "Usuário: joao; Perfil: Administrador", ""]]);
+  /* linha copiada não leva a senha junto */
+  m.s.digitar("Usuários", 6, Object.assign({}, m.s.linhas("Usuários")[0], { Nome: "Clone" }));
+  const clone = m.pedir().tabelas.usuarios.dados.pop();
+  igual.deepEqual([clone.login, clone.acesso, clone.temChave], ["carlos2", null, false]);
+  /* desligado à mão */
+  m.s.digitar("Usuários", 3, { Ativo: "Não" });
+  igual.match(m.pedir([assinada(m.ana, { op: "venda", venda: venda("v1"), em: "2026-12-10T12:00:09" })]).recusadas[0].motivo, /não tem mais acesso/);
+  igual.deepEqual(m.historico().pop(), ["Planilha", "Mudou", "Usuário", "Ana", "Ativo: Sim → Não", ""]);
+});
+
+test("nome de usuário não se repete, e chave que não combina com a senha é recusada", async () => {
+  const m = await equipe(), outra = await pessoa("u3", "Bia", ACESSO.USUARIO);
+  igual.match(m.pedir([assinada(m.carlos, criar(Object.assign({}, outra, { login: "ANA" })))]).recusadas[0].motivo, /Já existe alguém com o usuário "ana"/);
+  igual.match(m.pedir([assinada(m.carlos, criar(Object.assign({}, outra, { k: "a".repeat(64) })))]).recusadas[0].motivo, /incompleta/);
+  igual.equal(m.s.linhas("Usuários").length, 2);
+  /* criada sem chave (aparelho ainda desligado da planilha): a chave chega quando ela entra */
+  igual.deepEqual(m.pedir([assinada(m.carlos, criar(outra, { k: undefined }))]).recusadas, []);
+  igual.equal(m.usuario("u3").temChave, false);
+  igual.match(m.pedir([assinada(outra, { op: "venda", venda: venda("v1") })]).recusadas[0].motivo, /ainda não tem a senha/);
+  igual.equal(m.pedir([{ id: "k1", op: "usuario.chave", alvo: "u3", k: "b".repeat(64) }]).recusadas.length, 1);
+  igual.deepEqual(m.pedir([assinada(outra, { op: "usuario.chave", alvo: "u3", k: outra.k }), assinada(outra, { op: "venda", venda: venda("v2") })]).recusadas, []);
+  igual.equal(m.usuario("u3").temChave, true);
+});
+
+test("mudança feita à mão na planilha entra no histórico com o antes e o depois", async () => {
+  const m = await equipe();
+  m.pedir([assinada(m.carlos, { op: "lancamento", novo: true, lancamento: { id: "f1", tipo: "Saída", categoria: "Aluguel", descricao: "Aluguel", valor: 2500, vencimento: "2026-12-15", pago: false } }),
+    assinada(m.carlos, { op: "estoque", tipo: "Saldo inicial", data: AGORA, linhas: [{ id: "m1", p: "p1", contado: 50 }] })]);
+  const ja = m.historico().length;
+  m.pedir();
+  igual.equal(m.historico().length, ja); // o que o aplicativo mudou não parece digitado
+  m.t += 60000;
+  m.s.digitar("Produtos", 2, { "Preço": "1,20", Estoque: "80" });
+  m.s.digitar("Produtos", 3, { Produto: "Sonho", "Preço": "7" });
+  m.s.digitar("Financeiro", 2, { Valor: "2.700,00", "Situação": "Pago" });
+  m.s.digitar("Configurações", 2, { Valor: "Padaria Nova" });
+  m.s.digitar("Formas de pagamento", 4, { "Taxa %": "1,99" });
+  m.pedir();
+  const mao = (l) => l.filter((x) => x[0] === "Planilha").map((x) => x.slice(1, 5).join(" | "));
+  igual.deepEqual(mao(m.historico()).sort(), ["Acertou o saldo | Estoque | Pão | Estoque: 50 un → 80 un", "Criou | Produto | Sonho | Unidade: un; Preço: R$ 7,00", "Mudou | Ajustes | Formas de pagamento | Débito: Cartão, 1 dia → Cartão, taxa de 1,99%, 1 dia",
+    "Mudou | Ajustes |  | Nome da padaria: Padaria Nova", "Mudou | Conta | Aluguel | Valor: R$ 2.500,00 → R$ 2.700,00; Situação: Pendente → Pago; Pago em: 10/12/2026", "Mudou | Produto | Pão | Preço: R$ 1,00 → R$ 1,20"].sort());
+  const total = m.historico().length;
+  m.pedir(); m.pedir([assinada(m.ana, { op: "venda", venda: venda("v1") })]);
+  igual.equal(m.historico().length, total);
+  m.s.pasta.getSheetByName("Financeiro").deleteRow(2);
+  m.pedir();
+  igual.deepEqual(m.historico().pop().slice(0, 5), ["Planilha", "Excluiu", "Conta", "Aluguel", "Categoria: Aluguel; Valor: R$ 2.700,00; Vencimento: 15/12/2026; Situação: Pago"]);
+  /* lista colada de uma vez vira uma linha só */
+  for (let k = 0; k < 40; k++) m.s.digitar("Produtos", 4 + k, { Produto: "Item " + k, "Preço": "5" });
+  m.pedir();
+  igual.deepEqual(m.historico().pop().slice(0, 5), ["Planilha", "Criou", "Produto", "40 produtos", "Entre eles: Item 0, Item 1, Item 2, Item 3, Item 4"]);
+  igual.equal(m.historico().length, total + 2);
+});
+
+test("resposta perdida: o reenvio não desfaz o que outra pessoa mudou nesse meio tempo", async () => {
+  const m = await equipe(), a = assinada(m.carlos, produto("p1", { preco: 2 }));
+  m.pedir([a]); // chegou, mas o aparelho não ficou sabendo
+  m.pedir([assinada(m.carlos, produto("p1", { preco: 3 }))], { aparelho: { id: "a2", nome: "Celular" } });
+  const r = m.pedir([Object.assign({ reenvio: true }, a)]);
+  igual.deepEqual(r.feitas, [a.id]);
+  igual.equal(m.s.linhas("Produtos")[0]["Preço"], 3);
+  igual.deepEqual(m.historico().slice(-2).map((l) => l[4]), ["Preço: R$ 1,00 → R$ 2,00", "Preço: R$ 2,00 → R$ 3,00"]);
+});
+
+test("queda do Google em qualquer ponto: nada se perde nem se repete no histórico", async () => {
+  const roteiro = async (falha) => {
+    const m = await equipe();
+    n = 9000;
+    m.pedir([assinada(m.carlos, { op: "estoque", tipo: "Saldo inicial", data: AGORA, linhas: [{ id: "m1", p: "p1", contado: 50 }] })]);
+    m.t += 60000;
+    m.s.digitar("Produtos", 3, { Produto: "Digitado", "Preço": "9" });
+    m.s.digitar("Configurações", 3, { Valor: "Rua Nova, 10" });
+    const nova = await S.nova("Trocada-1", 50);
+    const ops = [assinada(m.ana, { op: "venda", venda: venda("v1") }), assinada(m.carlos, produto("p1", { preco: 2 }, { de: { nome: "Pão", preco: 1 } })), assinada(m.carlos, produto("p9", { codigo: "90", nome: "Sonho", preco: 8 }, { novo: true })),
+      assinada(m.ana, { op: "cancelar", venda: "v1", data: AGORA, motivo: "Troca" }, m.carlos), assinada(m.carlos, { op: "lancamento", novo: true, lancamento: { id: "f1", tipo: "Saída", valor: 10, descricao: "Gás", vencimento: "2026-12-10", pago: false } }),
+      assinada(m.carlos, { op: "config", campos: { nome: "Nova" }, de: { nome: "" } }), assinada(m.ana, { op: "usuario.senha", alvo: "u2", acesso: nova.acesso, k: nova.k })];
+    m.s.passos = 0;
+    m.s.pararEm = falha;
+    const r1 = m.pedir(ops);
+    m.s.pararEm = 0;
+    const r = falha ? m.pedir(ops.map((o) => Object.assign({ reenvio: true }, o))) : r1;
+    igual.deepEqual(r.recusadas, [], "queda no passo " + falha);
+    m.pedir();
+    return { passos: m.s.passos, h: m.historico().map((l) => l.join(" | ")).sort(), p: m.s.linhas("Produtos").map((l) => [l.Produto, l["Preço"], l.Estoque]), v: m.s.linhas("Vendas").map((l) => l["Situação"]) };
+  };
+  const certo = await roteiro(0);
+  igual.equal(certo.h.filter((x) => /^Planilha/.test(x)).length, 2);
+  igual.deepEqual(certo.p, [["Pão", 2, 50], ["Digitado", 9, ""], ["Sonho", 8, 0]]);
+  igual.ok(certo.passos > 15);
+  for (let k = 1; k <= certo.passos; k++) { const x = await roteiro(k); igual.deepEqual([x.h, x.p, x.v], [certo.h, certo.p, certo.v], "queda no passo " + k); }
+});
+
+test("carga de um aparelho que já tinha usuários leva a equipe, a chave de quem está ligando e o histórico", async () => {
+  const m = mundo(), carlos = await pessoa("u1", "Carlos", ACESSO.ADMIN), ana = await pessoa("u2", "Ana", ACESSO.USUARIO);
+  const doc = (u) => ({ id: u.id, nome: u.nome, login: u.login, perfil: u.perfil, ativo: true, acesso: u.acesso, temChave: true });
+  const nota = { id: "r-1", data: "2026-12-01T08:00:00", quem: "u1", nome: "Carlos", acao: "Mudou", tipo: "Produto", alvo: "p1", sobre: "Pão", mudou: [["Preço", "R$ 1,00", "R$ 2,00"]], liberou: "", aparelho: "Balcão" };
+  const r = m.pedir([assinada(carlos, { op: "importar", usuarios: [doc(ana), doc(carlos)], chaves: { u1: carlos.k }, produtos: [Object.assign(R.produtoVazio("p1"), { nome: "Pão", preco: 2 })], financeiro: [] }), assinada(carlos, { op: "importar", vendas: [venda("v1", { operador: "Ana", quem: "u2" })] }),
+    assinada(carlos, { op: "importar", alteracoes: [nota, { id: "ruim", data: "ontem", mudou: [] }, { id: "ruim2", data: AGORA }] })]);
+  igual.deepEqual(r.recusadas, []);
+  igual.deepEqual(m.pedir().tabelas.usuarios.dados.map((u) => [u.nome, u.temChave]), [["Ana", false], ["Carlos", true]]);
+  igual.equal(m.pedir().vendas[0].operador, "Ana"); // a carga não troca quem vendeu
+  igual.deepEqual(m.pedir().alteracoes.map((x) => x.id), [r.alteracoes[0].id, "r-1"]);
+  igual.deepEqual(m.pedir().alteracoes[1], nota);
+});
+
+test("o que o aplicativo grava não volta parecendo digitado na planilha", async () => {
+  const m = await equipe(), torto = "  com   espaço\n e quebra " + "x".repeat(600);
+  const p = { nome: torto, descricao: torto, categoria: "=1+1", unidade: "Quilo", tipo: "", preco: 10.005, custo: 1 / 3, margemMinima: 100 / 3, minimo: 2 / 3, barras: "0007", codigo: "0012", perguntar: true };
+  igual.deepEqual(m.pedir([assinada(m.carlos, produto("p5", p, { novo: true })), assinada(m.carlos, { op: "importar", produtos: [Object.assign({ id: "p6", estoque: 1 / 3 }, p, { codigo: "" })], config: { nome: torto, margemMinima: 100 / 3, saldoInicial: -10.555, saldoData: "2026-12-01" } }),
+    assinada(m.carlos, { op: "lancamento", novo: true, lancamento: { id: "f1", tipo: "Saída", valor: 1 / 3, descricao: torto, categoria: "+x", obs: torto, vencimento: "2026-12-10", pago: true, pagoEm: "2026-12-11" } }),
+    assinada(m.carlos, { op: "formas", lista: [{ nome: torto, tipo: "", taxa: 3.4999, prazo: 1.6 }, { nome: "Pix", tipo: "Pix", taxa: 0.99, prazo: 0 }] }), assinada(m.carlos, { op: "categorias", lista: [{ nome: torto, tipo: "x" }] })]).recusadas, []);
+  const antes = m.historico();
+  m.pedir(); m.pedir();
+  igual.deepEqual(m.historico(), antes);
+});
+
+test("logo: só imagem, no tamanho que cabe na célula", async () => {
+  const m = await equipe(), png = "data:image/png;base64," + "A".repeat(40000);
+  igual.deepEqual(m.pedir([assinada(m.carlos, { op: "config", campos: { logo: png } })]).recusadas, []);
+  igual.equal(m.pedir().tabelas.config.dados.logo, png);
+  igual.equal(m.historico().pop()[4], "Logo: imagem de 29,3 KB");
+  for (const ruim of ["https://exemplo.com/logo.png", "data:image/svg+xml;base64,AAAA", "data:image/png;base64," + "A".repeat(49000), 'data:image/png;base64,AAAA"><script>']) igual.equal(m.pedir([assinada(m.carlos, { op: "config", campos: { logo: ruim } })]).recusadas.length, 1, ruim.slice(0, 40));
+  m.s.digitar("Configurações", 14, { Valor: "minha logo" });
+  igual.equal(m.pedir().tabelas.config.dados.logo, "");
+  igual.deepEqual(m.pedir([assinada(m.carlos, { op: "config", campos: { logo: "" } })]).recusadas, []);
+});

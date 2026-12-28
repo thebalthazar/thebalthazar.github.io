@@ -2,7 +2,7 @@
    Uma mudança entra inteira ou não entra: venda, estoque e fila vão na mesma transação. */
 (function (P) {
   "use strict";
-  const LOJAS = ["kv", "vendas", "movimentos", "fila"];
+  const LOJAS = ["kv", "vendas", "movimentos", "alteracoes", "fila"];
   const FIM = "\uffff";
 
   /* ---------------- no navegador ---------------- */
@@ -12,15 +12,22 @@
 
   /* aoPerder: o navegador fechou a base por conta própria, por exemplo porque alguém limpou os dados dele */
   async function abrirNavegador(nome, aoPerder) {
-    const r = indexedDB.open(nome, 1);
-    r.onupgradeneeded = () => {
+    const r = indexedDB.open(nome, 2);
+    r.onupgradeneeded = (e) => {
       const d = r.result;
-      d.createObjectStore("kv");
-      d.createObjectStore("vendas", { keyPath: "id" }).createIndex("data", "data");
-      const m = d.createObjectStore("movimentos", { keyPath: "id" });
-      m.createIndex("data", "data");
-      m.createIndex("p", "p");
-      d.createObjectStore("fila", { keyPath: "n" });
+      if (e.oldVersion < 1) {
+        d.createObjectStore("kv");
+        d.createObjectStore("vendas", { keyPath: "id" }).createIndex("data", "data");
+        const m = d.createObjectStore("movimentos", { keyPath: "id" });
+        m.createIndex("data", "data");
+        m.createIndex("p", "p");
+        d.createObjectStore("fila", { keyPath: "n" });
+      }
+      if (e.oldVersion < 2) {
+        const a = d.createObjectStore("alteracoes", { keyPath: "id" });
+        a.createIndex("data", "data");
+        a.createIndex("alvo", "alvo");
+      }
     };
     const bd = await pedir(r);
     bd.onversionchange = () => bd.close();
@@ -51,6 +58,7 @@
       contar: (loja) => pedir(ler(loja).count()),
       periodo: (loja, de, ate) => pedir(ler(loja).index("data").getAll(IDBKeyRange.bound(de, ate + FIM))),
       doProduto: (p) => pedir(ler("movimentos").index("p").getAll(p)),
+      doAlvo: (alvo) => pedir(ler("alteracoes").index("alvo").getAll(alvo)),
       ultimos(loja, n) {
         return new Promise((ok, falhou) => {
           const lista = [], c = ler(loja).index("data").openCursor(null, "prev");
@@ -83,6 +91,7 @@
       contar: async (loja) => L[loja].size,
       periodo: async (loja, de, ate) => copia(porData(loja).filter((d) => d.data >= de && d.data <= ate + FIM)),
       doProduto: async (p) => copia(porData("movimentos").filter((m) => m.p === p)),
+      doAlvo: async (alvo) => copia(porData("alteracoes").filter((r) => r.alvo === alvo)),
       ultimos: async (loja, n) => copia(porData(loja).reverse().slice(0, n)),
       primeiraData: async (loja) => (porData(loja)[0] || { data: "" }).data,
     };

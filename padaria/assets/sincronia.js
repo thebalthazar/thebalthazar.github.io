@@ -2,8 +2,8 @@
 (function (P) {
   "use strict";
   const LOTE = 40; // operações por pedido
-  const PAGINA = 800; // vendas e movimentos por resposta
-  const VERSAO = 1; // do script da planilha
+  const PAGINA = 800; // vendas, movimentos e alterações por resposta
+  const VERSAO = 2; // do script da planilha
   const ESPERAS = [5, 15, 60, 120, 300]; // segundos entre tentativas quando falha
 
   function falha(codigo, mensagem) { const e = new Error(mensagem); e.codigo = codigo; return e; }
@@ -51,6 +51,7 @@
       }
       if (!j.ok) throw falha(j.erro || "falha", j.erro === "chave" ? "A chave não confere com a da planilha. Veja a atual na planilha, em Padaria > Ver dados de conexão." : j.mensagem || "A planilha respondeu com erro.");
       if (j.versao > VERSAO) throw falha("versao", "A planilha tem um código mais novo que este aplicativo. Feche e abra o aplicativo para atualizar.");
+      if (j.versao < VERSAO) throw falha("versao", "O código da planilha é de uma versão anterior. Copie o atual em Ajustes > Planilha, cole no lugar do antigo e publique uma nova versão.");
       return j;
     }
 
@@ -63,6 +64,7 @@
         const r = await chamar(con, { aparelho: { id: D.aparelho.id, nome: D.aparelho.nome }, ops, cursor: D.cursor, desde: con.desde, marcas: D.marcas, limite: PAGINA, endereco: con.url });
         await D.receber(r, con);
         if (!D.conexao) return;
+        await D.apresentar();
         falhas = 0;
         S.restam = r.restam || 0;
         if (r.mais) mudar("enviando");
@@ -122,8 +124,8 @@
     S.sondar = async (url, chave) => {
       const con = { url: conferir(url), chave: String(chave || "").trim() };
       const r = await chamar(con, { ops: [], cursor: 0, limite: 50 });
-      const p = r.tabelas.produtos.dados;
-      return { con, nome: r.planilha.nome, url: r.planilha.url, produtos: p.length, vendas: r.vendas.length + (r.restam || 0), vazia: !p.length && !r.vendas.length && !r.tabelas.financeiro.dados.length };
+      const p = r.tabelas.produtos.dados, us = r.tabelas.usuarios.dados, vendas = r.vendas.length + (r.restam || 0);
+      return { con, nome: r.planilha.nome, url: r.planilha.url, produtos: p.length, vendas, usuarios: us.length, vazia: !p.length && !vendas && !us.length && !r.tabelas.financeiro.dados.length };
     };
     /* Chave trocada ou código publicado em outro endereço: atualiza a ligação sem mexer na fila.
        Devolve false, sem mudar nada, quando o endereço é de outra planilha. */
@@ -136,8 +138,9 @@
       await S.agora();
       return true;
     };
-    S.conectar = async (con, enviar) => {
-      await D.ligar({ url: con.url, chave: con.chave }, enviar);
+    /* semEquipe: a planilha ainda não tem usuários, e os daqui vão para lá */
+    S.conectar = async (con, enviar, semEquipe) => {
+      await D.ligar({ url: con.url, chave: con.chave }, enviar, semEquipe);
       falhas = 0;
       return S.agora();
     };

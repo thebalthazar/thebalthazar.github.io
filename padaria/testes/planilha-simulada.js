@@ -10,7 +10,7 @@ const crypto = require("node:crypto");
 
 function criarPlanilha(op) {
   op = op || {};
-  const sim = { fuso: op.fuso || "America/Sao_Paulo", relogio: op.relogio || (() => Date.now()), formulas: 0, avisos: [], propriedades: {}, publicada: true, pararEm: 0, passos: 0, chamadas: 0, entre: null, tocadas: null };
+  const sim = { fuso: op.fuso || "America/Sao_Paulo", relogio: op.relogio || (() => Date.now()), formulas: 0, avisos: [], respostas: [], propriedades: {}, publicada: true, pararEm: 0, passos: 0, chamadas: 0, entre: null, tocadas: null };
 
   /* todo passo que muda a planilha ou as propriedades passa por aqui, e pode falhar */
   function passo() {
@@ -30,10 +30,15 @@ function criarPlanilha(op) {
       .formatToParts(d).forEach((x) => { p[x.type] = x.value; });
     return p;
   }
+  const comSinal = (b) => Array.from(b, (x) => (x > 127 ? x - 256 : x)); // o Google devolve bytes de -128 a 127
   const Utilities = {
-    DigestAlgorithm: { MD5: "md5" }, Charset: { UTF_8: "utf8" },
+    DigestAlgorithm: { MD5: "md5", SHA_256: "sha256" }, Charset: { UTF_8: "utf8" },
     getUuid: () => crypto.randomUUID(),
-    computeDigest: (alg, txt) => Array.from(crypto.createHash(alg).update(txt, "utf8").digest(), (b) => (b > 127 ? b - 256 : b)),
+    computeDigest: (alg, txt) => comSinal(crypto.createHash(alg).update(txt, "utf8").digest()),
+    computeHmacSha256Signature(valor, chave, charset) {
+      if (typeof valor !== "string" || typeof chave !== "string" || charset !== "utf8") throw new Error("computeHmacSha256Signature");
+      return comSinal(crypto.createHmac("sha256", chave).update(valor, "utf8").digest());
+    },
     base64Encode: (b) => Buffer.from(b.map((x) => (x + 256) % 256)).toString("base64"),
     formatDate(d, fuso, fmt) {
       if (!(d instanceof Date)) throw new Error("formatDate: não é data");
@@ -102,6 +107,7 @@ function criarPlanilha(op) {
     setBackground() { return this; }
     setNote(n) { if (typeof n !== "string") throw new Error("nota"); return this; }
     setDataValidation(r) { if (!r) throw new Error("validação"); return this; }
+    setWrapStrategy(w) { if (w !== "CLIP") throw new Error("quebra"); return this; }
     sort(k) { // a pessoa clicou em "ordenar"
       const col = typeof k === "number" ? k : k.column, asc = typeof k === "number" || k.ascending !== false;
       const bloco = this.sh.dados.slice(this.l - 1, this.l - 1 + this.nl).map((x) => x || []);
@@ -113,7 +119,7 @@ function criarPlanilha(op) {
   }
 
   class Aba {
-    constructor(nome) { Object.assign(this, { nome, maxL: 1000, maxC: 26, dados: [], fmt: [], fmtCab: [], fmtCel: {}, ocultas: new Set(), protegida: false }); }
+    constructor(nome) { Object.assign(this, { nome, maxL: 1000, maxC: 26, dados: [], fmt: [], fmtCab: [], fmtCel: {}, ocultas: new Set(), oculta: false, protegida: false }); }
     formato(i, j) { return i === 0 ? this.fmtCab[j] : this.fmtCel[i + "," + j] || this.fmt[j]; }
     gravar(i, j, v) {
       if (v === null || v === undefined) v = "";
@@ -149,7 +155,8 @@ function criarPlanilha(op) {
       this.dados.splice(l - 1, n);
       this.maxL -= n;
     }
-    hideColumns(c) { this.ocultas.add(c); }
+    hideColumns(c) { this.ocultas.add(c); if (this.ocultas.size >= this.maxC) throw new Error("Não é possível ocultar todas as colunas."); }
+    hideSheet() { if (pasta.abas.every((a) => a === this || a.oculta)) throw new Error("Não é possível ocultar a única aba visível."); this.oculta = true; return this; }
     setTabColor() { return this; }
     setColumnWidth(c, w) { if (!(w > 0)) throw new Error("largura"); return this; }
     setFrozenRows() {}
@@ -174,6 +181,12 @@ function criarPlanilha(op) {
     toast(m) { sim.avisos.push(m); },
   };
 
+  function guardar(k, v) {
+    if (typeof v !== "string") throw new Error("propriedade " + k);
+    if (v.length > 9216) throw new Error("Propriedade grande demais: " + k);
+    sim.propriedades[k] = v;
+  }
+
   let ctx;
   /* Publicar de novo troca o código e mantém as abas e as propriedades, como no Google */
   sim.publicar = (codigo) => {
@@ -182,10 +195,19 @@ function criarPlanilha(op) {
       SpreadsheetApp: {
         getActiveSpreadsheet: () => pasta, openById: (id) => { if (id !== ident) throw new Error("id"); return pasta; }, flush() {},
         newDataValidation: () => ({ requireValueInList(l) { if (!l.length) throw new Error("lista"); return this; }, setAllowInvalid() { return this; }, build() { return {}; } }),
-        getUi: () => ({ ButtonSet: { OK: 1 }, createMenu: () => ({ addItem() { return this; }, addToUi() {} }), alert: (t, m) => { sim.avisos.push(m); } }),
+        WrapStrategy: { CLIP: "CLIP" },
+        /* sim.respostas: o que a pessoa responde em cada janela; sem nada, ela confirma */
+        getUi: () => ({
+          ButtonSet: { OK: "ok", OK_CANCEL: "ok/cancelar" }, Button: { OK: "OK", CANCEL: "CANCEL" }, createMenu: () => ({ addItem(t, f) { if (typeof ctx[f] !== "function") throw new Error("menu sem função: " + f); return this; }, addToUi() {} }),
+          alert: (t, m, b) => { if (!b) throw new Error("botões"); sim.avisos.push(m); const r = b === "ok" ? "OK" : sim.respostas.shift(); return r === undefined ? "OK" : r; },
+          prompt: (t, m, b) => { if (!b) throw new Error("botões"); sim.avisos.push(m); const r = sim.respostas.shift(); return { getSelectedButton: () => (r === undefined ? "CANCEL" : "OK"), getResponseText: () => String(r) }; },
+        }),
       },
-      PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => (k in sim.propriedades ? sim.propriedades[k] : null), getProperties: () => Object.assign({}, sim.propriedades), deleteProperty(k) { passo(); delete sim.propriedades[k]; return this; }, setProperty(k, v) { passo(); if (typeof v !== "string") throw new Error("propriedade " + k); if (v.length > 9216) throw new Error("Propriedade grande demais: " + k); sim.propriedades[k] = v; return this; } }) },
-      LockService: { getScriptLock: () => ({ tryLock: () => !sim.ocupada, releaseLock() {} }) },
+      PropertiesService: { getScriptProperties: () => ({
+        getProperty: (k) => (k in sim.propriedades ? sim.propriedades[k] : null), getProperties: () => Object.assign({}, sim.propriedades), deleteProperty(k) { passo(); delete sim.propriedades[k]; return this; },
+        setProperty(k, v) { passo(); guardar(k, v); return this; }, setProperties(m) { passo(); Object.keys(m).forEach((k) => guardar(k, m[k])); return this; },
+      }) },
+      LockService: { getScriptLock: () => ({ tryLock: () => !sim.ocupada, waitLock() { if (sim.ocupada) throw new Error("Lock timeout"); }, releaseLock() {} }) },
       ScriptApp: { getService: () => ({ getUrl: () => (sim.publicada ? "https://script.google.com/macros/s/ERRADO/dev" : null) }) },
       ContentService: { MimeType: { JSON: "json" }, createTextOutput: (t) => ({ t, setMimeType() { return this; }, getContent() { return this.t; } }) },
     };

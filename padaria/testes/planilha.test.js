@@ -23,12 +23,13 @@ test("instalar cria as abas, remove a aba vazia e pode rodar de novo", () => {
   const s = criarPlanilha();
   s.instalar();
   const nomes = s.pasta.getSheets().map((a) => a.nome);
-  igual.deepEqual(nomes, ["Produtos", "Financeiro", "Vendas", "Itens vendidos", "Movimentos", "Caixa", "Formas de pagamento", "Categorias", "Configurações"]);
+  igual.deepEqual(nomes, ["Produtos", "Financeiro", "Vendas", "Itens vendidos", "Movimentos", "Caixa", "Alterações", "Formas de pagamento", "Categorias", "Configurações", "Usuários", "Conferência"]);
   igual.equal(s.pasta.local, "pt_BR");
   const antes = JSON.stringify(s.pasta.abas.map((a) => a.dados));
   s.instalar();
   igual.equal(JSON.stringify(s.pasta.abas.map((a) => a.dados)), antes);
-  igual.ok(s.pasta.getSheetByName("Vendas").protegida);
+  igual.ok(s.pasta.getSheetByName("Vendas").protegida && s.pasta.getSheetByName("Alterações").protegida);
+  igual.deepEqual(s.pasta.getSheets().filter((a) => a.oculta).map((a) => a.nome), ["Conferência"]);
   igual.equal(s.linhas("Formas de pagamento").length, 6);
 });
 
@@ -388,7 +389,7 @@ test("queda do Google em qualquer ponto da gravação: o reenvio chega ao mesmo 
   for (let k = 1; k <= passos; k++) {
     const s = comLote(l, [k]);
     mesmoRetrato(s, esperado, "queda no passo " + k);
-    igual.equal(s.propriedades.desfazer, undefined);
+    igual.equal(s.propriedades.desfazer, "0");
   }
 });
 

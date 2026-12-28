@@ -3,16 +3,61 @@
    Sozinho, o aparelho aplica cada operação direto nos próprios dados.
    Ligado à planilha, o que aparece na tela é a última cópia recebida dela ("base") mais
    as operações que ainda estão na fila. Por isso dá para vender sem internet: quando ela
-   volta, a fila é entregue, a planilha faz a conta oficial e a base é trocada. */
+   volta, a fila é entregue, a planilha faz a conta oficial e a base é trocada.
+
+   Toda operação leva quem fez, a hora e a assinatura dessa pessoa. O perfil é conferido aqui,
+   para responder na hora, e de novo na planilha, que é quem manda. */
 (function (P) {
   "use strict";
-  const U = P.util, R = P.regras;
+  const U = P.util, R = P.regras, { ACESSO } = R;
   const { r2, r3 } = U;
-  const TABELAS = ["produtos", "financeiro", "caixas", "formas", "categorias", "config"];
-  const MAPAS = { produtos: 1, financeiro: 1, caixas: 1 };
+  const TABELAS = ["produtos", "financeiro", "caixas", "formas", "categorias", "config", "usuarios"];
+  const MAPAS = { produtos: 1, financeiro: 1, caixas: 1, usuarios: 1 };
   const MEXE = { venda: "produtos", cancelar: "produtos", estoque: "produtos", produto: "produtos", "produto.excluir": "produtos",
-    lancamento: "financeiro", "lancamento.excluir": "financeiro", caixa: "caixas", config: "config", formas: "formas", categorias: "categorias" };
+    lancamento: "financeiro", "lancamento.excluir": "financeiro", caixa: "caixas", config: "config", formas: "formas", categorias: "categorias",
+    usuario: "usuarios", "usuario.senha": "usuarios", "usuario.chave": "usuarios" };
   const HISTORICO = 400; // dias de vendas que cada aparelho guarda ao se ligar à planilha
+
+  const falha = (codigo, mensagem) => Object.assign(new Error(mensagem), { codigo });
+  const pegar = (x, campos) => { const r = {}; campos.forEach((k) => { if (x[k] !== undefined) r[k] = x[k]; }); return r; };
+  const idNota = (id, k) => "r-" + id + (k ? "-" + k : ""); // o mesmo que a planilha dá
+
+  /* Como estava antes, para o histórico sair certo mesmo se a gravação na planilha parar no meio e for refeita */
+  function completar(o, g) {
+    if (o.op === "produto" || o.op === "usuario") {
+      const x = o.op === "produto" ? g.produto(o.alvo) : g.usuario(o.alvo);
+      if (x) o.de = pegar(x, ["nome"].concat(Object.keys(o.campos))); else o.novo = true;
+    } else if (o.op === "lancamento") {
+      const l = o.lancamento, x = g.conta(l.id);
+      if (x) o.de = pegar(x, ["descricao", "categoria", "tipo"].concat(ACESSO.CAMPOS.conta.map((c) => c[0]).filter((k) => x[k] !== l[k]))); else o.novo = true;
+    } else if (o.op === "caixa") {
+      const x = g.caixa(o.caixa.id);
+      o.faz = !x ? "abrir" : o.caixa.fechamento && !x.fechamento ? "fechar" : "mexer";
+    } else if (o.op === "produto.excluir") o.era = pegar(g.produto(o.alvo) || {}, ["nome", "preco"]);
+    else if (o.op === "lancamento.excluir") o.era = pegar(g.conta(o.alvo) || {}, ["descricao", "categoria", "tipo", "valor", "vencimento"]);
+    else if (o.op === "config") o.de = pegar(g.config, Object.keys(o.campos).filter((k) => k !== "logo"));
+    else if (o.op === "formas" || o.op === "categorias") o.de = g[o.op];
+  }
+  /* O nome de quem fez vai no próprio registro. A planilha escreve o mesmo, tirado da assinatura. */
+  function nomear(o, eu, adm, g) {
+    if (o.op === "venda") {
+      Object.assign(o.venda, { quem: eu.id, operador: eu.nome });
+      if (o.venda.liberada) o.venda.liberadaPor = (adm || eu).nome;
+    } else if (o.op === "cancelar") {
+      o.operador = eu.nome;
+      if (adm) o.liberadaPor = adm.nome;
+    } else if (o.op === "estoque") o.operador = eu.nome;
+    else if (o.op === "caixa") {
+      const c = o.caixa, x = g.caixa(c.id);
+      c.operador = x ? x.operador : eu.nome;
+      (c.movs || []).slice(x ? (x.movs || []).length : 0).forEach((m) => { m.por = eu.nome; });
+      if (c.fechamento && !(x && x.fechamento)) c.fechou = eu.nome;
+    }
+  }
+  /* Troca de senha recusada não se repete: a pessoa troca de novo. A chave não precisa ficar guardada. */
+  const semChave = (o) => { if (o.op !== "usuario.senha") return o; const r = Object.assign({}, o); delete r.k; delete r.kr; return r; };
+  /* Primeira chave e código de recuperação provam sozinhos quem é a pessoa */
+  const sozinha = (o) => o.op === "usuario.chave" || (o.op === "usuario.senha" && !!o.kr);
 
   P.criarDados = function (bd, op) {
     op = op || {};
@@ -34,6 +79,7 @@
     const D = {
       est: R.estadoVazio(), aparelho: null, conexao: null, fila: [], problemas: [], marcas: {}, cursor: 0, aparelhos: [], exemplo: false, iniciado: false, temporario: !!bd.temporario,
       desvio: 0, // minutos que o relógio daqui está adiante (+) ou atrás (-) do da planilha
+      sessao: null, // quem está usando: { id, nome, perfil, k, prova }
       HISTORICO,
     };
 
@@ -71,6 +117,7 @@
       D.iniciado = !!g.iniciado;
       versao = g.versao || 0;
       montar();
+      conferirSessao();
     }
 
     /* Uma mudança por vez. No navegador, a trava vale entre as janelas abertas do aplicativo. */
@@ -108,47 +155,109 @@
       }
       return D;
     };
+    /* ---------------- quem está usando ---------------- */
+
+    /* Entra quem tem a chave certa. acesso.js tira a chave da senha. */
+    D.entrarComo = (id, k) => {
+      const u = D.est.usuarios.get(id);
+      if (!u || !u.ativo || !u.acesso || P.senha.prova(k) !== u.acesso.prova) return false;
+      D.sessao = { id, nome: u.nome, perfil: u.perfil, k, prova: u.acesso.prova };
+      avisar({ sessao: true });
+      return true;
+    };
+    D.sair = (motivo) => { if (D.sessao) { D.sessao = null; avisar({ sessao: true, motivo: motivo || "" }); } };
+    /* Pessoa desligada ou senha trocada em outro lugar: a sessão daqui acaba na hora */
+    function conferirSessao() {
+      const s = D.sessao, u = s && D.est.usuarios.get(s.id);
+      if (!s) return;
+      const motivo = !u ? "Seu usuário não está mais na lista. Entre de novo." : !u.ativo ? "O acesso de " + u.nome + " foi desligado." : !u.acesso || u.acesso.prova !== s.prova ? "A senha de " + u.nome + " mudou. Entre de novo." : "";
+      if (motivo) D.sair(motivo);
+      else if (u.nome !== s.nome || u.perfil !== s.perfil) { D.sessao = Object.assign({}, s, { nome: u.nome, perfil: u.perfil }); avisar({ sessao: true }); }
+    }
+    const soAdministrador = (oque) => { if (D.est.usuarios.size && !D.exemplo && !(D.sessao && D.sessao.perfil === ACESSO.ADMIN)) throw falha("permissao", oque + " precisa de um administrador."); };
+    D.administradores = () => tabela("usuarios").filter((u) => u.ativo && u.perfil === ACESSO.ADMIN);
+    /* Ligado a uma planilha que ainda não respondeu: não dá para saber quem são os usuários */
+    D.esperando = () => !!D.conexao && !D.conexao.ultima && !D.est.usuarios.size;
+
     /* outra janela avisou que mudou */
     D.recarregar = async (v) => { if (v == null || v !== versao) { await carregar(); avisar({ tudo: true }); } };
 
     /* ---------------- aplicar operações ---------------- */
 
-    /* "ops" pode ser uma função, chamada quando já é a vez desta mudança */
-    D.executar = (ops) => emFila(async () => {
+    /* O que ACESSO consulta para decidir quem pode e para escrever o histórico */
+    const olhar = (vendas) => ({
+      produto: (id) => D.est.produtos.get(id), conta: (id) => D.est.financeiro.get(id), caixa: (id) => D.est.caixas.get(id), venda: (id) => vendas.get(id), usuario: (id) => D.est.usuarios.get(id),
+      config: D.est.config, formas: D.est.formas, categorias: D.est.categorias, aparelho: D.aparelho.id, administradores: () => D.administradores().length,
+    });
+    /* A hora do registro. Não passa à frente de agora(): só repete o último segundo dado, se for o caso. */
+    const momento = () => { const t = Math.floor(relogio().getTime() / 1000); return U.agora(new Date((t < ultima && ultima - t < 30 ? ultima : t) * 1000)); };
+    const assinar = (quem, o) => ({ q: quem.id, s: P.senha.assinar(quem.k, JSON.stringify(o)) });
+    /* Põe na fila de envio, assinado. O texto assinado é o próprio registro, que daqui em diante não muda mais. */
+    function enfileirar(itens) {
+      let n = Math.max(D.ultimoN || 0, D.fila.length ? D.fila[D.fila.length - 1].n : 0);
+      const novos = itens.map((x) => Object.assign({ n: ++n, op: x.op, t: x.t || 0, notas: x.notas || 0 }, x.quem && assinar(x.quem, x.op), x.adm && { a: assinar(x.adm, x.op) }));
+      D.ultimoN = n;
+      D.fila = D.fila.concat(novos);
+      return novos;
+    }
+
+    /* "ops" pode ser uma função, chamada quando já é a vez desta mudança.
+       liberou: o administrador que autorizou com a senha dele. como: quem assina, quando ainda não há sessão. */
+    D.executar = (ops, liberou, como) => emFila(async () => {
       if (typeof ops === "function") ops = await ops();
       if (!ops.length) return ops;
-      ops.forEach((o) => { o.id = o.id || U.novoId("o"); });
-      const lote = { kv: {}, por: { vendas: [], movimentos: [], fila: [] } };
-      const novas = new Map();
+      const quem = como || D.sessao, adm = liberou && liberou.k ? liberou : null;
+      const lote = { kv: {}, por: { vendas: [], movimentos: [], alteracoes: [], fila: [] } }, envio = [];
+      const vendas = new Map(), mudaram = new Set(), sessao = D.sessao;
+      ops = ops.map((o) => Object.assign(JSON.parse(JSON.stringify(o)), { id: o.id || U.novoId("o"), em: momento() }, quem && { quem: quem.id })); // cópia: ninguém mexe no que já foi assinado
       try {
         for (const o of ops) {
+          const eu = quem ? D.est.usuarios.get(quem.id) || null : null, g = olhar(vendas);
+          if (D.est.usuarios.size && !(eu && eu.ativo) && !sozinha(o)) throw falha("entrar", "Entre com o seu usuário para continuar.");
+          if (o.op === "cancelar" && !vendas.has(o.venda)) vendas.set(o.venda, await bd.um("vendas", o.venda));
+          completar(o, g);
+          if (eu) nomear(o, eu, adm, g);
+          const recusa = ACESSO.permitido(o, sozinha(o) ? null : eu, adm, g);
+          if (recusa) throw falha("permissao", recusa);
+          const notas = ACESSO.notar(o, g);
           const d = R.aplicar(D.est, o);
-          d.vendas.forEach((v) => novas.set(v.id, v));
+          d.vendas.forEach((v) => { vendas.set(v.id, v); mudaram.add(v.id); });
           lote.por.movimentos.push.apply(lote.por.movimentos, d.movimentos);
-          if (d.cancelar) {
-            const v = novas.get(d.cancelar.id) || (await bd.um("vendas", d.cancelar.id));
-            if (v) novas.set(v.id, Object.assign({}, v, { situacao: "cancelada", cancelada: d.cancelar.dados }));
+          if (d.cancelar && vendas.get(d.cancelar.id)) {
+            vendas.set(d.cancelar.id, Object.assign({}, vendas.get(d.cancelar.id), { situacao: "cancelada", cancelada: d.cancelar.dados }));
+            mudaram.add(d.cancelar.id);
           }
           if (o.op === "venda") lote.kv.aparelho = D.aparelho = Object.assign({}, D.aparelho, { contador: maiorNumero([o.venda], D.aparelho.letra, D.aparelho.contador) });
+          if (o.op === "usuario.senha" && D.sessao && D.sessao.id === o.alvo && o.k) D.sessao = Object.assign({}, D.sessao, { k: o.k, prova: o.acesso.prova }); // o que vier depois já sai com a senha nova
+          const autor = D.est.usuarios.get(o.quem);
+          notas.forEach((x, k) => lote.por.alteracoes.push(Object.assign({ id: idNota(o.id, k), data: o.em, quem: autor ? autor.id : "", nome: autor ? autor.nome : "" }, x, { mudou: x.mudou.slice(0, 60), liberou: adm ? adm.nome : "", aparelho: D.aparelho.nome.slice(0, 40) })));
+          envio.push({ op: o, quem: quem && { id: quem.id, k: quem.k }, adm, notas: notas.length });
         }
       } catch (e) {
         montar();
         throw e;
       }
-      lote.por.vendas = Array.from(novas.values());
-      if (D.conexao) {
-        let n = D.fila.length ? D.fila[D.fila.length - 1].n : 0;
-        n = Math.max(n, D.ultimoN || 0);
-        lote.por.fila = ops.map((o) => ({ n: ++n, op: o, t: 0 }));
-        D.ultimoN = n;
-        D.fila = D.fila.concat(lote.por.fila);
-      } else {
-        ops.forEach((o) => { const k = MEXE[o.op]; lote.kv[k] = base[k] = tabela(k); });
-      }
+      lote.por.vendas = Array.from(mudaram, (id) => vendas.get(id));
+      if (D.conexao) lote.por.fila = enfileirar(envio);
+      else ops.forEach((o) => { const k = MEXE[o.op]; lote.kv[k] = base[k] = tabela(k); });
       if (!D.iniciado) { D.iniciado = true; lote.kv.iniciado = true; }
-      await gravar(lote, { ops, vendas: lote.por.vendas, movimentos: lote.por.movimentos });
+      try {
+        await gravar(lote, { ops, vendas: lote.por.vendas, movimentos: lote.por.movimentos, alteracoes: lote.por.alteracoes, sessao: D.sessao !== sessao });
+      } catch (e) {
+        D.sessao = sessao;
+        throw e;
+      }
+      conferirSessao();
       return ops;
     });
+    /* A planilha só confere a assinatura de quem ela conhece. A chave de quem foi criado antes de este aparelho
+       se ligar a ela vai na frente do que a pessoa fizer. */
+    D.apresentar = async () => {
+      const s = D.sessao, u = s && D.est.usuarios.get(s.id);
+      if (!D.conexao || !u || u.temChave || s.apresentou) return;
+      s.apresentou = true;
+      await D.executar([{ op: "usuario.chave", alvo: s.id, k: s.k }]);
+    };
 
     /* ---------------- consultas ---------------- */
     D.vendas = (de, ate) => bd.periodo("vendas", de, ate);
@@ -157,6 +266,8 @@
     D.movimentos = (de, ate) => bd.periodo("movimentos", de, ate);
     D.ultimosMovimentos = (n) => bd.ultimos("movimentos", n);
     D.movimentosDe = (p) => bd.doProduto(p);
+    D.alteracoes = (de, ate) => bd.periodo("alteracoes", de, ate);
+    D.alteracoesDe = (alvo) => bd.doAlvo(alvo);
     D.contar = (loja) => bd.contar(loja);
     D.primeiraVenda = () => bd.primeiraData("vendas");
     /* preferências deste aparelho: não vão para a planilha */
@@ -169,8 +280,8 @@
     const maiorNumero = (vendas, letra, m) => vendas.reduce((x, v) => { const n = String(v.numero).split("-"); return n[0] === letra ? Math.max(x, +n[1] || 0) : x; }, m);
     const numero = () => D.aparelho.letra + "-" + String(D.aparelho.contador + 1).padStart(4, "0");
 
-    /* d: itens, desconto, pagamentos, recebido, troco, cliente, liberada, operador */
-    D.vender = async (d) => {
+    /* d: itens, desconto, pagamentos, recebido, troco, cliente, liberada */
+    D.vender = async (d, liberou) => {
       const ops = await D.executar(() => {
         const caixa = D.caixaAberto();
         const v = R.montarVenda(Object.assign({}, d, { id: U.novoId("v"), numero: numero(), data: d.data || agora(), aparelho: D.aparelho.nome, caixa: caixa ? caixa.id : "" }));
@@ -182,7 +293,7 @@
           valor: p.valor, vencimento: p.recebe, pago: false, pagoEm: "", forma: "", obs: "", origem: "fiado:" + v.id, caixa: "",
         } }));
         return lista;
-      });
+      }, liberou);
       return ops[0].venda;
     };
 
@@ -198,7 +309,7 @@
 
     /* Cancelar devolve o estoque, tira o fiado em aberto e, quando o dinheiro saiu de um
        caixa que já fechou, registra a devolução na gaveta de agora. */
-    D.cancelarVenda = (id, d) => D.executar(async () => {
+    D.cancelarVenda = (id, d, liberou) => D.executar(async () => {
       const v = await bd.um("vendas", id);
       if (!v) throw new Error("Não encontrei essa venda neste aparelho.");
       if (v.situacao === "cancelada") throw new Error("Essa venda já foi cancelada.");
@@ -219,7 +330,7 @@
           vencimento: U.dia(quando), pago: true, pagoEm: U.dia(quando), forma: l.forma, obs: "", origem: l.origem, caixa: caixa && (l.caixa || emDinheiro(l.forma)) ? caixa.id : "" } });
       });
       return lista;
-    });
+    }, liberou);
 
     /* ---------------- produtos e estoque ---------------- */
 
@@ -228,7 +339,7 @@
       D.est.produtos.forEach((p) => { if (/^\d{1,5}$/.test(p.codigo)) m = Math.max(m, +p.codigo); });
       return String(m + 1);
     };
-    const CAMPOS = ["codigo", "nome", "descricao", "categoria", "tipo", "unidade", "preco", "custo", "margemMinima", "controla", "minimo", "barras", "ativo"];
+    const CAMPOS = ["codigo", "nome", "descricao", "categoria", "tipo", "unidade", "preco", "custo", "margemMinima", "controla", "minimo", "perguntar", "barras", "ativo"];
     /* Só o que mudou vai para a planilha: quem está com a ficha aberta não desfaz o preço que outro acabou de mudar */
     D.salvarProduto = (id, campos, saldo) => D.executar(() => {
       const atual = id ? D.est.produtos.get(id) : null;
@@ -247,7 +358,7 @@
     D.excluirProduto = (id) => D.executar([{ op: "produto.excluir", alvo: id }]);
 
     /* d: tipo, linhas [{p, qtd|contado, custo, motivo}], fornecedor, motivo, operador, conta (só na compra) */
-    D.movimentar = (d) => D.executar(() => {
+    D.movimentar = (d, liberou) => D.executar(() => {
       const lote = U.novoId("o"), quando = agora();
       const lista = [{ id: lote, op: "estoque", tipo: d.tipo, data: quando, aparelho: D.aparelho.nome, operador: d.operador || "", fornecedor: d.fornecedor || "", motivo: d.motivo || "",
         linhas: d.linhas.map((l) => Object.assign({}, l, { id: U.novoId("m") })) }];
@@ -258,7 +369,7 @@
           vencimento: c.vencimento || U.dia(quando), pago: !!c.pago, pagoEm: c.pago ? U.dia(quando) : "", forma: c.pago ? c.forma || "" : "", obs: "", origem: "compra:" + lote, caixa: caixa ? caixa.id : "" } });
       }
       return lista;
-    });
+    }, liberou);
 
     /* ---------------- caixa e financeiro ---------------- */
 
@@ -318,14 +429,16 @@
     /* A tentativa é anotada antes de sair: se a resposta se perder, o reenvio avisa a
        planilha para conferir se já recebeu, e nada entra duas vezes. */
     D.prepararEnvio = (max) => emFila(async () => {
-      const lote = [];
+      const lote = [], ops = [];
       let tamanho = 0;
       for (const f of D.fila) {
-        tamanho += JSON.stringify(f.op).length;
+        const texto = JSON.stringify(f.op);
+        tamanho += texto.length;
         if (lote.length && (lote.length >= max || tamanho > 600000)) break;
         lote.push(f);
+        /* sem usuário nenhum ainda, o registro vai sem assinatura */
+        ops.push(Object.assign(f.s || f.a ? { id: f.op.id, t: texto, q: f.q, s: f.s, a: f.a } : Object.assign({}, f.op), f.t && { reenvio: true }));
       }
-      const ops = lote.map((f) => (f.t ? Object.assign({}, f.op, { reenvio: true }) : f.op));
       if (lote.length) {
         lote.forEach((f) => { f.t += 1; });
         await bd.mudar({ por: { fila: lote }, kv: { versao: versao + 1 } }); // outra janela relê a fila antes de usar
@@ -338,13 +451,17 @@
       if (!D.conexao || D.conexao.url !== con.url || D.conexao.chave !== con.chave) return; // desligaram no meio
       const feitas = new Set(r.feitas), recusadas = new Map(r.recusadas.map((x) => [x.id, x.motivo]));
       const saem = D.fila.filter((f) => feitas.has(f.op.id) || recusadas.has(f.op.id));
-      const lote = { kv: {}, por: { vendas: r.vendas, movimentos: r.movimentos }, tirar: { fila: saem.map((f) => f.n) } };
-      saem.filter((f) => recusadas.has(f.op.id)).forEach((f) => { D.problemas = D.problemas.concat({ op: f.op, motivo: recusadas.get(f.op.id), data: U.agora(relogio()) }).slice(-50); lote.kv.problemas = D.problemas; });
+      const lote = { kv: {}, por: { vendas: r.vendas, movimentos: r.movimentos, alteracoes: r.alteracoes || [] }, tirar: { fila: saem.map((f) => f.n), alteracoes: [] } };
+      saem.filter((f) => recusadas.has(f.op.id)).forEach((f) => {
+        if (f.op.op !== "usuario.chave") D.problemas = D.problemas.concat({ op: semChave(f.op), motivo: recusadas.get(f.op.id), data: U.agora(relogio()) }).slice(-50);
+        lote.kv.problemas = D.problemas;
+        for (let k = 0; k < (f.notas || 0); k++) lote.tirar.alteracoes.push(idNota(f.op.id, k)); // não aconteceu, então não fica no histórico
+      });
       D.fila = D.fila.filter((f) => saem.indexOf(f) < 0);
       /* cancelamento que ainda está na fila não pode ser desfeito pela cópia antiga da venda */
       D.fila.forEach((f) => {
         if (f.op.op !== "cancelar") return;
-        lote.por.vendas = lote.por.vendas.map((v) => (v.id === f.op.venda && v.situacao !== "cancelada" ? Object.assign({}, v, { situacao: "cancelada", cancelada: { data: f.op.data, motivo: f.op.motivo, operador: f.op.operador } }) : v));
+        lote.por.vendas = lote.por.vendas.map((v) => (v.id === f.op.venda && v.situacao !== "cancelada" ? Object.assign({}, v, { situacao: "cancelada", cancelada: Object.assign({ data: f.op.data, motivo: f.op.motivo, operador: f.op.operador }, f.op.liberadaPor && { liberou: f.op.liberadaPor }) }) : v));
       });
       Object.keys(r.tabelas).forEach((k) => {
         if (TABELAS.indexOf(k) < 0) return;
@@ -362,24 +479,27 @@
       if (r.agora) D.desvio = Math.round((Date.parse(U.agora(relogio()) + "Z") - Date.parse(r.agora + "Z")) / 60000);
       D.conexao = lote.kv.conexao = Object.assign({}, D.conexao, { planilha: r.planilha, ultima: U.agora(relogio()) });
       montar();
-      await gravar(lote, { remoto: true, vendas: r.vendas, movimentos: r.movimentos, tabelas: Object.keys(r.tabelas) });
+      await gravar(lote, { remoto: true, vendas: r.vendas, movimentos: r.movimentos, alteracoes: lote.por.alteracoes, tabelas: Object.keys(r.tabelas) });
+      conferirSessao();
     });
 
     /* Recomeça do zero, mantendo a identidade do aparelho */
     function limpo(kv) {
       base = {};
       Object.assign(D, { conexao: null, fila: [], problemas: [], marcas: {}, cursor: 0, aparelhos: [], exemplo: false, desvio: 0 });
-      const lote = { limpar: ["vendas", "movimentos", "fila"], kv: { conexao: undefined, problemas: undefined, marcas: undefined, cursor: undefined, aparelhos: undefined, exemplo: undefined } };
+      const lote = { limpar: ["vendas", "movimentos", "alteracoes", "fila"], kv: { conexao: undefined, problemas: undefined, marcas: undefined, cursor: undefined, aparelhos: undefined, exemplo: undefined } };
       TABELAS.forEach((k) => { lote.kv[k] = undefined; });
       Object.assign(lote.kv, kv);
       return lote;
     }
     D.zerar = () => emFila(async () => {
+      soAdministrador("Apagar os dados");
       D.aparelho = Object.assign({}, D.aparelho, { letra: "A", contador: 0 });
       D.iniciado = false;
+      D.sessao = null;
       const lote = limpo({ aparelho: D.aparelho, iniciado: undefined });
       montar();
-      await gravar(lote, { tudo: true });
+      await gravar(lote, { tudo: true, sessao: true });
     });
     D.comecar = () => emFila(() => { D.iniciado = true; return gravar({ kv: { iniciado: true } }, { tudo: true }); });
     D.nomear = (nome) => emFila(() => { D.aparelho = Object.assign({}, D.aparelho, { nome }); return gravar({ kv: { aparelho: D.aparelho } }, { tudo: true }); });
@@ -389,26 +509,32 @@
 
     /* Liga o aparelho à planilha.
        enviar: a planilha está vazia e recebe tudo que já existe aqui.
-       senão: o que existe aqui dá lugar ao que está na planilha. */
-    D.ligar = (con, enviar) => emFila(async () => {
-      const conexao = Object.assign({ desde: U.somaDias(hoje(), -HISTORICO) }, con);
+       senão: o que existe aqui dá lugar ao que está na planilha. A equipe só vai junto quando a
+       planilha ainda não tem a dela ("semEquipe"), como na lista de produtos digitada antes do aplicativo. */
+    D.ligar = (con, enviar, semEquipe) => emFila(async () => {
+      soAdministrador("Ligar o aparelho a uma planilha");
+      const conexao = Object.assign({ desde: U.somaDias(hoje(), -HISTORICO) }, con), s = D.sessao;
+      /* a planilha conhece a chave de quem está ligando; a dos outros chega quando cada um entrar */
+      const equipe = s && !D.exemplo && D.est.usuarios.size ? { usuarios: tabela("usuarios"), chaves: { [s.id]: s.k } } : null;
+      const carga = (o) => ({ op: Object.assign({ id: U.novoId("o"), op: "importar", em: momento() }, s && { quem: s.id }, o), quem: equipe && s });
       if (!enviar || D.exemplo) {
-        const lote = limpo({ conexao, iniciado: true });
+        const leva = semEquipe && equipe, lote = limpo({ conexao, iniciado: true });
         D.conexao = conexao;
         D.iniciado = true;
+        if (leva) { base.usuarios = lote.kv.usuarios = equipe.usuarios; lote.por = { fila: enfileirar([carga(equipe)]) }; }
+        else D.sessao = null;
         montar();
-        return gravar(lote, { tudo: true });
+        return gravar(lote, { tudo: true, sessao: true });
       }
-      const ops = [{ op: "importar", produtos: tabela("produtos"), financeiro: tabela("financeiro"), caixas: tabela("caixas"), formas: D.est.formas, categorias: D.est.categorias, config: D.est.config }];
-      pedacos(await bd.todos("vendas"), 200).forEach((vendas) => ops.push({ op: "importar", vendas }));
-      pedacos(await bd.todos("movimentos"), 500).forEach((movimentos) => ops.push({ op: "importar", movimentos }));
-      let n = D.ultimoN || 0;
-      const fila = ops.map((o) => ({ n: ++n, op: Object.assign({ id: U.novoId("o") }, o), t: 0 }));
-      D.ultimoN = n;
+      const ops = [carga(Object.assign({}, equipe, { produtos: tabela("produtos"), financeiro: tabela("financeiro"), caixas: tabela("caixas"), formas: D.est.formas, categorias: D.est.categorias, config: D.est.config }))];
+      pedacos(await bd.todos("vendas"), 200).forEach((vendas) => ops.push(carga({ vendas })));
+      pedacos(await bd.todos("movimentos"), 500).forEach((movimentos) => ops.push(carga({ movimentos })));
+      pedacos(await bd.todos("alteracoes"), 300).forEach((alteracoes) => ops.push(carga({ alteracoes })));
       D.conexao = conexao;
-      D.fila = fila;
+      D.fila = [];
       D.marcas = {};
       D.cursor = 0;
+      const fila = enfileirar(ops);
       montar();
       return gravar({ kv: { conexao, marcas: {}, cursor: 0 }, limpar: ["fila"], por: { fila } }, { tudo: true });
     });
@@ -419,22 +545,28 @@
     });
     /* Desliga e continua com a cópia que está aqui */
     D.desligar = () => emFila(async () => {
+      soAdministrador("Desligar a planilha");
       const kv = { conexao: undefined, marcas: undefined, cursor: undefined, aparelhos: undefined };
       TABELAS.forEach((k) => { kv[k] = base[k] = tabela(k); });
       Object.assign(D, { conexao: null, fila: [], marcas: {}, cursor: 0, aparelhos: [], desvio: 0 });
       await gravar({ kv, limpar: ["fila"] }, { tudo: true });
     });
-    D.resolverProblema = (k, repetir) => emFila(async () => {
-      const x = D.problemas[k];
+    /* Registro que a planilha recusou. Repetir: um administrador responde por ele, e vai com a assinatura
+       desse administrador. Descartar: a venda ou o movimento sai também da cópia daqui. */
+    D.resolverProblema = (k, repetir, liberou) => emFila(async () => {
+      const x = D.problemas[k], adm = liberou && liberou.k ? liberou : D.sessao;
       if (!x) return;
+      if (D.est.usuarios.size && !(adm && D.administradores().some((u) => u.id === adm.id))) throw falha("permissao", "Resolver registro recusado precisa de um administrador.");
       D.problemas = D.problemas.filter((_, i) => i !== k);
-      const lote = { kv: { problemas: D.problemas } };
-      if (repetir && D.conexao) {
-        const f = { n: Math.max(D.ultimoN || 0, D.fila.length ? D.fila[D.fila.length - 1].n : 0) + 1, op: x.op, t: 1 };
-        D.ultimoN = f.n;
-        D.fila = D.fila.concat(f);
-        lote.por = { fila: [f] };
+      const lote = { kv: { problemas: D.problemas }, por: {}, tirar: {} }, o = x.op;
+      if (repetir && D.conexao && o.op !== "usuario.senha") {
+        lote.por.fila = enfileirar([{ op: o, adm: D.est.usuarios.size ? adm : null, t: 1 }]);
         montar();
+      } else if (o.op === "venda") lote.tirar.vendas = [o.venda.id];
+      else if (o.op === "estoque") lote.tirar.movimentos = o.linhas.map((l) => l.id);
+      else if (o.op === "cancelar") {
+        const v = await bd.um("vendas", o.venda);
+        if (v && v.cancelada && v.cancelada.data === o.data) { const volta = Object.assign({}, v, { situacao: "ok" }); delete volta.cancelada; lote.por.vendas = [volta]; }
       }
       await gravar(lote, { tudo: true });
     });
@@ -442,20 +574,29 @@
     /* ---------------- cópia de segurança e exemplo ---------------- */
 
     D.copia = async () => ({
-      programa: "padaria", versao: 1, data: agora(), nome: D.est.config.nome,
-      tabelas: Object.fromEntries(TABELAS.map((k) => [k, tabela(k)])), vendas: await bd.todos("vendas"), movimentos: await bd.todos("movimentos"),
+      programa: "padaria", versao: 2, data: agora(), nome: D.est.config.nome,
+      tabelas: Object.fromEntries(TABELAS.map((k) => [k, tabela(k)])), vendas: await bd.todos("vendas"), movimentos: await bd.todos("movimentos"), alteracoes: await bd.todos("alteracoes"),
     });
     D.restaurar = (c, exemplo) => emFila(async () => {
       if (!c || c.programa !== "padaria" || !c.tabelas || !Array.isArray(c.vendas)) throw new Error("Esse arquivo não é uma cópia da Padaria.");
       if (D.conexao) throw new Error("Desligue a planilha antes de restaurar uma cópia.");
+      soAdministrador("Restaurar uma cópia");
       D.aparelho = Object.assign({}, D.aparelho, { contador: maiorNumero(c.vendas, D.aparelho.letra, exemplo || D.exemplo ? 0 : D.aparelho.contador) });
+      /* quem está restaurando continua entrando com a senha de agora, mesmo que a cópia seja de antes dela */
+      const s = !exemplo && !D.exemplo ? D.sessao : null, eu = s && D.est.usuarios.get(s.id), daqui = D.exemplo ? [] : tabela("usuarios"), daCopia = c.tabelas.usuarios || [];
+      const equipe = !daCopia.length && !exemplo ? daqui : daCopia.filter((u) => !eu || (u.id !== eu.id && u.login !== eu.login)).concat(eu || []);
       const lote = limpo({ aparelho: D.aparelho, iniciado: true, exemplo: exemplo ? true : undefined });
-      TABELAS.forEach((k) => { lote.kv[k] = base[k] = c.tabelas[k]; });
-      lote.por = { vendas: c.vendas, movimentos: c.movimentos || [] };
+      TABELAS.forEach((k) => { lote.kv[k] = base[k] = k === "usuarios" ? equipe : c.tabelas[k]; });
+      lote.por = { vendas: c.vendas, movimentos: c.movimentos || [], alteracoes: c.alteracoes || [] };
+      if (!exemplo) {
+        lote.por.alteracoes = lote.por.alteracoes.concat({ id: U.novoId("r"), data: momento(), quem: eu ? eu.id : "", nome: eu ? eu.nome : "", acao: "Restaurou", tipo: "Dados", alvo: "", sobre: "Cópia de segurança",
+          mudou: [["Cópia feita em", "", c.data ? U.dataBR(c.data) : "data desconhecida"]], liberou: "", aparelho: D.aparelho.nome.slice(0, 40) });
+      }
       D.iniciado = true;
       D.exemplo = !!exemplo;
       montar();
       await gravar(lote, { tudo: true });
+      conferirSessao();
     });
 
     /* Em quantas vendas cada item saiu nos últimos 30 dias: ordena a tela de venda */
