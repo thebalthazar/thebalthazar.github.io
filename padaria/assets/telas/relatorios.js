@@ -273,13 +273,16 @@
   function montar(el, partes) {
     const A = P.app, qual = ABAS[partes[0]] ? partes[0] : "resultado", R1 = ABAS[qual], lista = R1.periodos || PERIODOS, e = escolha[R1.chave || "geral"];
     const lugar = h("div", { class: "prosa-larga" }), periodo = h("div");
-    let vivo = true, vez = 0, dados = null, carregado = "";
-    el.append(h("div", { class: "pagina" }, h("header", { class: "topo" }, h("h1", null, "Relatórios"), h("div", { class: "topo-acoes" }, botao("Exportar", { icone: "download", ao: acao(() => dados && ui.baixar(U.normalizar(R1.titulo).replace(/ /g, "-") + "-" + dados.de + "-a-" + dados.ate + ".csv", U.csv(R1.csv(dados)), "text/csv;charset=utf-8")) }), botao("Imprimir", { icone: "printer", ao: acao(imprimir) }))),
+    let vivo = true, vez = 0, dados = null, carregado = "", lendo = null;
+    el.append(h("div", { class: "pagina" }, h("header", { class: "topo" }, h("h1", null, "Relatórios"), h("div", { class: "topo-acoes" }, botao("Exportar", { icone: "download", ao: acao(async () => (await pronto()) && ui.baixar(U.normalizar(R1.titulo).replace(/ /g, "-") + "-" + dados.de + "-a-" + dados.ate + ".csv", U.csv(R1.csv(dados)), "text/csv;charset=utf-8")) }), botao("Imprimir", { icone: "printer", ao: acao(imprimir) }))),
       ui.abas(Object.keys(ABAS).map((k) => ({ v: k, t: ABAS[k].titulo })), qual, (v) => A.ir("relatorios/" + v), "Relatórios"), periodo, lugar));
-    function pintar() { trocar(lugar, R1.desenhar(dados, false, (recarregar) => (recarregar ? desenhar().catch(ui.erro) : pintar()))); }
+    const abrir = () => (lendo = desenhar().catch(ui.erro));
+    /* quem toca em Imprimir ou Exportar antes da hora leva o período que acabou de escolher, não o anterior */
+    async function pronto() { let x; do { x = lendo; await x; } while (x !== lendo); return vivo && dados; }
+    function pintar() { trocar(lugar, R1.desenhar(dados, false, (recarregar) => (recarregar ? abrir() : pintar()))); }
     async function desenhar() {
       const eu = ++vez, [de, ate] = periodoDe(lista, e);
-      trocar(periodo, seletor(lista, e, () => desenhar().catch(ui.erro)));
+      trocar(periodo, seletor(lista, e, abrir));
       if (carregado !== de + ate) lugar.classList.add("carregando");
       const x = await R1.carregar(de, ate);
       if (!vivo || eu !== vez) return;
@@ -287,12 +290,12 @@
       lugar.classList.remove("carregando");
       pintar();
     }
-    function imprimir() {
-      if (!dados) return;
+    async function imprimir() {
+      if (!(await pronto())) return;
       P.impressao.relatorio({ titulo: R1.titulo, periodo: porExtenso(dados.de, dados.ate), blocos: R1.desenhar(dados, true, () => {}) });
     }
-    desenhar().catch(ui.erro);
-    return { atualizar: () => { if (!ui.dialogoAberto()) desenhar().catch(ui.erro); }, sair: () => { vivo = false; } };
+    abrir();
+    return { atualizar: () => { if (!ui.dialogoAberto()) abrir(); }, sair: () => { vivo = false; } };
   }
 
   P.telas.relatorios = { montar, anterior };
