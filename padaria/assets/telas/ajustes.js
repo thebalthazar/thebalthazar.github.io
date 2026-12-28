@@ -1,4 +1,4 @@
-/* Padaria: ajustes. Dados da casa, margem, formas de pagamento, impressão, planilha, PIN e cópia. */
+/* Padaria: ajustes. Dados da casa e logo, margem, formas de pagamento, impressão, planilha e cópia. A equipe está em equipe.js. */
 (function (P) {
   "use strict";
   const U = P.util, R = P.regras, ui = P.ui, C = P.comum;
@@ -16,6 +16,32 @@
     const certo = { "CPF ou CNPJ": /^(\d{11}|[0-9A-Z]{12}\d{2})$/, Celular: /^\+\d{12,13}$/, "E-mail": /^[^\s@]+@[^\s@]+\.[^\s@]+$/, "Chave aleatória": /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/ }[tipo];
     if (!certo.test(c)) throw new Error({ "CPF ou CNPJ": "A chave deve ter 11 números (CPF) ou 14 caracteres (CNPJ).", Celular: "Informe o celular com DDD, como (11) 91234-5678.", "E-mail": "Esse e-mail não parece completo.", "Chave aleatória": "A chave aleatória tem 32 letras e números, separados por traços. Copie do aplicativo do banco." }[tipo]);
     return c;
+  }
+  /* A logo fica na mesma lista de ajustes, como imagem pequena, e chega a todos os aparelhos */
+  function cartaoLogo() {
+    const A = P.app, D = A.D, lugar = h("div", { class: "logo-escolha" }), estado = h("p", { class: "nota" });
+    const escolher = acao(async () => {
+      const arq = await ui.escolherArquivo("image/png,image/jpeg,image/webp,image/svg+xml");
+      if (!arq) return;
+      const logo = await P.logo.preparar(arq);
+      await D.configurar({ logo });
+      desenhar();
+      aviso("Logo salva.", { acao: { texto: "Ver no cupom", ao: () => A.ir("ajustes/impressao") } });
+    });
+    const tirar = acao(async () => {
+      if (!(await ui.confirmar({ titulo: "Tirar a logo?", texto: "O cupom e os relatórios voltam a sair só com o nome da padaria.", sim: "Tirar" }))) return;
+      await D.configurar({ logo: "" });
+      desenhar();
+      aviso("Logo retirada.");
+    });
+    function desenhar() {
+      const logo = D.est.config.logo;
+      estado.textContent = logo ? "Aparece na tela de entrada, no topo do cupom e nos relatórios." : "Escolha uma imagem PNG, JPG ou SVG. O sistema corta as sobras e ajusta o tamanho.";
+      trocar(lugar, h("div", { class: ["logo-previa", !logo && "logo-vazia"] }, logo ? h("img", { src: logo, alt: "Logo da padaria" }) : icone("image")),
+        h("div", { class: "prosa" }, estado, h("div", { class: "acoes-form" }, botao(logo ? "Trocar imagem" : "Escolher imagem", { icone: "upload", tipo: logo ? "" : "principal", ao: escolher }), logo && botao("Tirar", { icone: "trash-2", ao: tirar }))));
+    }
+    desenhar();
+    return ui.cartao("Logo", lugar);
   }
   function daPadaria(lugar) {
     const D = P.app.D, c = D.est.config, t = (chave, op) => ui.texto(Object.assign({ value: c[chave] }, op));
@@ -38,6 +64,7 @@
       aviso("Pix salvo.");
     }
     trocar(lugar,
+      cartaoLogo(),
       ui.cartao("Dados da padaria", formulario([campo("Nome", nome, { classe: "campo-8 campo-tudo" }), campo("Telefone", telefone, { classe: "campo-4 campo-tudo", opcional: true }), campo("Endereço", endereco, { opcional: true }), campo("CNPJ", cnpj, { classe: "campo-4 campo-tudo", opcional: true }), campo("Frase no fim do cupom", rodape, { classe: "campo-8 campo-tudo", opcional: true })],
         async () => { await D.configurar({ nome: nome.ler(), telefone: telefone.ler(), endereco: endereco.ler(), cnpj: cnpj.ler(), rodape: rodape.ler() }); aviso("Dados salvos."); }), { sub: "Saem no topo do cupom e dos relatórios." }),
       ui.cartao("Pix com QR code", formulario([campo("Tipo de chave", tipo, { classe: "campo-6 campo-tudo" }), cChave, cDono, cCidade], salvarPix), { sub: "Na hora de cobrar, o código aparece na tela já com o valor. O dinheiro cai direto na conta, sem intermediário. O sistema não consulta o banco: confira o recebimento antes de entregar." }));
@@ -47,7 +74,7 @@
   function daVenda(lugar) {
     const A = P.app, D = A.D, c = D.est.config, b = Object.assign({ digitos: 4, conteudo: "preco" }, A.prefs.balanca);
     const conta = h("p", { class: "nota" }), margem = ui.numero({ casas: 0, casasMax: 1, sufixo: "%", valor: c.margemMinima, aoMudar: () => mudar() });
-    const mudar = () => { const m = margem.ler(); conta.textContent = m >= 0 && m < 100 ? "Exemplo: o que custa R$ 5,00 não sai por menos de " + U.dinheiro(R.precoParaMargem(5, m)) + " sem liberação." : ""; };
+    const mudar = () => { const m = margem.ler(); conta.textContent = m >= 0 && m < 100 ? "Exemplo: o que custa R$ 5,00 não sai por menos de " + U.dinheiro(R.precoParaMargem(5, m)) + " sem um administrador." : ""; };
     mudar();
     const teste = ui.texto({ inputmode: "numeric", maxlength: 13, placeholder: "Passe uma etiqueta aqui", oninput: () => ler() }), cTeste = campo("Testar", teste, { ajuda: "A etiqueta tem 13 números e começa com 2." });
     const ler = () => {
@@ -66,8 +93,8 @@
         const m = margem.ler();
         if (!(m >= 0 && m < 100)) throw new Error("Informe uma margem de 0 a 99%.");
         await D.configurar({ margemMinima: U.r2(m) }); aviso("Margem mínima salva.");
-      }), h("div", { class: "separado" }, ui.chave("Mostrar a margem durante a venda", A.prefs.verMargem !== false, { ajuda: "Vale para este aparelho. Com PIN, só aparece quando a gerência está liberada.", aoMudar: (v) => A.preferir({ verMargem: v }).catch(ui.erro) }))],
-      { sub: "Margem é quanto do preço sobra depois do custo. Desconto que deixe a venda abaixo do mínimo só passa com liberação" + (A.temPin() ? " pelo PIN da gerência." : ". Crie um PIN em Segurança para que só a gerência libere.") + " Cada produto pode ter um mínimo próprio." }),
+      }), h("div", { class: "separado" }, ui.chave("Mostrar a margem durante a venda", A.prefs.verMargem !== false, { ajuda: "Só administradores veem. Vale para este aparelho.", aoMudar: (v) => A.preferir({ verMargem: v }).catch(ui.erro) }))],
+      { sub: "Margem é quanto do preço sobra depois do custo. Desconto que deixe a venda abaixo do mínimo só passa com a senha de um administrador, e fica no histórico. Cada produto pode ter um mínimo próprio." }),
       ui.cartao("Etiqueta da balança", h("div", { class: "campos" }, campo("Código do produto na etiqueta", digitos, { classe: "campo-6 campo-tudo" }), campo("O que a etiqueta traz", conteudo, { classe: "campo-6 campo-tudo" }), cTeste), { sub: "Para balança que imprime código de barras. O código do item na balança precisa ser o mesmo do cadastro. Vale para este aparelho." }));
   }
 
@@ -145,6 +172,7 @@
     const modo = ui.escolha(MODOS.map((m) => ({ v: m.v, t: m.t })), op().modo, { onchange: () => guardar({ modo: modo.ler() }) });
     const largura = ui.segmentos([{ v: "80", t: "80 mm" }, { v: "58", t: "58 mm" }], String(op().largura), (v) => guardar({ largura: +v }), "Largura da bobina");
     const chaves = [ui.chave("Imprimir sozinho ao fechar a venda", op().automatica, { aoMudar: (v) => guardar({ automatica: v }) })];
+    const noTopo = A.D.est.config.logo && h("div", { class: "campo" }, h("p", { class: "rotulo" }, "Topo do cupom"), ui.segmentos([{ v: "junto", t: "Logo e nome" }, { v: "so", t: "Só a logo" }, { v: "nao", t: "Só o nome" }], op().logo, (v) => guardar({ logo: v }), "Topo do cupom"), h("p", { class: "campo-ajuda" }, "Só a logo é para quando ela já traz o nome. Se a impressora demorar ou borrar a imagem, use só o nome."));
     const daTermica = [ui.chave("Cortar o papel no fim", op().corte, { aoMudar: (v) => guardar({ corte: v }) }), ui.chave("Abrir a gaveta quando houver dinheiro", op().gaveta, { ajuda: "Para gaveta ligada no cabo da impressora.", aoMudar: (v) => guardar({ gaveta: v }) })];
     const velocidade = ui.escolha(["9600", "19200", "38400", "57600", "115200"], String(op().velocidade), { onchange: () => guardar({ velocidade: +velocidade.ler() }) }), cVel = campo("Velocidade da porta", velocidade, { classe: "campo-6 campo-tudo", ajuda: "Está no teste que a impressora faz sozinha. Por Bluetooth, tanto faz." });
     const escolherPorta = botao("Escolher impressora", { icone: "printer", ao: acao(async () => { await I.porta(true); aviso("Impressora escolhida. Imprima o teste."); }) });
@@ -156,7 +184,7 @@
       trocar(previa, I.folhaCupom(ultima ? I.cupom(ultima, cfg) : I.teste(cfg), o.largura));
     }
     trocar(lugar, h("div", { class: "colunas-2" },
-      ui.cartao("Impressora", [h("div", { class: "campos" }, campo("Como imprimir", modo), h("div", { class: "campo" }, ajuda), cVel, h("div", { class: "campo" }, h("p", { class: "rotulo" }, "Largura da bobina"), largura), h("div", { class: "prosa" }, chaves, daTermica), h("div", { class: "campo acoes-form" }, botao("Imprimir teste", { tipo: "principal", icone: "printer", ao: acao(() => I.imprimir(I.teste(A.D.est.config), false)) }), escolherPorta))], { sub: "Vale para este aparelho." }),
+      ui.cartao("Impressora", [h("div", { class: "campos" }, campo("Como imprimir", modo), h("div", { class: "campo" }, ajuda), cVel, h("div", { class: "campo" }, h("p", { class: "rotulo" }, "Largura da bobina"), largura), noTopo, h("div", { class: "prosa" }, chaves, daTermica), h("div", { class: "campo acoes-form" }, botao("Imprimir teste", { tipo: "principal", icone: "printer", ao: acao(() => I.imprimir(I.teste(A.D.est.config), false)) }), escolherPorta))], { sub: "Vale para este aparelho." }),
       ui.cartao("Como o cupom vai sair", previa)),
       ui.cartao("Dicas", h("div", { class: "prosa dicas" },
         h("p", null, h("strong", null, "Papel com sobra ou cortado: "), "na janela de impressão, escolha o tamanho da bobina (58 ou 80 mm), margens “Nenhuma” e escala 100%."),
@@ -171,20 +199,24 @@
   const nomeCurto = (n) => (n || "Planilha").replace(/^(.{40}).+$/, "$1...");
 
   /* Decide para que lado os dados vão e liga. Só pergunta quando algo daqui seria substituído. */
+  const DA_CASA = ["nome", "telefone", "endereco", "cnpj", "rodape", "logo"];
   async function ligar(url, chave) {
     const A = P.app, D = A.D, S = A.S;
-    const r = await S.sondar(url, chave), temAqui = D.iniciado && !D.exemplo && !D.vazio();
+    const r = await S.sondar(url, chave), meu = D.iniciado && !D.exemplo, temAqui = meu && !D.vazio();
     const la = U.plural(r.produtos, "produto", "produtos") + " e " + U.plural(r.vendas, "venda", "vendas");
-    const enviar = r.vazia && temAqui;
+    const enviar = r.vazia && meu, cfg = meu ? Object.assign({}, D.est.config) : {};
     if (!r.vazia && temAqui) {
-      const x = await dialogo({ titulo: "Os dois lados têm dados", classe: "dialogo-pequeno", corpo: h("div", { class: "prosa" }, h("p", null, "A planilha “" + nomeCurto(r.nome) + "” tem " + la + ". Este aparelho tem " + U.plural(D.est.produtos.size, "produto", "produtos") + "."), h("p", null, "Ao ligar, vale o que está na planilha. O que existe só neste aparelho sai daqui, por isso uma cópia dele é baixada antes.")),
+      const x = await dialogo({ titulo: "Os dois lados têm dados", classe: "dialogo-pequeno", corpo: h("div", { class: "prosa" }, h("p", null, "A planilha “" + nomeCurto(r.nome) + "” tem " + la + ". Este aparelho tem " + U.plural(D.est.produtos.size, "produto", "produtos") + "."), h("p", null, "Ao ligar, vale o que está na planilha" + (r.usuarios ? ", com os usuários dela" : "") + ". O que existe só neste aparelho sai daqui, por isso uma cópia dele é baixada antes.")),
         acoes: [{ texto: "Voltar", valor: false }, { texto: "Baixar cópia e ligar", principal: true, valor: true }] });
       if (!x) return false;
       await fazerCopia(true);
     }
     if (!enviar) await P.telas.vender.esvaziar();
-    const ok = await S.conectar(r.con, enviar);
+    const ok = await S.conectar(r.con, enviar, !r.usuarios);
     if (!ok) throw new Error(S.mensagem || "A ligação foi salva, mas a primeira sincronização falhou. O sistema tenta de novo sozinho.");
+    /* planilha com a lista de preços digitada, mas sem os dados da casa: vão os que já estavam aqui */
+    const falta = D.sessao ? DA_CASA.filter((k) => cfg[k] && !D.est.config[k]) : [];
+    if (falta.length) await D.configurar(Object.fromEntries(falta.map((k) => [k, cfg[k]])));
     aviso(enviar ? "Planilha ligada. Os dados deste aparelho já estão nela." : r.vazia ? "Planilha ligada." : "Planilha ligada. Chegaram " + la + ".");
     return true;
   }
@@ -213,7 +245,7 @@
   }
 
   function descrever(op) {
-    const D = P.app.D, p = D.est.produtos.get(op.alvo), l = op.lancamento;
+    const D = P.app.D, p = D.est.produtos.get(op.alvo), l = op.lancamento, u = D.est.usuarios.get(op.alvo), de = (op.campos && op.campos.nome) || (op.de && op.de.nome) || (u && u.nome) || "";
     switch (op.op) {
       case "venda": return "Venda " + op.venda.numero + ", " + U.dinheiro(op.venda.total);
       case "cancelar": return "Cancelamento de venda";
@@ -223,10 +255,13 @@
       case "lancamento": return "Conta " + (l.descricao || l.categoria) + ", " + U.dinheiro(l.valor);
       case "lancamento.excluir": return "Exclusão de conta";
       case "caixa": return "Caixa de " + U.dataHora(op.caixa.abertura);
+      case "usuario": return "Cadastro de " + de;
+      case "usuario.senha": return "Senha de " + de;
       case "importar": return "Envio dos dados deste aparelho";
       default: return "Ajustes";
     }
   }
+  const autor = (op) => { const u = P.app.D.est.usuarios.get(op.quem); return u ? u.nome : ""; };
 
   function daPlanilha(lugar) {
     const A = P.app, D = A.D, S = A.S;
@@ -287,9 +322,9 @@
       codigoDaPlanilha(D.conexao.chave).catch(() => {}); // deixa pronto para o botão de copiar
       const convite = S.convite(location.origin + location.pathname);
       return [estado,
-        ui.cartao("Ligar outro aparelho", publicado() || location.hostname === "127.0.0.1" ? h("div", { class: "convite" }, h("div", { class: "convite-qr" }, P.qr(convite)), h("div", { class: "prosa" }, h("p", null, "Aponte a câmera do outro celular, tablet ou computador para o código. A Padaria abre ligada à mesma planilha."), h("p", null, "Quem tem este código ou o link consegue ver e mudar os dados. Mostre só para quem trabalha na padaria."), h("div", { class: "acoes-form" }, botao("Copiar link", { icone: "copy", ao: acao(async () => { if (await ui.copiar(convite)) aviso("Link copiado. Mande só para quem é da padaria."); }) }))))
+        ui.cartao("Ligar outro aparelho", publicado() || location.hostname === "127.0.0.1" ? h("div", { class: "convite" }, h("div", { class: "convite-qr" }, P.qr(convite)), h("div", { class: "prosa" }, h("p", null, "Aponte a câmera do outro celular, tablet ou computador para o código. A Padaria abre ligada à mesma planilha."), h("p", null, "Quem tem este código ou o link recebe uma cópia dos dados no aparelho. Para mudar qualquer coisa, ainda precisa de usuário e senha. Mostre só para quem trabalha na padaria."), h("div", { class: "acoes-form" }, botao("Copiar link", { icone: "copy", ao: acao(async () => { if (await ui.copiar(convite)) aviso("Link copiado. Mande só para quem é da padaria."); }) }))))
           : h("p", null, "Abra a Padaria pelo endereço da internet para gerar o convite. Do jeito que está, aberta de uma pasta, ela só funciona neste computador.")),
-        ui.cartao("Código e chave", h("div", { class: "prosa" }, h("p", null, "Troque a chave se o link vazou ou se alguém saiu da equipe: quem não receber a nova deixa de ver e mudar os dados."), h("div", { class: "acoes-form" }, botao("Copiar código", { icone: "copy", ao: acao(() => copiarCodigo(D.conexao.chave, "Código copiado, com a chave atual.")) }), botao("Trocar chave ou endereço", { icone: "lock", ao: acao(trocarLigacao) })))),
+        ui.cartao("Código e chave", h("div", { class: "prosa" }, h("p", null, "Troque a chave se o link vazou, ou se saiu da equipe alguém que usava o próprio aparelho: quem não receber a nova para de receber os dados."), h("div", { class: "acoes-form" }, botao("Copiar código", { icone: "copy", ao: acao(() => copiarCodigo(D.conexao.chave, "Código copiado, com a chave atual.")) }), botao("Trocar chave ou endereço", { icone: "lock", ao: acao(trocarLigacao) })))),
         ui.cartao("Desligar", h("div", { class: "prosa" }, h("p", null, "Este aparelho continua com a cópia dos dados que tem hoje e para de conversar com a planilha. A planilha e os outros aparelhos seguem como estão."), h("div", null, botao("Desligar da planilha", { icone: "unlink", ao: acao(desligar) }))))];
     }
     async function desligar() {
@@ -306,7 +341,7 @@
           S.mensagem && recado(S.situacao === "erro" ? "critico" : "alerta", "circle-alert", S.mensagem),
           h("p", null, n ? U.plural(n, "registro espera envio", "registros esperam envio") + "." : "Nada esperando envio."))],
         { acoes: [pl.url && h("a", { class: "botao botao-pequeno", href: pl.url, target: "_blank", rel: "noopener noreferrer" }, icone("sheet"), h("span", null, "Abrir planilha")), botao("Sincronizar", { classe: "botao-pequeno", icone: "refresh-cw", desligado: S.situacao === "enviando", ao: acao(async () => { if (await S.agora()) aviso("Planilha em dia."); }) })].filter(Boolean) }),
-        D.problemas.length > 0 && ui.cartao("Registros recusados", h("ul", { class: "lista-linhas" }, D.problemas.map((x, k) => h("li", null, h("div", null, h("strong", null, descrever(x.op)), h("small", null, U.dataHora(x.data) + ". " + x.motivo)), botao("Tentar de novo", { classe: "botao-pequeno", ao: acao(async () => { await D.resolverProblema(k, true); await S.agora(); }) }), botao("Descartar", { classe: "botao-pequeno", ao: acao(async () => { if (await ui.confirmar({ titulo: "Descartar este registro?", texto: descrever(x.op) + ". Ele não vai para a planilha e não volta.", sim: "Descartar", perigo: true })) await D.resolverProblema(k, false); }) })))), { sub: "A planilha não aceitou estes registros, geralmente porque algo foi apagado nela." }),
+        D.problemas.length > 0 && ui.cartao("Registros recusados", h("ul", { class: "lista-linhas" }, D.problemas.map((x, k) => h("li", null, h("div", null, h("strong", null, descrever(x.op) + (autor(x.op) ? ", por " + autor(x.op) : "")), h("small", null, U.dataHora(x.data) + ". " + x.motivo)), x.op.op !== "usuario.senha" && botao(D.sessao ? "Autorizar e enviar" : "Tentar de novo", { classe: "botao-pequeno", ao: acao(async () => { await D.resolverProblema(k, true); await S.agora(); }) }), botao("Descartar", { classe: "botao-pequeno", ao: acao(async () => { if (await ui.confirmar({ titulo: "Descartar este registro?", texto: descrever(x.op) + ". Ele não vai para a planilha e não volta.", sim: "Descartar", perigo: true })) await D.resolverProblema(k, false); }) })))), { sub: "A planilha não aceitou estes registros: o perfil de quem fez não permite, ou algo foi apagado nela. Ao autorizar, o seu nome fica no histórico junto com o de quem fez." }),
         D.aparelhos.length > 0 && ui.cartao("Aparelhos ligados", ui.tabela({ legenda: "Aparelhos", densa: true, linhas: D.aparelhos, colunas: [{ t: "Aparelho", v: (a) => [a.nome, a.id === D.aparelho.id && h("small", null, "este")] }, { t: "Vendas com a letra", v: (a) => a.letra }, { t: "Visto em", n: true, v: (a) => U.dataHora(a.visto) }] })));
     }
     const desenhar = () => {
@@ -318,21 +353,7 @@
     return desenhar;
   }
 
-  /* ================= PIN, aparelho e cópia ================= */
-  async function trocarPin() {
-    const D = P.app.D, tem = P.app.temPin(), novo = () => h("input", { type: "password", inputmode: "numeric", autocomplete: "new-password", maxlength: 12 });
-    const p1 = novo(), p2 = novo(), c1 = campo("PIN novo", p1, { ajuda: "De 4 a 12 números." }), c2 = campo("Repita o PIN", p2);
-    const r = await dialogo({ titulo: tem ? "Trocar o PIN" : "Criar o PIN da gerência", sub: "Anote em lugar seguro. Vale para todos os aparelhos ligados à planilha.", classe: "dialogo-pequeno", foco: p1, corpo: h("div", { class: "prosa" }, c1, c2),
-      acoes: [tem && { texto: "Tirar o PIN", valor: "tirar" }, { texto: "Salvar", principal: true, ao: async () => {
-        c1.dizer(""); c2.dizer("");
-        if (!/^\d{4,12}$/.test(p1.value)) { c1.dizer("Use de 4 a 12 números.", "erro"); p1.select(); return undefined; }
-        if (p1.value !== p2.value) { c2.dizer("Os dois não estão iguais.", "erro"); p2.select(); return undefined; }
-        await D.configurar({ pin: U.embaralhar(p1.value) });
-        return "ok";
-      } }].filter(Boolean) });
-    if (r === "ok") { P.app.liberarAgora(); aviso("PIN salvo. A gerência tranca sozinha depois de 5 minutos sem uso."); }
-    if (r === "tirar" && (await ui.confirmar({ titulo: "Tirar o PIN?", texto: "Qualquer pessoa no balcão passa a ver custos, relatórios e ajustes.", sim: "Tirar o PIN", perigo: true }))) { await D.configurar({ pin: "" }); aviso("PIN retirado."); }
-  }
+  /* ================= aparelho e cópia ================= */
   async function fazerCopia(calado) {
     const A = P.app, D = A.D, c = await D.copia();
     ui.baixar("padaria-copia-" + U.hoje() + ".json", JSON.stringify(c), "application/json");
@@ -363,9 +384,8 @@
     const A = P.app, D = A.D;
     const nome = ui.texto({ value: D.aparelho.nome, maxlength: 30 });
     const desenhar = () => {
-      const tem = A.temPin(), android = /Android/i.test(navigator.userAgent);
+      const android = /Android/i.test(navigator.userAgent);
       trocar(lugar,
-        ui.cartao("PIN da gerência", h("div", { class: "prosa" }, h("p", null, tem ? "Com o PIN, o balcão vende, abre e fecha o caixa e registra produção e perda. Preços, custos, financeiro, relatórios e ajustes pedem o PIN, assim como desconto abaixo da margem." : "Sem PIN, quem estiver no balcão vê tudo: custos, relatórios e ajustes."), h("p", { class: "nota" }, "É uma tranca de balcão, não um cofre: quem domina o computador consegue contornar. Proteja também a conta Google da planilha."), h("div", null, botao(tem ? "Trocar ou tirar o PIN" : "Criar PIN", { icone: "lock", tipo: tem ? "" : "principal", ao: acao(trocarPin) })))),
         ui.cartao("Cópia de segurança", h("div", { class: "prosa" }, h("p", null, D.conexao ? "Com a planilha ligada, os dados já estão no seu Google Drive. A cópia em arquivo é um reforço." : "Os dados existem só neste aparelho. Baixe uma cópia toda semana, ou ligue a planilha para isso ser automático."), h("div", { class: "acoes-form" }, botao("Baixar cópia", { icone: "download", ao: acao(() => fazerCopia()) }), botao("Restaurar cópia", { icone: "upload", desligado: !!D.conexao, ao: acao(restaurarCopia) })), D.conexao && h("p", { class: "nota" }, "Para restaurar uma cópia, desligue a planilha primeiro."))),
         ui.cartao("Este aparelho", [h("form", { class: "campos", novalidate: true, onsubmit: (e) => { e.preventDefault(); acao(async () => { if (!nome.ler()) throw new Error("Dê um nome ao aparelho."); await D.nomear(nome.ler()); aviso("Nome salvo."); })({ currentTarget: e.submitter }); } }, campo("Nome", nome, { classe: "campo-6 campo-tudo", ajuda: "Aparece no caixa e nos relatórios, como “Balcão” ou “Celular da gerente”." }), h("div", { class: "campo acoes-form" }, botao("Salvar nome", { enviar: true })))]),
         ui.cartao("Instalar como aplicativo", h("div", { class: "prosa" }, A.instalado() ? h("p", null, icone("circle-check"), " Já está instalado e abre em janela própria, mesmo sem internet.")
@@ -382,22 +402,23 @@
     const A = P.app, D = A.D;
     if (D.conexao && D.conexao.url === con.url && D.conexao.chave === con.chave) { aviso("Este aparelho já está ligado a essa planilha."); return; }
     if (D.conexao && (await A.S.renovar(con.url, con.chave))) { aviso("Ligação atualizada. Nada se perdeu."); return; }
-    if (D.iniciado && !D.exemplo && !(await A.autorizar("Ligar o aparelho a uma planilha precisa da gerência."))) return;
+    if (D.iniciado && !D.exemplo && !A.adm()) {
+      await dialogo({ titulo: "Precisa de um administrador", classe: "dialogo-pequeno", corpo: h("p", null, "Este aparelho já tem os dados de " + (D.est.config.nome || "uma padaria") + ". Para trocar pela outra planilha, entre como administrador e abra o convite de novo."), acoes: [{ texto: "Entendi", principal: true }] });
+      return;
+    }
     const nome = ui.texto({ value: D.aparelho.nome, maxlength: 30 });
     const r = await dialogo({ titulo: "Ligar este aparelho à planilha?", sub: "Você abriu um convite da Padaria.", classe: "dialogo-pequeno", foco: nome,
-      corpo: h("div", { class: "prosa" }, h("p", null, "Produtos, vendas, estoque e caixa passam a ser os mesmos dos outros aparelhos ligados a ela."), campo("Nome deste aparelho", nome, { ajuda: "Para saber de onde veio cada venda." }), D.conexao && recado("alerta", "triangle-alert", "Este aparelho já está ligado a outra planilha e vai trocar para esta.")),
+      corpo: h("div", { class: "prosa" }, h("p", null, "Produtos, vendas, estoque e caixa passam a ser os mesmos dos outros aparelhos. Em seguida, cada pessoa entra com o próprio usuário e senha."), campo("Nome deste aparelho", nome, { ajuda: "Para saber de onde veio cada venda." }), D.conexao && recado("alerta", "triangle-alert", "Este aparelho já está ligado a outra planilha e vai trocar para esta.")),
       acoes: [{ texto: "Agora não", valor: false }, { texto: "Ligar", principal: true, ao: async () => {
         await D.nomear(nome.ler() || D.aparelho.nome);
         if (D.conexao) { if (D.fila.length && !(await A.S.agora())) throw new Error("Há registros que ainda não foram para a planilha atual. Conecte à internet e tente de novo."); await A.S.desconectar(); }
         return ligar(con.url, con.chave);
       } }] });
-    if (!r) { if (!D.iniciado) A.ir("vender"); return; }
-    document.body.classList.remove("sem-menu");
-    A.ir("vender");
+    if (r) A.ir("vender");
   }
 
   /* ================= moldura ================= */
-  const ABAS = [["padaria", "Padaria", daPadaria], ["venda", "Venda e margem", daVenda], ["pagamento", "Pagamentos", dosPagamentos], ["impressao", "Impressão", daImpressao], ["planilha", "Planilha", daPlanilha], ["seguranca", "Segurança", doAparelho]];
+  const ABAS = [["padaria", "Padaria", daPadaria], ["venda", "Venda e margem", daVenda], ["pagamento", "Pagamentos", dosPagamentos], ["impressao", "Impressão", daImpressao], ["equipe", "Equipe", (lugar) => P.equipe.montar(lugar)], ["planilha", "Planilha", daPlanilha], ["aparelho", "Aparelho", doAparelho]];
   function montar(el, partes) {
     const A = P.app, aba = ABAS.find((a) => a[0] === partes[0]) || ABAS[0], lugar = h("div", { class: "prosa-larga" });
     el.append(h("div", { class: "pagina pagina-estreita" }, h("header", { class: "topo" }, h("h1", null, "Ajustes")), ui.abas(ABAS.map((a) => ({ v: a[0], t: a[1], n: a[0] === "planilha" ? A.D.problemas.length : 0 })), aba[0], (v) => A.ir("ajustes/" + v), "Ajustes"), lugar));
@@ -406,5 +427,5 @@
     return { atualizar, sair: parar };
   }
 
-  P.telas.ajustes = { montar, receberConvite, sairDoExemplo: recomecar, fazerCopia, codigoDaPlanilha, conferirPix };
+  P.telas.ajustes = { montar, ligar, receberConvite, sairDoExemplo: recomecar, fazerCopia, codigoDaPlanilha, conferirPix };
 })((globalThis.Padaria = globalThis.Padaria || {}));

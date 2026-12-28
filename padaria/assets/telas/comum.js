@@ -67,15 +67,15 @@
     const r = await dialogo({
       titulo: "Venda " + v.numero, sub: [U.dataHora(v.data), v.operador, v.aparelho].filter(Boolean).join(", "),
       corpo: h("div", { class: "prosa" },
-        cancelada && h("p", { class: "recado recado-critico" }, icone("circle-alert"), h("span", null, "Cancelada em " + U.dataHora(v.cancelada.data) + (v.cancelada.operador ? " por " + v.cancelada.operador : "") + (v.cancelada.motivo ? ". Motivo: " + v.cancelada.motivo : "") + ".")),
+        cancelada && h("p", { class: "recado recado-critico" }, icone("circle-alert"), h("span", null, "Cancelada em " + U.dataHora(v.cancelada.data) + (v.cancelada.operador ? " por " + v.cancelada.operador : "") + (v.cancelada.liberou ? ", com autorização de " + v.cancelada.liberou : "") + (v.cancelada.motivo ? ". Motivo: " + v.cancelada.motivo : "") + ".")),
         h("ul", { class: "lista-linhas" }, v.itens.map((i) => h("li", null, h("div", null, h("strong", null, i.nome), h("small", null, U.qtd(i.qtd, i.un) + " × " + U.dinheiro(i.preco) + (i.desc > 0 ? ", desconto de " + U.dinheiro(i.desc) : ""))), h("span", { class: "forte" }, U.dinheiro(i.total))))),
         h("div", null,
           v.desconto > 0 && [linha("Subtotal", U.dinheiro(v.subtotal)), linha("Descontos", U.dinheiro(-v.desconto))],
           linha("Total", h("strong", null, U.dinheiro(v.total)), "forte"),
           v.pagamentos.map((p) => linha(p.forma + (p.cliente ? " de " + p.cliente : ""), U.dinheiro(p.valor))),
           v.troco > 0 && linha("Troco para " + U.dinheiro(v.recebido), U.dinheiro(v.troco)),
-          A.gerencia() && v.total > v.semCusto && linha("Lucro bruto", U.dinheiro(U.r2(v.total - v.semCusto - v.custo)) + " (" + U.pct(R.margem(v.total - v.semCusto, v.custo)) + ")", "fraco"),
-          v.liberada && linha("Margem mínima", "liberada pela gerência", "fraco"))),
+          A.adm() && v.total > v.semCusto && linha("Lucro bruto", U.dinheiro(U.r2(v.total - v.semCusto - v.custo)) + " (" + U.pct(R.margem(v.total - v.semCusto, v.custo)) + ")", "fraco"),
+          v.liberada && linha("Abaixo da margem", "autorizada" + (v.liberadaPor ? " por " + v.liberadaPor : ""), "fraco"))),
       acoes: [!cancelada && { texto: "Cancelar venda", icone: "undo-2", valor: "cancelar" }, { texto: "Imprimir", icone: "printer", valor: "imprimir" }, { texto: "Fechar", principal: true, valor: "" }].filter(Boolean),
     });
     if (r === "imprimir") await P.impressao.venda(v, { segunda: true });
@@ -88,7 +88,8 @@
       await dialogo({ titulo: "Cancele pelo outro aparelho", classe: "dialogo-pequeno", corpo: h("div", { class: "prosa" }, h("p", null, "Esta venda foi paga em dinheiro no caixa de “" + outro.aparelho + "”, que ainda está aberto. O dinheiro está naquela gaveta."), h("p", null, "Cancele por lá. Se aquele aparelho não está mais em uso, feche antes o caixa dele, na tela Caixa.")), acoes: [{ texto: "Entendi", principal: true }] });
       return false;
     }
-    if (!(await A.autorizar("Cancelar a venda " + v.numero + " precisa da gerência."))) return false;
+    const liberou = await A.autorizar("Cancelar a venda " + v.numero + ", de " + U.dinheiro(v.total) + ".");
+    if (!liberou) return false;
     const motivo = ui.sugestoes({ placeholder: "Escolha ou escreva" }, ["Erro no registro", "Cliente desistiu", "Produto com problema", "Pagamento não aprovado"]);
     /* o que o cliente já pagou, na hora ou depois, quando era fiado */
     const fiado = Array.from(A.D.est.financeiro.values()).filter((l) => l.origem === "fiado:" + v.id && l.tipo === "Entrada"), pagou = new Map();
@@ -99,7 +100,7 @@
       corpo: h("div", { class: "prosa" }, h("p", null, "Os itens voltam para o estoque e a venda sai dos relatórios. O registro continua guardado como cancelado."),
         devolver.length > 0 && h("p", { class: "recado recado-alerta" }, icone("coins"), h("span", null, "Devolva ao cliente " + U.juntar(devolver) + "." + (v.pagamentos.some((p) => p.tipo === "Cartão" || p.tipo === "Vale") ? " Cartão precisa de estorno na maquininha." : ""))),
         deve > 0 && h("p", null, "O fiado de " + U.dinheiro(deve) + " deixa de ser cobrado."), campo("Motivo", motivo)),
-      acoes: [{ texto: "Voltar", valor: false }, { texto: "Cancelar venda", tipo: "perigo", principal: true, ao: async () => { await A.D.cancelarVenda(v.id, { motivo: motivo.ler(), operador: A.operador() }); return true; } }],
+      acoes: [{ texto: "Voltar", valor: false }, { texto: "Cancelar venda", tipo: "perigo", principal: true, ao: async () => { await A.D.cancelarVenda(v.id, { motivo: motivo.ler() }, liberou); return true; } }],
     });
     if (ok) aviso("Venda " + v.numero + " cancelada. O estoque foi devolvido.");
     return !!ok;
@@ -110,7 +111,7 @@
       legenda: "Vendas", linhas: vendas, aoClicar: (v) => verVenda(v.id).catch(ui.erro), classe: (v) => v.situacao === "cancelada" && "linha-cancelada",
       colunas: [
         { t: "Venda", v: (v) => [v.numero, h("small", null, op && op.comData ? U.dataHora(v.data) : U.hora(v.data))] },
-        { t: "Itens", so: "medio", v: (v) => U.juntar(v.itens.slice(0, 2).map((i) => i.nome)) + (v.itens.length > 2 ? " e mais " + (v.itens.length - 2) : "") },
+        { t: "Itens", so: "medio", v: (v) => U.resumir(v.itens.map((i) => i.nome), 2) },
         { t: "Pagamento", v: (v) => (v.situacao === "cancelada" ? ui.selo("Cancelada", "critico") : comoPagou(v)) },
         { t: "Total", n: true, v: (v) => h("span", { class: "riscar" }, U.dinheiro(v.total)) },
       ],
@@ -122,6 +123,54 @@
       corpo: ({ fechar }) => tabelaVendas(vendas, { comData: true, vazio: "Nenhuma venda registrada ainda.", aoClicar: (v) => { fechar(); verVenda(v.id).catch(ui.erro); } }) });
   }
 
+  /* ---------------- histórico de alterações ---------------- */
+
+  /* O registro guarda a ação em uma palavra, do jeito que a planilha mostra. Aqui ela vira frase: "mudou Pão francês". */
+  const FEITO = {
+    Produto: { Criou: "cadastrou", Mudou: "mudou", Excluiu: "excluiu" },
+    Estoque: { Compra: "lançou compra de", "Produção": "lançou produção de", Perda: "lançou perda de", Contagem: "contou", "Saldo inicial": "informou o saldo de", "Acertou o saldo": "acertou o saldo de" },
+    Conta: { Criou: "lançou", "Lançou": "lançou", Mudou: "mudou a conta", Excluiu: "excluiu a conta", Pagou: "pagou", Recebeu: "recebeu" },
+    Caixa: { Abriu: "abriu o caixa", Fechou: "fechou o caixa", Sangria: "retirou dinheiro da gaveta", Suprimento: "colocou dinheiro na gaveta" },
+    Venda: { Cancelou: "cancelou a venda", "Vendeu abaixo da margem": "vendeu abaixo da margem na venda" },
+    "Usuário": { Criou: "criou o acesso de", Mudou: "mudou o acesso de", "Deu código novo": "deu código novo a", "Trocou a senha": "trocou a senha de", "Recuperou o acesso": "recuperou o acesso de", "Gerou código de recuperação": "gerou código de recuperação para" },
+    Ajustes: { Mudou: "mudou" }, Dados: { Enviou: "enviou", Restaurou: "restaurou" },
+  };
+  const DE_SI = { Mudou: "mudou o próprio cadastro", "Trocou a senha": "trocou a própria senha", "Recuperou o acesso": "recuperou o próprio acesso", "Gerou código de recuperação": "gerou código de recuperação" };
+  const minuscula = (t) => t.charAt(0).toLowerCase() + t.slice(1);
+  /* [o que fez, em quê] */
+  function feito(r) {
+    if (r.tipo === "Usuário" && r.quem && r.quem === r.alvo && DE_SI[r.acao]) return [DE_SI[r.acao], ""];
+    const verbo = (FEITO[r.tipo] || {})[r.acao] || minuscula(r.acao || "mexeu em");
+    if (r.tipo === "Caixa") return [verbo, ""];
+    if (r.tipo === "Ajustes") return [verbo + (r.sobre ? "" : " os ajustes"), r.sobre ? minuscula(r.sobre) : ""];
+    return [verbo, r.tipo === "Dados" ? minuscula(r.sobre || "") : r.tipo === "Venda" ? junto(r.sobre) : r.sobre];
+  }
+  /* valor curto não se parte no fim da linha: "R$ 5,00", "12 un", "A-0036" */
+  const junto = (t) => (t && t.length < 18 ? t.replace(/ /g, "\u00a0").replace(/-/g, "\u2011") : t);
+  const frase = (mudou) => R.ACESSO.frase(mudou.map((m) => [m[0], junto(m[1]), junto(m[2])])).replace(/ → /g, "\u00a0→\u00a0");
+  const antesDepois = (m) => h("li", null, h("span", null, m[0]), " ", m[1] && h("s", null, junto(m[1])), m[1] && " → ", h("b", null, junto(m[2]) || "vazio"));
+  /* op: limite de itens à mostra; mesmo: o assunto é sempre o mesmo e não precisa se repetir; dia: mostra a data junto da hora; aparelho: diz em qual foi */
+  function linhaAlteracao(r, op) {
+    const [verbo, sobre] = feito(r), limite = op.limite || 4, lista = h("ul", { class: "mudou" }, r.mudou.slice(0, limite).map(antesDepois)), resto = r.mudou.length - limite;
+    if (resto > 0) ui.por(lista, [h("li", null, h("button", { type: "button", class: "elo", onclick: (e) => { e.currentTarget.parentNode.remove(); ui.por(lista, r.mudou.slice(limite).map(antesDepois)); } }, "e mais " + resto))]);
+    const pe = [r.liberou && "Autorizado por " + r.liberou, r.nome === "Planilha" ? "Digitado direto na planilha" : op.aparelho && r.aparelho].filter(Boolean).join(" · ");
+    return h("li", null, h("time", { datetime: r.data }, op.dia ? [U.dataBR(r.data), h("small", null, U.hora(r.data))] : U.hora(r.data)),
+      h("div", null, h("p", null, h("strong", null, r.nome || "Sem nome"), " " + verbo, sobre && !op.mesmo ? [" ", h("strong", null, sobre)] : null), r.mudou.length > 0 && lista, pe && h("small", null, pe)));
+  }
+  /* Com um aparelho só, dizer o nome dele em toda linha é ruído */
+  const variosAparelhos = (registros) => new Set(registros.map((r) => r.aparelho).filter((a) => a && a !== "Planilha")).size > 1;
+  const listaAlteracoes = (registros, op) => h("ul", { class: "alteracoes" }, registros.map((r) => linhaAlteracao(r, op || {})));
+  /* O que já mudou em um produto, uma conta ou uma pessoa. Só busca quando alguém abre. */
+  function historicoDe(alvo, titulo) {
+    const lugar = h("div"), caixa = h("details", { class: "historico" }, h("summary", null, icone("history"), titulo || "Histórico"), lugar);
+    caixa.addEventListener("toggle", ui.acao(async () => {
+      if (!caixa.open || lugar.firstChild) return;
+      const lista = (await P.app.D.alteracoesDe(alvo)).sort((a, b) => (a.data < b.data ? 1 : -1));
+      trocar(lugar, lista.length ? listaAlteracoes(lista.slice(0, 60), { mesmo: true, dia: true, aparelho: variosAparelhos(lista) }) : h("p", { class: "fraco" }, "Nenhuma mudança registrada ainda."));
+    }));
+    return caixa;
+  }
+
   /* ---------------- caixa ---------------- */
 
   async function abrirCaixa() {
@@ -129,14 +178,13 @@
     const caixas = Array.from(D.est.caixas.values()).sort((a, b) => (a.abertura < b.abertura ? 1 : -1));
     const antes = caixas.find((c) => c.aparelhoId === D.aparelho.id && c.fechamento);
     const fundo = ui.dinheiro({ valor: 0 });
-    const quem = ui.sugestoes({ value: (antes && antes.operador) || "" }, caixas.map((c) => c.operador));
     const r = await dialogo({
-      titulo: "Abrir o caixa", sub: "Conte o dinheiro que já está na gaveta para dar troco.", classe: "dialogo-pequeno", foco: fundo.entrada,
-      corpo: h("div", { class: "campos" }, campo("Fundo de troco", fundo, { ajuda: antes ? "No último fechamento havia " + U.dinheiro(antes.contado) + " na gaveta." : "Pode ser zero." }), campo("Quem está no caixa", quem, { opcional: true })),
+      titulo: "Abrir o caixa", sub: "Conte o dinheiro que já está na gaveta para dar troco. O caixa fica em nome de " + D.sessao.nome + ".", classe: "dialogo-pequeno", foco: fundo.entrada,
+      corpo: campo("Fundo de troco", fundo, { ajuda: antes ? "No último fechamento havia " + U.dinheiro(antes.contado) + " na gaveta." : "Pode ser zero." }),
       acoes: [{ texto: "Voltar", valor: false }, { texto: "Abrir caixa", principal: true, ao: async () => {
         const v = fundo.ler();
         if (v != null && v < 0) throw new Error("O fundo de troco não pode ser negativo.");
-        await D.abrirCaixa(v || 0, quem.ler());
+        await D.abrirCaixa(v || 0);
         return true;
       } }],
     });
@@ -176,5 +224,5 @@
     return h("svg", { viewBox: "0 0 " + (n + 8) + " " + (n + 8), role: "img", "aria-label": "QR code", "shape-rendering": "crispEdges" }, h("rect", { width: n + 8, height: n + 8, fill: "#fff" }), h("path", { d, fill: "#000" }));
   };
 
-  P.comum = { SIMBOLO, formasAtivas, procurar, buscaProduto, comoPagou, verVenda, cancelarVenda, tabelaVendas, ultimasVendas, abrirCaixa, fiados, clientesFiado };
+  P.comum = { SIMBOLO, formasAtivas, procurar, buscaProduto, comoPagou, verVenda, cancelarVenda, tabelaVendas, ultimasVendas, abrirCaixa, fiados, clientesFiado, feito, frase, variosAparelhos, listaAlteracoes, historicoDe };
 })((globalThis.Padaria = globalThis.Padaria || {}));

@@ -29,7 +29,7 @@
     mudar();
     const r = await dialogo({
       titulo: l ? "Editar conta" : saida ? "Nova despesa" : "Nova receita", sub: l || saida ? "" : "O que entra sem passar pela venda, como uma encomenda paga à parte.",
-      corpo: h("div", { class: "campos" }, cDesc, cValor, campo("Vencimento", vencimento, { classe: "campo-6" }), campo("Categoria", categoria), cVezes, h("div", { class: "campo" }, pago), cPagoEm, cForma, cCaixa, campo("Observação", obs, { opcional: true })),
+      corpo: h("div", { class: "campos" }, cDesc, cValor, campo("Vencimento", vencimento, { classe: "campo-6" }), campo("Categoria", categoria), cVezes, h("div", { class: "campo" }, pago), cPagoEm, cForma, cCaixa, campo("Observação", obs, { opcional: true }), l && h("div", { class: "campo" }, C.historicoDe(l.id, "Quem lançou e quem mudou"))),
       acoes: [l && { texto: "Excluir", icone: "trash-2", valor: "excluir" }, { texto: "Salvar", principal: true, ao: async () => {
         if (!descricao.ler()) { cDesc.dizer("Diga do que é a conta.", "erro"); descricao.entrada.focus(); return undefined; }
         if (!(valor.ler() > 0)) { cValor.dizer("Informe o valor.", "erro"); valor.entrada.focus(); return undefined; }

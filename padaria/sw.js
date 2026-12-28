@@ -3,7 +3,7 @@
 
    Mudou algum arquivo? Rode "node testes/versao.js", que atualiza a linha abaixo. É ela
    que faz os aparelhos baixarem a versão nova. */
-const VERSAO = "87d09aba6c";
+const VERSAO = "aea40a08e4";
 const NOME = "padaria-" + VERSAO;
 const ARQUIVOS = [
   "./",
@@ -28,6 +28,7 @@ const ARQUIVOS = [
   "assets/icones/icone-mascara-512.png",
   "assets/icones/icone.svg",
   "assets/impressao.js",
+  "assets/logo.js",
   "assets/qrcode.js",
   "assets/regras.js",
   "assets/senha.js",
@@ -35,7 +36,10 @@ const ARQUIVOS = [
   "assets/telas/ajustes.js",
   "assets/telas/caixa.js",
   "assets/telas/comum.js",
+  "assets/telas/entrar.js",
+  "assets/telas/equipe.js",
   "assets/telas/estoque.js",
+  "assets/telas/etiquetas.js",
   "assets/telas/financeiro.js",
   "assets/telas/produtos.js",
   "assets/telas/relatorios.js",

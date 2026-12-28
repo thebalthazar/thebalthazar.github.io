@@ -1,11 +1,10 @@
-/* Padaria: moldura do aplicativo. Rotas, menu, gerência, avisos de situação e primeiro uso. */
+/* Padaria: moldura do aplicativo. Rotas, menu, quem está usando, avisos de situação e a porta de entrada. */
 (function (P) {
   "use strict";
-  const U = P.util, ui = P.ui, C = P.comum;
-  const { h, trocar, icone, botao, aviso, acao, dialogo, campo } = ui;
-  const TRANCA = 5 * 60 * 1000; // sem uso, a gerência tranca sozinha
+  const U = P.util, ui = P.ui, { ACESSO } = P.regras;
+  const { h, trocar, icone, botao, aviso, acao, dialogo } = ui;
 
-  /* g: pede o PIN da gerência. extra: no celular fica em "Mais" */
+  /* g: só para administrador. extra: no celular fica em "Mais" */
   const TELAS = [
     { v: "vender", t: "Vender", i: "shopping-basket" },
     { v: "produtos", t: "Produtos", i: "tag", g: true, extra: true },
@@ -20,66 +19,68 @@
     offline: ["cloud-off", "Sem conexão"], erro: ["cloud-alert", "Ver problema"],
   };
 
-  const A = (P.app = { D: null, S: null, prefs: {}, instalar: null });
+  const A = (P.app = { D: null, S: null, acesso: null, prefs: {}, instalar: null, quemEntra: "" });
   const $ = (id) => document.getElementById(id);
-  let atual = null, telaAtual = "", livre = false, tranca = 0, copiaVelha = false, novaVersao = null;
+  let atual = null, telaAtual = "", naPorta = "", vista = "", presa = 0, copiaVelha = false, novaVersao = null;
 
-  /* ---------------- gerência ---------------- */
+  /* ---------------- quem está usando ---------------- */
 
-  A.temPin = () => !!A.D.est.config.pin;
-  A.gerencia = () => !A.temPin() || livre;
-  A.operador = () => { const c = A.D.caixaAberto(); return (c && c.operador) || ""; };
-  function contarTranca() { clearTimeout(tranca); if (livre && A.temPin()) tranca = setTimeout(A.trancar, TRANCA); }
-  A.trancar = () => {
-    livre = false;
-    moldar();
-    if (TELAS.some((t) => t.v === telaAtual && t.g)) A.ir("vender"); else if (atual && atual.atualizar) atual.atualizar({});
-  };
-  const destravou = () => { livre = true; contarTranca(); moldar(); };
-  A.liberarAgora = destravou; // quem acabou de criar o PIN não precisa digitá-lo de novo
+  /* Padaria que ainda não tem usuários: está no primeiro cadastro, e nada é proibido */
+  A.adm = () => !A.D.est.usuarios.size || (!!A.D.sessao && A.D.sessao.perfil === ACESSO.ADMIN);
+  /* Uma autorização avulsa, que não troca quem está usando. Devolve true para quem já é administrador,
+     { id, nome, k } de quem autorizou, ou false. O que voltar vai para D como "liberou". */
+  A.autorizar = async (texto) => A.adm() || P.entrada.pedirAdministrador(texto);
+  const fecharDialogos = () => Array.from(document.querySelectorAll("dialog[open]")).reverse().forEach((d) => d.close());
+  /* quem: já aparece escolhido na tela de entrada */
+  A.sair = (quem) => { A.quemEntra = quem || ""; fecharDialogos(); A.D.sair(); conferirPorta(); };
 
-  function pedirPin(texto) {
-    const e = h("input", { type: "password", inputmode: "numeric", autocomplete: "off", maxlength: 12 }), c = campo("PIN da gerência", e);
-    return dialogo({
-      titulo: "Gerência", sub: texto, classe: "dialogo-pequeno", foco: e, corpo: c,
-      acoes: [{ texto: "Voltar", valor: false }, { texto: "Liberar", principal: true, ao: () => {
-        if (U.embaralhar(e.value) === A.D.est.config.pin) return true;
-        c.dizer("Esse PIN não confere.", "erro"); e.select(); return undefined;
-      } }],
-    }).then((r) => !!r);
-  }
-  /* Uma autorização avulsa: não destranca o resto do sistema */
-  A.autorizar = async (texto) => A.gerencia() || pedirPin(texto);
-  async function entrarGerencia() { if (await pedirPin("Produtos, financeiro, relatórios e ajustes ficam abertos até 5 minutos sem uso.")) { destravou(); return true; } return false; }
+  /* Tempo parado: a tela volta para a entrada sozinha */
+  let trava = 0, relogioTrava = 0;
+  function contarTrava() { clearTimeout(relogioTrava); if (trava && A.D.sessao) relogioTrava = setTimeout(conferirTrava, trava * 60000); }
+  async function conferirTrava() { if (await A.acesso.parado()) A.sair(A.D.sessao && A.D.sessao.id); else contarTrava(); }
+  A.mudarTrava = async (min) => { await A.acesso.mudarTrava(min); trava = min; contarTrava(); };
 
   /* ---------------- rotas ---------------- */
 
   A.ir = (rota) => { if (location.hash === "#" + rota) navegar(); else location.hash = rota; };
   A.trocarRota = (rota) => { history.replaceState(null, "", "#" + rota); };
   const lerRota = () => { const p = decodeURIComponent(location.hash.slice(1)).split("/"); return { def: TELAS.find((t) => t.v === p[0]) || TELAS[0], partes: p.slice(1) }; };
-  let destino = "", perguntando = false;
-  async function navegar(primeira) {
+
+  /* O que precisa acontecer antes de usar. Vazio: pode entrar. */
+  const porta = () => { const D = A.D; return !D.iniciado ? "inicio" : D.esperando() ? "esperando" : !D.est.usuarios.size ? "primeiro" : !D.sessao ? "entrar" : ""; };
+  const quem = () => (A.D.sessao ? A.D.sessao.id + A.D.sessao.perfil : "");
+  /* Trocou a pessoa ou o perfil: a tela é montada de novo, com o que essa pessoa pode ver */
+  function conferirPorta() { if (presa || (porta() === naPorta && quem() === vista)) return false; navegar(); return true; }
+  /* Durante "f" a tela espera: entre criar o acesso e entrar com ele, por exemplo, não há o que mostrar */
+  A.segurar = async (f) => { presa += 1; try { return await f(); } finally { presa -= 1; conferirPorta(); } };
+
+  function navegar(primeira) {
     const convite = P.lerConvite(location.hash);
     if (convite) { history.replaceState(null, "", "#" + (telaAtual || "vender")); P.telas.ajustes.receberConvite(convite).catch(ui.erro); if (atual) return; }
-    if (!A.D.iniciado) { boasVindas(); return; }
-    const { def, partes } = lerRota();
-    if (def.g && !A.gerencia()) {
-      if (!telaAtual) abrirTela(TELAS[0], [], primeira);
-      history.replaceState(null, "", "#" + telaAtual);
-      destino = [def.v].concat(partes).join("/");
-      if (perguntando) return; // uma pergunta de PIN por vez, para o último lugar pedido
-      perguntando = true;
-      let abriu = false;
-      try { abriu = await entrarGerencia(); } finally { perguntando = false; }
-      if (abriu) A.ir(destino);
-      return;
-    }
+    const qual = porta();
+    let { def, partes } = lerRota();
+    vista = quem();
+    if (qual) { abrirPorta(qual); return; }
+    if (def.g && !A.adm()) { def = TELAS[0]; partes = []; A.trocarRota(def.v); }
     abrirTela(def, partes, primeira);
+  }
+  function abrirPorta(qual) {
+    if (naPorta === qual) { atual.atualizar(); return; } // o que a pessoa já digitou fica
+    if (atual && atual.sair) atual.sair();
+    naPorta = qual;
+    telaAtual = "";
+    document.body.classList.add("sem-menu");
+    document.title = A.D.est.config.nome || "Padaria";
+    trocar($("tela"));
+    atual = P.entrada.montar($("tela"), qual);
+    moldar();
   }
   function abrirTela(def, partes, primeira) {
     const el = $("tela");
     if (atual && atual.sair) atual.sair();
+    naPorta = "";
     telaAtual = def.v;
+    document.body.classList.remove("sem-menu");
     trocar(el);
     el.scrollTop = 0;
     document.title = def.t + " | " + (A.D.est.config.nome || "Padaria");
@@ -90,39 +91,42 @@
 
   /* ---------------- moldura ---------------- */
 
+  const visiveis = () => TELAS.filter((t) => !t.g || A.adm());
   function moldar() {
-    const D = A.D, S = A.S, trancado = A.temPin() && !livre;
+    const D = A.D, S = A.S;
+    faixas();
+    if (naPorta) return;
     const elo = (t) => h("a", { href: "#" + t.v, class: t.extra && "nav-extra", "aria-current": t.v === telaAtual ? "page" : null, onclick: (e) => { if (t.v === telaAtual && location.hash === "#" + t.v) { e.preventDefault(); navegar(); } } },
-      h("span", { class: "nav-ico" }, icone(t.i), t.g && trancado && h("span", { class: "nav-cadeado" }, icone("lock", { rotulo: "pede o PIN" }))), h("span", null, t.t));
-    const s = SITUACAO[S.situacao], fila = D.fila.length;
+      h("span", { class: "nav-ico" }, icone(t.i)), h("span", null, t.t));
+    const s = SITUACAO[S.situacao], fila = D.fila.length, eu = D.sessao;
     const texto = S.situacao === "offline" && fila ? "Sem conexão, " + U.num(fila) + " na fila" : S.situacao === "enviando" && S.restam ? "Recebendo, faltam " + U.num(S.restam) : s[1];
     const maisAtual = TELAS.some((t) => t.extra && t.v === telaAtual);
-    trocar($("trilho"), TELAS.map(elo),
-      h("button", { type: "button", class: ["nav-mais", maisAtual && "atual"], onclick: acao(mais) }, h("span", { class: "nav-ico" }, icone(S.situacao === "erro" || S.situacao === "offline" ? s[0] : "menu")), h("span", null, "Mais")),
+    trocar($("trilho"), visiveis().map(elo),
+      h("button", { type: "button", class: ["nav-mais", maisAtual && "atual"], onclick: acao(mais) }, h("span", { class: "nav-ico" }, S.situacao === "erro" || S.situacao === "offline" ? icone(s[0]) : eu ? P.entrada.rosto(eu.nome) : icone("menu")), h("span", null, "Mais")),
       h("div", { class: "trilho-pe" },
-        A.temPin() && h("button", { type: "button", class: "situacao", onclick: acao(async () => { if (livre) { A.trancar(); aviso("Gerência trancada."); } else if (await entrarGerencia()) atual.atualizar({}); }) }, icone(livre ? "lock-open" : "lock"), livre ? "Trancar gerência" : "Gerência"),
-        h("button", { type: "button", class: "situacao situacao-" + S.situacao, title: S.mensagem || (D.conexao && D.conexao.ultima ? "Última sincronização: " + U.dataHora(D.conexao.ultima) : ""), onclick: acao(verSituacao) }, icone(s[0]), texto)));
-    faixas();
+        h("button", { type: "button", class: "situacao situacao-" + S.situacao, title: S.mensagem || (D.conexao && D.conexao.ultima ? "Última sincronização: " + U.dataHora(D.conexao.ultima) : ""), onclick: acao(verSituacao) }, icone(s[0]), texto),
+        eu && h("button", { type: "button", class: "quem", title: "Trocar de usuário, trocar a senha ou sair", onclick: acao(P.entrada.pessoa) }, P.entrada.rosto(eu.nome), h("span", null, h("strong", null, eu.nome), h("small", null, eu.perfil)))));
   }
   async function verSituacao() {
     const S = A.S;
-    if (S.situacao === "local") { A.ir("ajustes/planilha"); return; }
+    if (S.situacao === "local") { if (A.adm()) A.ir("ajustes/planilha"); else aviso("Os dados estão só neste aparelho. Um administrador pode ligar à planilha em Ajustes.", { tipo: "alerta" }); return; }
     if (S.situacao === "erro" || S.situacao === "offline") {
       const n = A.D.fila.length;
       const r = await dialogo({ titulo: S.situacao === "offline" ? "Sem conexão com a planilha" : "A planilha não aceitou", classe: "dialogo-pequeno",
         corpo: h("div", { class: "prosa" }, h("p", null, S.mensagem), h("p", null, n ? U.plural(n, "registro espera", "registros esperam") + " neste aparelho e " + (n === 1 ? "será enviado" : "serão enviados") + " quando a conexão voltar. Pode continuar vendendo." : "Tudo que foi feito aqui já está na planilha. Pode continuar vendendo.")),
-        acoes: [S.situacao === "erro" && { texto: "Ver conexão", valor: "ajustes" }, { texto: "Tentar agora", principal: true, valor: "tentar" }].filter(Boolean) });
+        acoes: [S.situacao === "erro" && A.adm() && { texto: "Ver conexão", valor: "ajustes" }, { texto: "Tentar agora", principal: true, valor: "tentar" }].filter(Boolean) });
       if (r === "ajustes") { A.ir("ajustes/planilha"); return; }
       if (r !== "tentar") return;
     }
     if (await S.agora()) aviso("Planilha em dia.");
   }
   async function mais() {
-    const r = await dialogo({ titulo: "Mais", classe: "dialogo-pequeno", corpo: ({ fechar }) => h("div", { class: "opcoes" },
-      TELAS.filter((t) => t.extra).map((t) => h("button", { type: "button", class: "opcao", onclick: () => fechar(t.v) }, icone(t.i), h("strong", null, t.t), icone(A.gerencia() ? "chevron-right" : "lock"), h("span", null, { produtos: "Preços, custos e cadastro", financeiro: "Contas a pagar, a receber e fiado", ajustes: "Impressão, planilha, PIN e cópia" }[t.v]))),
-      h("button", { type: "button", class: "opcao", onclick: () => fechar("situacao") }, icone(SITUACAO[A.S.situacao][0]), h("strong", null, SITUACAO[A.S.situacao][1]), icone("chevron-right"), h("span", null, A.D.conexao ? (A.D.fila.length ? U.plural(A.D.fila.length, "registro na fila", "registros na fila") : "Nada na fila") : "Ligar à planilha do Google")),
-      A.temPin() && livre && botao("Trancar gerência", { icone: "lock", ao: () => fechar("trancar") })) });
-    if (r === "situacao") await verSituacao(); else if (r === "trancar") { A.trancar(); aviso("Gerência trancada."); } else if (r) A.ir(r);
+    const opcao = (valor, figura, titulo, texto) => ({ fechar }) => h("button", { type: "button", class: "opcao", onclick: () => fechar(valor) }, figura, h("strong", null, titulo), icone("chevron-right"), h("span", null, texto));
+    const eu = A.D.sessao, s = SITUACAO[A.S.situacao], opcoes = visiveis().filter((t) => t.extra).map((t) => opcao(t.v, icone(t.i), t.t, { produtos: "Preços, custos e cadastro", financeiro: "Contas a pagar, a receber e fiado", ajustes: "Equipe, impressão, planilha e cópia" }[t.v]));
+    if (A.adm() || A.D.conexao) opcoes.push(opcao("situacao", icone(s[0]), s[1], A.D.conexao ? (A.D.fila.length ? U.plural(A.D.fila.length, "registro na fila", "registros na fila") : "Nada na fila") : "Ligar à planilha do Google"));
+    if (eu) opcoes.push(opcao("pessoa", P.entrada.rosto(eu.nome), eu.nome, "Trocar de usuário, trocar a senha ou sair"));
+    const r = await dialogo({ titulo: "Mais", classe: "dialogo-pequeno", corpo: (d) => h("div", { class: "opcoes" }, opcoes.map((f) => f(d))) });
+    if (r === "situacao") await verSituacao(); else if (r === "pessoa") await P.entrada.pessoa(); else if (r) A.ir(r);
   }
 
   /* Caixa de outro dia ainda aberto. A folga de 12 horas é para quem trabalha de madrugada. */
@@ -130,19 +134,19 @@
     const c = A.D.caixaAberto();
     return !!c && U.dia(c.abertura) < U.hoje() && new Date(U.agora()) - new Date(c.abertura) > 12 * 36e5;
   }
-  /* Um aviso por vez, o mais importante primeiro */
+  /* Um aviso por vez, o mais importante primeiro. Na entrada, só o que vale para quem ainda não entrou. */
   function faixas() {
-    const D = A.D, S = A.S, f = $("faixa");
+    const D = A.D, S = A.S, f = $("faixa"), dentro = !naPorta;
     const por = (tipo, nome, texto, b, ao) => { f.className = "faixa" + (tipo ? " faixa-" + tipo : ""); f.hidden = false; trocar(f, icone(nome), h("p", null, texto), b && h("button", { type: "button", onclick: acao(ao) }, b)); };
     if (!D.iniciado) f.hidden = true;
     else if (D.temporario) por("erro", "triangle-alert", "Este navegador não está guardando dados. Tudo se perde ao fechar. Saia da janela anônima ou use o Chrome ou o Edge.");
-    else if (S.situacao === "erro") por("erro", "cloud-alert", "A planilha não está recebendo as vendas. Elas continuam guardadas aqui.", "Ver", verSituacao);
-    else if (D.problemas.length) por("erro", "circle-alert", U.plural(D.problemas.length, "registro foi recusado", "registros foram recusados") + " pela planilha.", "Resolver", () => A.ir("ajustes/planilha"));
+    else if (dentro && S.situacao === "erro") por("erro", "cloud-alert", "A planilha não está recebendo as vendas. Elas continuam guardadas aqui.", "Ver", verSituacao);
+    else if (dentro && D.problemas.length) por("erro", "circle-alert", U.plural(D.problemas.length, "registro foi recusado", "registros foram recusados") + " pela planilha." + (A.adm() ? "" : " Avise um administrador."), A.adm() && "Resolver", () => A.ir("ajustes/planilha"));
     else if (Math.abs(D.desvio) >= 5) por("", "clock", "O relógio deste aparelho está " + (Math.abs(D.desvio) < 90 ? U.plural(Math.abs(D.desvio), "minuto", "minutos") : U.plural(Math.round(Math.abs(D.desvio) / 60), "hora", "horas")) + (D.desvio > 0 ? " adiantado" : " atrasado") + ". Acerte a hora dele, para vendas e estoque ficarem na ordem certa.");
     else if (novaVersao) por("", "download", "Há uma versão nova do aplicativo.", "Atualizar", atualizarApp);
     else if (D.exemplo) por("", "info", "Dados de exemplo, inventados. Mexa à vontade.", "Começar o meu", () => P.telas.ajustes.sairDoExemplo());
-    else if (esquecido()) por("", "clock", "Caixa aberto desde " + U.dataBR(D.caixaAberto().abertura).slice(0, 5) + " às " + U.hora(D.caixaAberto().abertura) + ". Feche, confira e abra o de hoje.", "Ver caixa", () => A.ir("caixa"));
-    else if (copiaVelha && !D.conexao) por("", "save", "Os dados existem só neste aparelho e a última cópia tem mais de 7 dias.", "Fazer cópia", async () => { await P.telas.ajustes.fazerCopia(); });
+    else if (dentro && esquecido()) por("", "clock", "Caixa aberto desde " + U.dataBR(D.caixaAberto().abertura).slice(0, 5) + " às " + U.hora(D.caixaAberto().abertura) + ". Feche, confira e abra o de hoje.", "Ver caixa", () => A.ir("caixa"));
+    else if (dentro && copiaVelha && !D.conexao && A.adm()) por("", "save", "Os dados existem só neste aparelho e a última cópia tem mais de 7 dias.", "Fazer cópia", async () => { await P.telas.ajustes.fazerCopia(); });
     else f.hidden = true;
   }
   A.verCopia = async () => {
@@ -152,27 +156,22 @@
     if (A.D.iniciado) faixas();
   };
 
-  /* ---------------- primeiro uso ---------------- */
-  function boasVindas() {
-    if (atual && atual.sair) atual.sair();
-    atual = {}; telaAtual = "";
-    document.body.classList.add("sem-menu");
-    const opcao = (i, t, d, ao) => h("button", { type: "button", class: "opcao", onclick: acao(ao) }, icone(i), h("strong", null, t), icone("chevron-right"), h("span", null, d));
-    trocar($("tela"), h("div", { class: "boas-vindas" }, h("div", null,
-      h("header", null, h("img", { src: "assets/icones/icone.svg", alt: "", width: 64, height: 64 }), h("h1", null, "Vendas, estoque e caixa da padaria"), h("p", null, "Funciona sem internet e sem mensalidade. Os dados ficam neste aparelho e, se quiser, em uma planilha do seu Google Drive.")),
-      h("div", { class: "opcoes" },
-        opcao("play", "Ver com dados de exemplo", "Uma padaria inventada, com dois meses de vendas. Bom para conhecer.", A.usarExemplo),
-        opcao("croissant", "Começar a minha padaria", "Cadastre os produtos aqui. A planilha pode ser ligada depois.", async () => { await A.D.comecar(); sairBoasVindas("ajustes/padaria"); }),
-        opcao("sheet", "Já tenho a planilha", "Ligar este aparelho à planilha da padaria.", async () => { await A.D.comecar(); sairBoasVindas("ajustes/planilha"); })))));
-    moldar();
-  }
-  const sairBoasVindas = (rota) => { document.body.classList.remove("sem-menu"); A.ir(rota); };
-  A.usarExemplo = async () => {
+  /* ---------------- exemplo e recomeço ---------------- */
+  A.usarExemplo = () => A.segurar(async () => {
     await P.telas.vender.esvaziar();
     await A.D.restaurar(P.exemplo({ aparelho: A.D.aparelho }), true);
-    sairBoasVindas("vender");
+    await entrarNoExemplo();
+    A.trocarRota("vender");
+  });
+  /* Dados inventados: quem abre já entra como administrador, sem digitar nada */
+  const entrarNoExemplo = () => A.acesso.entrar(A.D.administradores()[0].login, P.entrada.SENHA_EXEMPLO);
+  A.recomecar = async () => {
+    await P.telas.vender.esvaziar();
+    await A.D.zerar();
+    history.replaceState(null, "", location.pathname + location.search);
+    await A.S.agora(); // sem ligação, volta para "só neste aparelho"
+    conferirPorta();
   };
-  A.recomecar = async () => { livre = false; await P.telas.vender.esvaziar(); await A.D.zerar(); history.replaceState(null, "", location.pathname + location.search); boasVindas(); };
 
   /* ---------------- preferências deste aparelho ---------------- */
   A.preferir = async (muda) => { A.prefs = Object.assign({}, A.prefs, muda); await A.D.guardarPref("aparelho", A.prefs); };
@@ -208,23 +207,28 @@
     await D.abrir();
     A.prefs = (await D.pref("aparelho")) || {};
     const S = (A.S = P.criarSincronia(D, { trava: travas ? (f) => travas.request("padaria-rede", { ifAvailable: true }, (l) => (l ? f() : undefined)) : undefined }));
+    A.acesso = P.criarAcesso(D, { canal: canal ? () => canal.postMessage("sessao") : undefined });
     await P.telas.vender.preparar();
-    if (canal) canal.onmessage = (e) => D.recarregar(e.data).catch(ui.erro);
+    trava = await A.acesso.trava();
+    if (!(await A.acesso.retomar()) && D.exemplo) await entrarNoExemplo();
+    /* outra janela do aplicativo: mudou algum dado, ou trocou quem está usando */
+    if (canal) canal.onmessage = (e) => (e.data === "sessao" ? A.acesso.espelhar() : D.recarregar(e.data)).catch(ui.erro);
 
     let pedido = 0;
     D.ouvir((m) => {
+      if (m.motivo) aviso(m.motivo, { tipo: "alerta", tempo: 9000 });
+      if (m.sessao) { if (!D.sessao) fecharDialogos(); contarTrava(); }
       moldar();
-      if (!D.iniciado || !atual || !atual.atualizar) return;
       cancelAnimationFrame(pedido); // várias mudanças seguidas, um desenho só
-      pedido = requestAnimationFrame(() => atual.atualizar && atual.atualizar(m));
+      pedido = requestAnimationFrame(() => { if (!presa && !conferirPorta() && atual && atual.atualizar) atual.atualizar(m); });
     });
-    S.ouvir(moldar);
-    ["pointerdown", "keydown"].forEach((t) => addEventListener(t, contarTranca, { passive: true, capture: true }));
+    S.ouvir(() => { moldar(); if (naPorta && !presa) atual.atualizar(); });
+    ["pointerdown", "keydown"].forEach((t) => addEventListener(t, () => { A.acesso.mexeu(); contarTrava(); }, { passive: true, capture: true }));
     addEventListener("hashchange", () => navegar());
-    document.addEventListener("visibilitychange", () => { if (!document.hidden) A.verCopia().catch(() => {}); });
+    document.addEventListener("visibilitychange", () => { if (!document.hidden) { conferirTrava().catch(() => {}); A.verCopia().catch(() => {}); } });
 
-    if (D.iniciado) document.body.classList.remove("sem-menu");
-    navegar(true).catch(ui.erro); // sem esperar: a pergunta do PIN não pode segurar a sincronização
+    navegar(true);
+    contarTrava();
     A.verCopia().catch(() => {});
     S.iniciar();
     servico();

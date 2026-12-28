@@ -6,15 +6,17 @@
   const U = P.util;
   const { h, trocar } = P.ui;
   const COLUNAS = { 58: 32, 80: 48 };
-  const PADRAO = { modo: "sistema", largura: 80, automatica: false, corte: true, gaveta: false, velocidade: 9600 };
+  const PADRAO = { modo: "sistema", largura: 80, automatica: false, corte: true, gaveta: false, velocidade: 9600, logo: "junto" }; // logo: "junto" com o nome, "so" ela, "nao" sai
+  /* Pontos da cabeça de impressão, 8 por milímetro. A logo ocupa pouco mais da metade da largura, para não gastar bobina */
+  const LOGO = { 58: [272, 144], 80: [336, 176] };
 
-  /* ---------------- modelos: { t: texto, c: no centro, f: forte, g: grande } ou { e: esquerda, d: direita } ou { fio } ---------------- */
+  /* ---------------- modelos: { t: texto, c: no centro, f: forte, g: grande } ou { e: esquerda, d: direita } ou { fio } ou { logo } ---------------- */
   const fio = { fio: 1 };
   const comQtd = (i) => (U.fracionada(i.un) ? U.qtd(i.qtd, i.un) : U.saldo(i.qtd, i.un)) + " x " + U.valor(i.preco);
 
   function topo(cfg) {
     const contato = [cfg.telefone && "Tel. " + cfg.telefone, cfg.cnpj && "CNPJ " + cfg.cnpj].filter(Boolean);
-    return [{ t: cfg.nome || "Padaria", c: 1, f: 1, g: 1 }].concat(cfg.endereco ? { t: cfg.endereco, c: 1 } : [], contato.map((t) => ({ t, c: 1 })));
+    return (cfg.logo ? [{ logo: cfg.logo }] : []).concat({ t: cfg.nome || "Padaria", c: 1, f: 1, g: 1, casa: 1 }, cfg.endereco ? { t: cfg.endereco, c: 1 } : [], contato.map((t) => ({ t, c: 1 })));
   }
   function cupom(v, cfg, op) {
     const l = topo(cfg);
@@ -63,9 +65,15 @@
   const teste = (cfg) => topo(cfg).concat(fio, { t: "Teste de impressão", c: 1, f: 1 }, { t: "ção, é, ã, R$ 1.234,56" }, { e: "Esquerda", d: "Direita" }, { e: "TOTAL", d: "R$ 9,90", f: 1, g: 1 }, fio, { t: "Se as duas pontas da linha acima couberam no papel, a largura está certa.", c: 1 });
 
   /* ---------------- papel pela janela do sistema ---------------- */
+  /* Quando a logo já traz o nome da casa, ele não precisa sair de novo embaixo */
+  function comLogo(linhas, qual) {
+    const tem = linhas.some((l) => l.logo);
+    return linhas.filter((l) => (l.logo ? qual !== "nao" : !(l.casa && tem && qual === "so")));
+  }
   function folhaCupom(linhas, largura) {
-    return h("div", { class: "cupom cupom-" + largura }, linhas.map((l) => {
+    return h("div", { class: "cupom cupom-" + largura }, comLogo(linhas, opcoes().logo).map((l) => {
       if (l.fio) return h("hr");
+      if (l.logo) return h("img", { class: "cupom-logo", src: l.logo, alt: "" });
       const classe = [l.c && "centro", l.f && "forte", l.g && "grande"];
       return l.e != null ? h("p", { class: ["par"].concat(classe) }, h("span", null, l.e.trim()), h("span", null, l.d)) : h("p", { class: classe }, l.t || "\u00a0");
     }));
@@ -75,9 +83,11 @@
     if (!regra) { regra = new CSSStyleSheet(); document.adoptedStyleSheets = document.adoptedStyleSheets.concat(regra); }
     regra.replaceSync("@page { " + css + " }");
   }
-  function imprimirNo(no, css) {
+  async function imprimirNo(no, css) {
     const area = document.getElementById("impressao");
     trocar(area, no);
+    /* a imagem precisa estar pronta antes: a altura do papel conta com ela */
+    await Promise.all(Array.from(area.querySelectorAll("img"), (i) => i.decode().catch(() => i.remove())));
     pagina(typeof css === "function" ? css(area) : css);
     window.print();
   }
@@ -92,8 +102,23 @@
   /* Relatório em folha A4. blocos: nós já montados */
   function relatorio(d) {
     const cfg = P.app.D.est.config;
-    imprimirNo(h("div", { class: "folha" }, h("header", null, h("div", null, h("p", { class: "folha-casa" }, cfg.nome || "Padaria"), h("h1", null, d.titulo)), h("p", null, d.periodo, h("br"), "Impresso em " + U.dataHora(U.agora()))), d.blocos),
+    return imprimirNo(h("div", { class: "folha" }, h("header", null, cfg.logo && h("img", { src: cfg.logo, alt: "" }), h("div", null, h("p", { class: "folha-casa" }, cfg.nome || "Padaria"), h("h1", null, d.titulo)), h("p", null, d.periodo, h("br"), "Impresso em " + U.dataHora(U.agora()))), d.blocos),
       'size: A4; margin: 13mm 12mm 16mm; @bottom-right { content: "Página " counter(page) " de " counter(pages); font: 8pt sans-serif; color: #6b5a4f; }');
+  }
+
+  /* Etiquetas de preço para recortar, já separadas por folha: deixar a quebra com o navegador corta etiqueta ao meio.
+     O preço grande encolhe quando tem mais de cinco caracteres, para caber na largura. As medidas estão em estilo.css. */
+  const POR_FOLHA = { pequena: 21, media: 10, placa: 2 };
+  const POR = { un: "a unidade", kg: "o quilo", g: "o grama", dz: "a dúzia", pct: "o pacote", cx: "a caixa", L: "o litro", ml: "o ml" };
+  function etiquetas(produtos, tamanho, descricao) {
+    const uma = (p) => {
+      const valor = U.valor(p.preco);
+      return h("div", { class: "etiqueta" }, h("div", null, h("p", { class: "etiqueta-nome" }, p.nome), descricao && p.descricao && h("p", { class: "etiqueta-nota" }, p.descricao)),
+        h("p", { class: ["etiqueta-preco", valor.length > 6 ? "etiqueta-milhar" : valor.length > 5 && "etiqueta-longa"] }, h("span", null, "R$"), h("strong", null, valor), h("span", null, POR[p.unidade] || "por " + p.unidade)));
+    };
+    const folhas = [];
+    for (let k = 0; k < produtos.length; k += POR_FOLHA[tamanho]) folhas.push(h("div", { class: "etiquetas etiquetas-" + tamanho }, produtos.slice(k, k + POR_FOLHA[tamanho]).map(uma)));
+    return imprimirNo(h("div", null, folhas), "size: A4; margin: 10mm");
   }
 
   /* ---------------- impressora térmica: ESC/POS ---------------- */
@@ -109,15 +134,26 @@
     return r;
   }
   function emTexto(l, n) {
+    if (l.logo) return [];
     if (l.fio) return ["-".repeat(n)];
     if (l.e == null) return quebrar(U.semAcento(l.t || ""), n);
     const d = U.semAcento(l.d), partes = quebrar(U.semAcento(l.e), Math.max(8, n - d.length - 1)), fim = partes.pop();
     return partes.concat(fim + " ".repeat(Math.max(1, n - fim.length - d.length)) + d);
   }
-  const texto = (linhas, largura) => linhas.map((l) => emTexto(l, l.g ? COLUNAS[largura] / 2 : COLUNAS[largura]).join("\n")).join("\n");
+  const texto = (linhas, largura) => linhas.filter((l) => !l.logo).map((l) => emTexto(l, l.g ? COLUNAS[largura] / 2 : COLUNAS[largura]).join("\n")).join("\n");
+  /* op.pontos: a logo já em preto e branco, de P.logo.pontos */
   function escpos(linhas, op) {
     const b = [0x1b, 0x40];
     linhas.forEach((l) => {
+      if (l.logo) {
+        const i = op.pontos;
+        if (!i) return;
+        b.push(0x1b, 0x61, 1);
+        /* em faixas de 64 linhas: impressora simples não guarda a imagem inteira na memória */
+        for (let y = 0; y < i.altura; y += 64) { const n = Math.min(64, i.altura - y); b.push(0x1d, 0x76, 0x30, 0, i.bytes & 255, i.bytes >> 8, n & 255, n >> 8); i.dados.subarray(y * i.bytes, (y + n) * i.bytes).forEach((x) => b.push(x)); }
+        b.push(0x0a);
+        return;
+      }
       b.push(0x1b, 0x61, l.c ? 1 : 0, 0x1b, 0x45, l.f ? 1 : 0, 0x1d, 0x21, l.g ? 0x11 : 0);
       emTexto(l, l.g ? COLUNAS[op.largura] / 2 : COLUNAS[op.largura]).forEach((s) => { for (let i = 0; i < s.length; i++) b.push(s.charCodeAt(i)); b.push(0x0a); });
     });
@@ -154,8 +190,10 @@
   const opcoes = () => Object.assign({}, PADRAO, P.app.prefs.impressao);
   async function imprimir(linhas, dinheiro) {
     const op = opcoes();
-    if (op.modo === "sistema") { pelaJanela(linhas, op.largura); return; }
-    const bytes = escpos(linhas, Object.assign({}, op, { gaveta: op.gaveta && !!dinheiro }));
+    if (op.modo === "sistema") { await pelaJanela(linhas, op.largura); return; }
+    const logo = op.logo !== "nao" && (linhas.find((l) => l.logo) || {}).logo;
+    const pontos = logo ? await P.logo.pontos(logo, LOGO[op.largura][0], LOGO[op.largura][1]).catch(() => null) : null; // sem a logo o cupom sai do mesmo jeito, com o nome
+    const bytes = escpos(comLogo(linhas, pontos ? op.logo : "nao"), Object.assign({}, op, { gaveta: op.gaveta && !!dinheiro, pontos }));
     if (op.modo === "rawbt") peloRawbt(bytes);
     else {
       try { await pelaPorta(bytes, op); } catch (e) {
@@ -168,5 +206,5 @@
   const venda = (v, op) => imprimir(cupom(v, P.app.D.est.config, op), !(op && op.segunda) && v.pagamentos.some((p) => p.tipo === "Dinheiro"));
   const caixa = (c, r) => imprimir(fechamento(c, r, P.app.D.est.config));
 
-  P.impressao = { PADRAO, cupom, fechamento, teste, folhaCupom, texto, escpos, porta, opcoes, imprimir, venda, caixa, relatorio };
+  P.impressao = { PADRAO, cupom, fechamento, teste, folhaCupom, texto, escpos, porta, opcoes, imprimir, venda, caixa, relatorio, etiquetas, POR_FOLHA, comLogo };
 })((globalThis.Padaria = globalThis.Padaria || {}));

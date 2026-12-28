@@ -108,6 +108,8 @@
   const dataHora = (txt) => (txt ? dataBR(txt) + " " + hora(txt) : "");
   const DIAS = ["domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábado"];
   const DIAS_PL = ["domingos", "segundas", "terças", "quartas", "quintas", "sextas", "sábados"];
+  /* "segunda-feira", "sábado" */
+  const diaExtenso = (txt) => { const s = semana(txt); return DIAS[s] + (s > 0 && s < 6 ? "-feira" : ""); };
   const MESES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
   const mesExtenso = (txt) => MESES[+dia(txt).slice(5, 7) - 1] + " de " + dia(txt).slice(0, 4);
 
@@ -117,6 +119,8 @@
   const semAcento = (s) => String(s == null ? "" : s).normalize("NFD").replace(/[\u0300-\u036f]/g, "")
     .replace(/[–—−]/g, "-").replace(/\u00a0/g, " ").replace(/[“”]/g, '"').replace(/[‘’]/g, "'").replace(/[^\x20-\x7e\n]/g, "?");
   const plural = (n, um, varios) => num(n) + " " + (n === 1 ? um : varios);
+  /* "a, b e mais 3": os primeiros por extenso, o resto contado */
+  const resumir = (lista, n) => (lista.length > n ? lista.slice(0, n).join(", ") + " e mais " + (lista.length - n) : juntar(lista));
   function juntar(lista) {
     if (lista.length <= 1) return lista.join("");
     return lista.slice(0, -1).join(", ") + " e " + lista[lista.length - 1];
@@ -141,26 +145,9 @@
     return "\ufeff" + linhas.map((l) => l.map(cel).join(";")).join("\r\n") + "\r\n";
   }
 
-  /* Embaralha o PIN para ele não ficar legível na planilha. É barreira contra
-     curiosidade, não segurança forte: um PIN curto sempre pode ser descoberto. */
-  function embaralhar(txt) {
-    let a = 0xdeadbeef, b = 0x41c6ce57;
-    for (let volta = 0; volta < 500; volta++) {
-      const s = volta + "|padaria|" + txt;
-      for (let i = 0; i < s.length; i++) {
-        const c = s.charCodeAt(i);
-        a = Math.imul(a ^ c, 2654435761);
-        b = Math.imul(b ^ c, 1597334677);
-      }
-      a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909);
-      b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909);
-    }
-    return "p" + (a >>> 0).toString(36) + (b >>> 0).toString(36);
-  }
-
   P.util = {
     arred, r2, r3, r4, soma, num, valor, dinheiro, custoTxt, pct, curto, unidade, qtd, saldo, fracionada, lerNumero, lerPeso,
     agora, hoje, dia, objData, somaDias, somaMeses, diasEntre, semana, inicioMes, fimMes, dataBR, dataCurta, hora, dataHora,
-    DIAS, DIAS_PL, MESES, mesExtenso, normalizar, semAcento, plural, juntar, aleatorio, novoId, csv, embaralhar,
+    DIAS, DIAS_PL, MESES, diaExtenso, mesExtenso, normalizar, semAcento, plural, juntar, resumir, aleatorio, novoId, csv,
   };
 })((globalThis.Padaria = globalThis.Padaria || {}));

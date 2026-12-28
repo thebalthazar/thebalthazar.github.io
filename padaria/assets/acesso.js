@@ -26,14 +26,14 @@
     const relogio = op.relogio || (() => Date.now()), voltas = op.voltas; // os testes usam menos voltas
     const C = { MINIMO, TRAVA, limparLogin };
     const usuarios = () => Array.from(D.est.usuarios.values());
-    let erros = 0, ate = 0, visto = 0;
+    let erros = 0, ate = 0, visto = 0, espelhando = false;
 
     /* ---------------- sessão deste aparelho ---------------- */
 
     /* Fica guardada com a hora do último toque. Se o celular fechar o aplicativo por conta própria,
        a pessoa volta sem digitar a senha de novo, desde que não tenha passado o tempo escolhido. */
     const guardar = () => D.guardarPref("sessao", D.sessao ? { id: D.sessao.id, k: D.sessao.k, visto: (visto = relogio()) } : undefined);
-    D.ouvir((m) => { if (m.sessao) guardar().catch((e) => console.error(e)); });
+    D.ouvir((m) => { if (m.sessao && !espelhando) guardar().then(op.canal).catch((e) => console.error(e)); });
     C.trava = async () => { const m = await D.pref("trava"); return m == null ? TRAVA : m; };
     C.mudarTrava = (min) => D.guardarPref("trava", min);
     C.mexeu = () => { if (D.sessao && relogio() - visto > 30000) guardar().catch(() => {}); };
@@ -43,6 +43,16 @@
       if ((!min || relogio() - g.visto < min * 60000) && D.entrarComo(g.id, g.k)) { await D.apresentar(); return true; }
       await D.guardarPref("sessao", undefined);
       return false;
+    };
+    /* Passou do tempo sem ninguém tocar em nada? Vale o último toque em qualquer janela do aplicativo:
+       a que ficou esquecida atrás não pode tirar quem está usando a da frente. */
+    C.parado = async () => { const g = await D.pref("sessao"), min = await C.trava(); return !!(D.sessao && g && min && relogio() - g.visto >= min * 60000); };
+    /* Outra janela trocou quem está usando: esta acompanha */
+    C.espelhar = async () => {
+      const g = await D.pref("sessao"), s = D.sessao;
+      if (g ? s && s.id === g.id && s.k === g.k : !s) return;
+      espelhando = true;
+      try { if (!g) D.sair(); else if (!D.entrarComo(g.id, g.k)) { await D.recarregar(); D.entrarComo(g.id, g.k); } } finally { espelhando = false; }
     };
     /* Quem já entrou neste aparelho, do mais recente ao mais antigo: vira botão na tela de entrada */
     C.recentes = async () => ((await D.pref("entraram")) || []).map((id) => D.est.usuarios.get(id)).filter((u) => u && u.ativo);

@@ -124,6 +124,47 @@ test("a sessão volta sozinha enquanto não passa o tempo parado", async () => {
   igual.equal(await a.C.retomar(), false);
 });
 
+test("parado: pede a senha com o aplicativo aberto, passado o tempo escolhido", async () => {
+  const m = mundo(), a = await padaria(m, "sozinho");
+  igual.equal(await a.C.parado(), false);
+  m.t += 14 * 60000;
+  igual.equal(await a.C.parado(), false);
+  m.t += 60000;
+  igual.equal(await a.C.parado(), true);
+  a.C.mexeu(); // tocar na tela conta como estar ali
+  await new Promise((ok) => setTimeout(ok, 5));
+  igual.equal(await a.C.parado(), false);
+  await a.C.mudarTrava(5);
+  m.t += 6 * 60000;
+  igual.equal(await a.C.parado(), true);
+  await a.C.mudarTrava(0); // só quando alguém sair
+  m.t += 9 * 36e5;
+  igual.equal(await a.C.parado(), false);
+  a.C.sair();
+  await new Promise((ok) => setTimeout(ok, 5));
+  igual.equal(await a.C.parado(), false);
+});
+
+test("duas janelas no mesmo aparelho: quem entra ou sai em uma vale na outra", async () => {
+  const m = mundo(), a = await padaria(m, "sozinho");
+  await entra(a, "ana", a.codigo, "pao-de-sal");
+  await entra(a, "carlos", "forno-quente");
+  const b = await m.novo("sozinho", a.bd); // a segunda janela usa o mesmo banco
+  igual.equal(b.D.sessao, null);
+  await b.C.espelhar();
+  igual.equal(b.D.sessao.nome, "Carlos");
+  await entra(a, "ana", "pao-de-sal");
+  await new Promise((ok) => setTimeout(ok, 5));
+  await b.C.espelhar();
+  igual.deepEqual([b.D.sessao.nome, b.D.sessao.perfil], ["Ana", "Usuário"]);
+  a.C.sair();
+  await new Promise((ok) => setTimeout(ok, 5));
+  await b.C.espelhar();
+  igual.equal(b.D.sessao, null);
+  await b.C.espelhar(); // repetir não muda nada
+  igual.equal(b.D.sessao, null);
+});
+
 test("usuário atende; o que não é dele pede administrador, e a liberação fica escrita", async () => {
   const m = mundo(), a = await padaria(m);
   await a.S.agora();

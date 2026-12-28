@@ -16,7 +16,7 @@
   }
   function movimentosDe(c, r) {
     const li = (sai, nome, nota, valor) => h("li", null, icone(sai ? "arrow-up" : "arrow-down"), h("div", null, h("strong", null, nome), h("small", null, nota)), h("span", { class: "forte" }, U.dinheiro(sai ? -valor : valor)));
-    const linhas = (c.movs || []).slice().reverse().map((m) => li(m.tipo === "Sangria", m.tipo, U.hora(m.data) + (m.motivo ? ", " + m.motivo : ""), m.valor))
+    const linhas = (c.movs || []).slice().reverse().map((m) => li(m.tipo === "Sangria", m.tipo, [U.hora(m.data), m.motivo, m.por].filter(Boolean).join(", "), m.valor))
       .concat((r.contas || []).map((x) => li(x.tipo !== "Entrada", x.tipo === "Entrada" ? "Conta recebida" : "Conta paga", x.descricao, x.valor)));
     return linhas.length ? h("ul", { class: "lista-linhas" }, linhas) : null;
   }
@@ -25,7 +25,7 @@
     const A = P.app, D = A.D, sangria = tipo === "Sangria";
     const v = ui.dinheiro(), motivo = ui.sugestoes({}, sangria ? ["Depósito no banco", "Cofre"] : ["Troco", "Reforço da gaveta"]), cMotivo = campo("Motivo", motivo, { opcional: true });
     /* Pagar algo com o dinheiro da gaveta é despesa: precisa chegar ao fluxo de caixa e ao resultado */
-    const antigas = A.gerencia() ? Array.from(D.est.financeiro.values()).filter((l) => l.tipo === "Saída" && !l.origem).map((l) => l.descricao) : [];
+    const antigas = A.adm() ? Array.from(D.est.financeiro.values()).filter((l) => l.tipo === "Saída" && !l.origem).map((l) => l.descricao) : [];
     const oque = ui.sugestoes({ placeholder: "Gelo, gás, entrega..." }, antigas), cOque = campo("O que foi pago", oque);
     const categoria = ui.escolha([{ v: "", t: "Escolha" }].concat(D.est.categorias.filter((x) => x.tipo === "Saída").map((x) => x.nome)), ""), cCategoria = campo("Categoria", categoria);
     const destino = sangria && ui.segmentos([{ v: "guardar", t: "Guardar" }, { v: "pagar", t: "Pagar despesa" }], "guardar", () => mudar(), "Para que é o dinheiro");
@@ -95,7 +95,7 @@
   async function ver(c, titulo) {
     const D = P.app.D, r = c.resumo || (await D.resumoCaixa(c));
     const x = await dialogo({
-      titulo: titulo || "Caixa de " + U.dataBR(c.abertura), sub: [c.aparelho, c.operador, U.hora(c.abertura) + (c.fechamento ? " às " + U.hora(c.fechamento) : ", ainda aberto")].filter(Boolean).join(", "),
+      titulo: titulo || "Caixa de " + U.dataBR(c.abertura), sub: [c.aparelho, c.operador, U.hora(c.abertura) + (c.fechamento ? " às " + U.hora(c.fechamento) : ", ainda aberto"), c.fechou && c.fechou !== c.operador ? "fechado por " + c.fechou : ""].filter(Boolean).join(", "),
       corpo: h("div", { class: "prosa" }, c.fechamento && h("p", null, seloDiferenca(c.diferenca)),
         h("div", null, r.formas.map((f) => linha(f.nome + " (" + f.n + ")", U.dinheiro(f.valor))), linha(U.plural(r.n, "venda", "vendas"), U.dinheiro(r.total), "forte")),
         h("h3", null, "Gaveta"), gaveta(c, r), c.fechamento && linha("Contado", U.dinheiro(c.contado), "forte"), movimentosDe(c, r), c.obs && h("p", { class: "nota" }, c.obs)),
@@ -112,7 +112,8 @@
     async function desenhar() {
       const eu = ++vez, c = D.caixaAberto();
       const caixas = Array.from(D.est.caixas.values()).sort((a, b) => (a.abertura < b.abertura ? 1 : -1));
-      const outros = caixas.filter((x) => !x.fechamento && x !== c), fechados = caixas.filter((x) => x.fechamento);
+      /* o faturamento dos outros dias é com quem administra: o atendente vê os fechamentos de que participou */
+      const adm = A.adm(), eu2 = D.sessao.nome, outros = caixas.filter((x) => !x.fechamento && x !== c), fechados = caixas.filter((x) => x.fechamento && (adm || x.operador === eu2 || x.fechou === eu2));
       const r = c ? await D.resumoCaixa(c) : null;
       const vendas = c ? (await D.vendas(c.abertura, U.hoje())).filter((v) => v.caixa === c.id).reverse() : [];
       if (!vivo || eu !== vez) return;
@@ -121,13 +122,13 @@
           : botao("Últimas vendas", { icone: "history", ao: acao(C.ultimasVendas) }))),
         !c && ui.cartao(null, ui.vazio(h("div", { class: "prosa" }, h("p", { class: "forte" }, "O caixa deste aparelho está fechado."), h("p", null, "Abra para conferir, no fim do dia, se o dinheiro da gaveta bate com as vendas.")), botao("Abrir caixa", { tipo: "principal", icone: "lock-open", ao: acao(async () => { if (await C.abrirCaixa()) aviso("Caixa aberto. Boas vendas."); }) }))),
         c && h("div", { class: "numeros" }, ui.numeroGrande("Vendido neste caixa", U.dinheiro(r.total), U.plural(r.n, "venda", "vendas") + (r.canceladas ? ", " + U.plural(r.canceladas, "cancelada", "canceladas") : "")),
-          A.gerencia() ? ui.numeroGrande("Dinheiro na gaveta", U.dinheiro(r.esperado), "pelas contas do sistema") : ui.numeroGrande("Dinheiro na gaveta", "Conte", "o valor aparece depois da contagem"),
+          adm ? ui.numeroGrande("Dinheiro na gaveta", U.dinheiro(r.esperado), "pelas contas do sistema") : ui.numeroGrande("Dinheiro na gaveta", "Conte", "o valor aparece depois da contagem"),
           ui.numeroGrande("Aberto desde", U.hora(c.abertura), (U.dia(c.abertura) === U.hoje() ? "hoje" : "em " + U.dataBR(c.abertura)) + (c.operador ? ", " + c.operador : ""))),
         c && h("div", { class: "colunas-2" }, ui.cartao("Recebido por forma de pagamento", r.formas.length ? h("div", null, r.formas.map((f) => linha(f.nome + " (" + f.n + ")", U.dinheiro(f.valor))), linha("Total", U.dinheiro(r.total), "forte")) : ui.vazio("Nenhuma venda neste caixa ainda.")),
           ui.cartao("Entradas e saídas da gaveta", movimentosDe(c, r) || ui.vazio("Nada além das vendas em dinheiro."))),
         c && ui.cartao("Vendas deste caixa", C.tabelaVendas(vendas, { limite: 15, vazio: "As vendas aparecem aqui." })),
-        outros.length > 0 && ui.cartao("Abertos em outros aparelhos", h("ul", { class: "lista-linhas" }, outros.map((x) => h("li", null, icone("monitor-smartphone"), h("div", null, h("strong", null, x.aparelho), h("small", null, "Desde " + U.dataHora(x.abertura) + (x.operador ? ", " + x.operador : ""))), A.gerencia() && botao("Ver", { classe: "botao-pequeno", ao: acao(() => ver(x)) }), A.gerencia() && botao("Fechar", { classe: "botao-pequeno", ao: acao(() => fechar(x)) })))), { sub: "Feche daqui só se aquele aparelho não estiver mais em uso." }),
-        fechados.length > 0 && ui.cartao("Fechamentos", ui.tabela({ legenda: "Fechamentos de caixa", limite: 15, linhas: fechados, aoClicar: (x) => ver(x).catch(ui.erro), colunas: [
+        outros.length > 0 && ui.cartao("Abertos em outros aparelhos", h("ul", { class: "lista-linhas" }, outros.map((x) => h("li", null, icone("monitor-smartphone"), h("div", null, h("strong", null, x.aparelho), h("small", null, "Desde " + U.dataHora(x.abertura) + (x.operador ? ", " + x.operador : ""))), adm && botao("Ver", { classe: "botao-pequeno", ao: acao(() => ver(x)) }), adm && botao("Fechar", { classe: "botao-pequeno", ao: acao(() => fechar(x)) })))), adm ? { sub: "Feche daqui só se aquele aparelho não estiver mais em uso." } : null),
+        fechados.length > 0 && ui.cartao(adm ? "Fechamentos" : "Seus fechamentos", ui.tabela({ legenda: "Fechamentos de caixa", limite: 15, linhas: fechados, aoClicar: (x) => ver(x).catch(ui.erro), colunas: [
           { t: "Dia", v: (x) => [U.dataBR(x.abertura), h("small", null, U.hora(x.abertura) + " às " + U.hora(x.fechamento))] },
           { t: "Caixa", so: "medio", v: (x) => [x.operador || x.aparelho, x.operador && h("small", null, x.aparelho)] },
           { t: "Vendido", n: true, v: (x) => (x.resumo ? U.dinheiro(x.resumo.total) : "") }, { t: "Conferência", n: true, v: (x) => seloDiferenca(x.diferenca) }] })));

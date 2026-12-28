@@ -1,4 +1,4 @@
-/* Padaria: relatórios. Resultado, fluxo de caixa, mais vendidos, estoque e vendas.
+/* Padaria: relatórios. Resultado, fluxo de caixa, mais vendidos, estoque, vendas e alterações.
    Cada aba carrega os dados e desenha duas vezes o mesmo conteúdo: na tela e no papel. */
 (function (P) {
   "use strict";
@@ -80,7 +80,7 @@
       let serie;
       if (um) { const p = R.porHorario(x.vendas), ds = U.semana(x.de); serie = p.horas.map((hr) => ({ rotulo: hr + "h", titulo: "Das " + hr + "h às " + (hr + 1) + "h", valor: U.r2(p.receita[ds][hr]), n: p.n[ds][hr], lucro: null })); }
       else serie = agrupar(R.porDia(x.vendas, x.de, x.ate), (g) => ({ valor: U.r2(U.soma(g, (y) => y.receita)), n: U.soma(g, (y) => y.n), lucro: U.r2(U.soma(g, (y) => y.lucro)) }));
-      serie.forEach((y) => { y.extra = pecas([["Vendas", U.num(y.n)], y.lucro != null && P.app.gerencia() && ["Lucro bruto", U.dinheiro(y.lucro)]]); });
+      serie.forEach((y) => { y.extra = pecas([["Vendas", U.num(y.n)], y.lucro != null && ["Lucro bruto", U.dinheiro(y.lucro)]]); });
       const semTaxa = D.est.formas.filter((f) => f.ativa && /Cartão|Vale/.test(f.tipo) && !f.taxa && s.formas.some((y) => y.nome === f.nome)).map((f) => f.nome);
       return pecas([
         h("div", { class: "numeros" }, ui.numeroGrande("Faturamento", U.dinheiro(d.receita), antes ? contra(s.receita, antes.receita) : U.plural(s.n, "venda", "vendas")), ui.numeroGrande("Lucro bruto", U.dinheiro(d.lucroBruto), s.margem == null ? "sem custo cadastrado" : "margem de " + U.pct(s.margem)),
@@ -180,7 +180,7 @@
     desenhar(x, papel, refazer) {
       const { lista } = x;
       if (!lista.length) return semNada();
-      const ger = P.app.gerencia(), topo = lista.slice(0, 10), q = x.matriz.quadrantes, frases = leituras(x);
+      const topo = lista.slice(0, 10), q = x.matriz.quadrantes, frases = leituras(x);
       const tendencia = (y) => (y.tendencia == null ? h("span", { class: "fraco" }, "novo") : Math.abs(y.tendencia) < 3 ? h("span", { class: "fraco" }, "estável") : h("span", { class: "tendencia" }, icone(y.tendencia > 0 ? "trending-up" : "trending-down", { rotulo: y.tendencia > 0 ? "subiu" : "caiu" }), U.pct(Math.abs(y.tendencia), 0)));
       const temAntes = lista.some((y) => y.tendencia != null);
       const quadrante = (nome, ic, dica, l) => h("section", { class: "quadrante" }, h("h3", null, icone(ic), nome), h("p", null, dica), l.length ? h("ul", null, l.slice(0, 5).map((y) => h("li", null, h("span", null, y.nome), h("span", null, U.pct(y.margem, 0) + " de margem"))), l.length > 5 && h("li", null, h("span", { class: "fraco" }, "e mais " + (l.length - 5)))) : h("p", { class: "fraco" }, "Nenhum."));
@@ -196,7 +196,7 @@
         cartaoPrevisao(x, papel, refazer),
         x.pares.length > 0 && ui.cartao("Saem juntos", ui.tabela({ legenda: "Produtos que saem juntos", densa: true, linhas: x.pares, colunas: [{ t: "Dupla", v: (y) => y.a + " + " + y.b }, { t: "Vendas", n: true, v: (y) => U.num(y.n) }, { t: "Do total", n: true, so: "medio", v: (y) => U.pct(y.parte) }, { t: "Força", n: true, v: (y) => U.num(y.forca, 1) + "×" }] }), { sub: "Força compara com o acaso: 2× quer dizer que a dupla sai o dobro do esperado." }),
         ui.cartao("Todos os produtos vendidos", ui.tabela({ legenda: "Ranking de produtos", linhas: lista, limite: papel ? 0 : 25, densa: papel, colunas: pecas([
-          { t: "Produto", v: (y) => [y.pos + ". " + y.nome, h("small", null, y.cat)] }, { t: "Quantidade", n: true, v: (y) => U.saldo(y.qtd, y.un) }, { t: "Faturamento", n: true, v: (y) => U.dinheiro(y.receita) }, ger && { t: "Lucro bruto", n: true, so: "medio", v: (y) => U.dinheiro(y.lucro) }, ger && { t: "Margem", n: true, so: "medio", v: (y) => U.pct(y.margem) },
+          { t: "Produto", v: (y) => [y.pos + ". " + y.nome, h("small", null, y.cat)] }, { t: "Quantidade", n: true, v: (y) => U.saldo(y.qtd, y.un) }, { t: "Faturamento", n: true, v: (y) => U.dinheiro(y.receita) }, { t: "Lucro bruto", n: true, so: "medio", v: (y) => U.dinheiro(y.lucro) }, { t: "Margem", n: true, so: "medio", v: (y) => U.pct(y.margem) },
           { t: "Vendas", n: true, so: "grande", v: (y) => U.num(y.n) }, temAntes && { t: "Tendência", n: true, so: "medio", v: tendencia }, { t: "Curva", c: "centro", so: "medio", v: (y) => ui.selo(y.classe, y.classe === "A" ? "escuro" : "") }]) }), { sub: "Curva A: os que formam 80% " + (criterio === "n" ? "das vendas" : criterio === "qtd" ? "da quantidade" : "do " + NOME_CRITERIO[criterio]) + ". B: os 15% seguintes. C: o restante." + (temAntes ? " Tendência em quantidade, contra o período anterior." : "") }),
       ]);
     },
@@ -209,7 +209,7 @@
     const data = ui.data(alvo, { "aria-label": "Dia da produção", min: U.hoje(), onchange: () => { if (data.value) { alvo = data.value; refazer(true); } } });
     const corpo = p.itens.length ? ui.tabela({ legenda: "Previsão de produção", densa: true, linhas: p.itens, colunas: [{ t: "Produto", v: (y) => y.nome }, { t: "Costuma sair", n: true, v: (y) => [perto(y.media, y.un), h("small", null, "de " + perto(y.menor) + " a " + perto(y.maior))] }, { t: "Saldo agora", n: true, so: "medio", v: (y) => (y.saldo == null ? "" : U.saldo(y.saldo, y.un)) }, { t: "Produzir", n: true, v: (y) => (y.produzir > 0 ? h("strong", null, U.saldo(y.produzir, y.un)) : h("span", { class: "fraco" }, "já tem")) }] })
       : ui.vazio("Ainda não há vendas em " + (dia === 0 || dia === 6 ? U.DIAS_PL[dia] : U.DIAS_PL[dia] + "-feiras") + " para calcular. A previsão aparece depois da primeira semana.");
-    return ui.cartao("Quanto produzir " + (alvo === U.somaDias(U.hoje(), 1) ? "amanhã" : alvo === U.hoje() ? "hoje" : "em " + U.dataBR(alvo)) + ", " + U.DIAS[dia] + (dia > 0 && dia < 6 ? "-feira" : ""), corpo,
+    return ui.cartao("Quanto produzir " + (alvo === U.somaDias(U.hoje(), 1) ? "amanhã" : alvo === U.hoje() ? "hoje" : "em " + U.dataBR(alvo)) + ", " + U.diaExtenso(alvo), corpo,
       { sub: p.itens.length ? "Média dos últimos " + U.plural(p.datas.length, "dia igual", "dias iguais") + " (" + U.juntar(p.datas.map(U.dataCurta)) + "), menos o que já está pronto. Feriado e tempo ruim ficam por sua conta." : "", acoes: papel ? null : [data] });
   }
 
@@ -262,14 +262,60 @@
       return pecas([
         !papel && h("div", { class: "filtros" }, sel("Todas as formas", "Forma de pagamento", "forma", unicos((v) => v.pagamentos.map((p) => p.forma))), quem.length > 1 && sel("Toda a equipe", "Atendente", "quem", quem)),
         h("div", { class: "numeros" }, ui.numeroGrande("Vendas", U.num(s.n), "média de " + U.dinheiro(s.ticket)), ui.numeroGrande("Faturamento", U.dinheiro(s.receita), filtroVendas.forma ? "nas vendas com " + filtroVendas.forma : "sem as canceladas"), ui.numeroGrande("Descontos", U.dinheiro(s.desconto), s.liberadas ? U.plural(s.liberadas, "venda liberada", "vendas liberadas") + " abaixo da margem" : "nenhum abaixo da margem"), ui.numeroGrande("Canceladas", U.num(s.canceladas), U.dinheiro(s.valorCancelado))),
+        s.pessoas.length > 1 && ui.cartao("Vendas por pessoa", ui.tabela({ legenda: "Vendas por pessoa", densa: true, linhas: s.pessoas, aoClicar: papel ? null : (p) => { filtroVendas.quem = p.nome; refazer(); }, colunas: [
+          { t: "Pessoa", v: (p) => p.nome }, { t: "Vendas", n: true, v: (p) => U.num(p.n) }, { t: "Faturamento", n: true, v: (p) => [U.dinheiro(p.receita), h("small", null, s.receita > 0 ? U.pct((p.receita / s.receita) * 100, 0) + " do total" : "")] }, { t: "Média", n: true, so: "medio", v: (p) => (p.n ? U.dinheiro(p.receita / p.n) : "") },
+          { t: "Descontos", n: true, so: "medio", v: (p) => (p.desconto ? [U.dinheiro(p.desconto), p.liberadas > 0 && h("small", null, U.plural(p.liberadas, "liberada", "liberadas"))] : "") }, { t: "Canceladas", n: true, v: (p) => (p.canceladas ? [U.num(p.canceladas), h("small", null, U.dinheiro(p.valorCancelado))] : "") }] }),
+          { sub: papel ? "" : "Toque em um nome para ver só as vendas dessa pessoa." }),
         papel && lista.length > MUITAS ? vendasPorDia(lista) : ui.cartao(null, h("div", { class: "tabela-solta" }, C.tabelaVendas(lista, { comData: true, limite: papel ? 0 : 60, densa: papel, vazio: "Nenhuma venda com esse filtro." }))),
       ]);
     },
     csv: (x) => [["Venda", "Data", "Hora", "Situação", "Atendente", "Aparelho", "Código", "Produto", "Categoria", "Quantidade", "Unidade", "Preço", "Desconto", "Total do item", "Custo do item", "Pagamento", "Cliente"]].concat(vendas.filtradas(x).flatMap((v) => v.itens.map((i) => [v.numero, U.dataBR(v.data), U.hora(v.data), v.situacao === "cancelada" ? "Cancelada" : "Ok", v.operador, v.aparelho, i.codigo, i.nome, i.cat, i.qtd, i.un, i.preco, i.desc, i.total, i.custo == null ? null : U.r2(i.custo * i.qtd), C.comoPagou(v), v.cliente || ""]))),
   };
 
+  /* ================= alterações ================= */
+  const PASSO = 60, MUITAS_LINHAS = 600;
+  const filtroAlteracoes = { quem: "", tipo: "", limite: PASSO };
+  const mudouPreco = (r) => r.tipo === "Produto" && r.acao === "Mudou" && r.mudou.some((m) => m[0] === "Preço");
+  const TIPOS = [["preco", "Mudanças de preço", mudouPreco], ["liberou", "Com autorização", (r) => !!r.liberou]].concat([["Produto", "Produtos"], ["Estoque", "Estoque"], ["Conta", "Contas"], ["Caixa", "Caixa"], ["Venda", "Vendas"], ["Usuário", "Equipe"], ["Ajustes", "Ajustes"], ["Dados", "Cópia e envio"]].map((t) => [t[0], t[1], (r) => r.tipo === t[0]]));
+  const chaveDe = (r) => r.quem || r.nome; // o que foi digitado direto na planilha não tem quem, só o nome "Planilha"
+  const alteracoes = {
+    titulo: "Alterações",
+    async carregar(de, ate) { filtroAlteracoes.limite = PASSO; return { de, ate, todas: (await P.app.D.alteracoes(de, ate)).reverse() }; },
+    filtradas(x) {
+      const f = filtroAlteracoes, tipo = TIPOS.find((t) => t[0] === f.tipo);
+      return x.todas.filter((r) => (!f.quem || chaveDe(r) === f.quem) && (!tipo || tipo[2](r)));
+    },
+    desenhar(x, papel, refazer) {
+      const f = filtroAlteracoes, equipe = P.app.D.est.usuarios, nomes = new Map();
+      x.todas.forEach((r) => { if (!nomes.has(chaveDe(r))) nomes.set(chaveDe(r), (equipe.get(r.quem) || r).nome || "Sem nome"); });
+      if (f.quem && !nomes.has(f.quem)) { const u = equipe.get(f.quem); if (u) nomes.set(f.quem, u.nome); else f.quem = ""; }
+      if (!x.todas.length && !f.quem) return ui.cartao(null, ui.vazio("Nada mudou nesse período. Aqui aparece cada mudança de preço, estoque, conta, caixa e equipe, com o nome de quem fez."));
+      const lista = alteracoes.filtradas(x), tipos = TIPOS.filter((t) => t[0] === f.tipo || x.todas.some(t[2])), precos = new Set(lista.filter(mudouPreco).map((r) => r.sobre)), canceladas = lista.filter((r) => r.tipo === "Venda" && r.acao === "Cancelou").length, pessoas = new Set(lista.map(chaveDe)).size;
+      const sel = (todos, rotulo, chave, op) => ui.escolha([{ v: "", t: todos }].concat(op), f[chave], { "aria-label": rotulo, onchange: (e) => { f[chave] = e.target.value; f.limite = PASSO; refazer(); } });
+      const topo = [
+        !papel && h("div", { class: "filtros" }, sel("Toda a equipe", "Pessoa", "quem", Array.from(nomes).map((n) => ({ v: n[0], t: n[1] })).sort((a, b) => a.t.localeCompare(b.t, "pt-BR"))), sel("Todos os tipos", "Tipo", "tipo", tipos.map((t) => ({ v: t[0], t: t[1] })))),
+        papel && (f.quem || f.tipo) && h("p", null, "Só ", [f.quem && nomes.get(f.quem), f.tipo && tipos.find((t) => t[0] === f.tipo)[1].toLowerCase()].filter(Boolean).join(", "), "."),
+        h("div", { class: "numeros" }, ui.numeroGrande("Alterações", U.num(lista.length), pessoas ? "de " + U.plural(pessoas, "pessoa", "pessoas") : ""), ui.numeroGrande("Preços mudados", U.num(precos.size), precos.size ? U.resumir(Array.from(precos), 2) : "nenhum no período"),
+          ui.numeroGrande("Vendas canceladas", U.num(canceladas), "no período"), ui.numeroGrande("Com autorização", U.num(lista.filter((r) => r.liberou).length), "liberadas por um administrador")),
+      ];
+      if (!lista.length) return pecas(topo.concat(ui.cartao(null, ui.vazio("Nada com esse filtro no período."))));
+      if (papel) {
+        return pecas(topo.concat(ui.cartao(null, ui.tabela({ legenda: "Alterações", densa: true, linhas: lista.slice(0, MUITAS_LINHAS), colunas: [{ t: "Quando", c: "inteiro", v: (r) => U.dataCurta(r.data) + " " + U.hora(r.data) }, { t: "Quem", v: (r) => [r.nome, r.liberou && h("small", null, "autorizado por " + r.liberou)] }, { t: "O que fez", v: (r) => C.feito(r).join(" ") },
+          { t: "Antes e depois", v: (r) => C.frase(r.mudou.slice(0, 5)) + (r.mudou.length > 5 ? " e mais " + (r.mudou.length - 5) : "") }] })), lista.length > MUITAS_LINHAS && h("p", null, "As " + MUITAS_LINHAS + " mais recentes de " + U.num(lista.length) + ". A lista inteira sai pelo botão Exportar.")));
+      }
+      const dias = new Map(), resto = lista.length - f.limite, aparelho = C.variosAparelhos(x.todas);
+      lista.slice(0, f.limite).forEach((r) => { const d = U.dia(r.data); if (!dias.has(d)) dias.set(d, []); dias.get(d).push(r); });
+      const quando = (d) => (d === U.hoje() ? "Hoje, " : d === U.somaDias(U.hoje(), -1) ? "Ontem, " : "") + U.diaExtenso(d) + ", " + (d.slice(0, 4) === U.hoje().slice(0, 4) ? +d.slice(8) + " de " + U.MESES[+d.slice(5, 7) - 1] : U.dataBR(d));
+      return pecas(topo.concat(Array.from(dias).map((d) => ui.cartao(quando(d[0]).replace(/^./, (c) => c.toUpperCase()), C.listaAlteracoes(d[1], { aparelho }))),
+        resto > 0 && h("button", { type: "button", class: "mostrar-mais solto", onclick: () => { f.limite += PASSO * 2; refazer(); } }, "Mostrar mais " + U.num(Math.min(resto, PASSO * 2)))));
+    },
+    csv: (x) => [["Data", "Hora", "Quem", "Ação", "Tipo", "Sobre", "O que mudou", "Autorizado por", "Aparelho"]].concat(alteracoes.filtradas(x).map((r) => [U.dataBR(r.data), U.hora(r.data), r.nome, r.acao, r.tipo, r.sobre, R.ACESSO.frase(r.mudou), r.liberou || "", r.aparelho || ""])),
+  };
+  /* Abre o histórico já filtrado: usado na ficha de cada pessoa */
+  function verPessoa(id) { Object.assign(filtroAlteracoes, { quem: id, tipo: "" }); P.app.ir("relatorios/alteracoes"); }
+
   /* ================= moldura ================= */
-  const ABAS = { resultado, fluxo, vendidos, estoque, vendas };
+  const ABAS = { resultado, fluxo, vendidos, estoque, vendas, alteracoes };
   function montar(el, partes) {
     const A = P.app, qual = ABAS[partes[0]] ? partes[0] : "resultado", R1 = ABAS[qual], lista = R1.periodos || PERIODOS, e = escolha[R1.chave || "geral"];
     const lugar = h("div", { class: "prosa-larga" }), periodo = h("div");
@@ -292,11 +338,11 @@
     }
     async function imprimir() {
       if (!(await pronto())) return;
-      P.impressao.relatorio({ titulo: R1.titulo, periodo: porExtenso(dados.de, dados.ate), blocos: R1.desenhar(dados, true, () => {}) });
+      await P.impressao.relatorio({ titulo: R1.titulo, periodo: porExtenso(dados.de, dados.ate), blocos: R1.desenhar(dados, true, () => {}) });
     }
     abrir();
     return { atualizar: () => { if (!ui.dialogoAberto()) abrir(); }, sair: () => { vivo = false; } };
   }
 
-  P.telas.relatorios = { montar, anterior };
+  P.telas.relatorios = { montar, anterior, verPessoa };
 })((globalThis.Padaria = globalThis.Padaria || {}));

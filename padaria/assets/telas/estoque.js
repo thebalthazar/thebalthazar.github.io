@@ -13,9 +13,9 @@
   const seloSituacao = (s) => ({ negativo: ui.selo("Negativo", "critico"), zerado: ui.selo("Zerado", "critico"), baixo: ui.selo("Repor", "alerta"), ok: h("span", { class: "fraco" }, "Ok") }[s] || "");
 
   /* ---------------- lançar movimento ---------------- */
-  async function movimento(tipo, comeco) {
+  async function movimento(tipo, comeco, liberou) {
     const A = P.app, D = A.D, t = TIPOS[tipo], compra = tipo === "Compra", contagem = tipo === "Contagem";
-    const verCusto = A.gerencia();
+    const verCusto = A.adm();
     const linhas = new Map(); // id do produto: { p, q: quantidade, total: valor pago }
     const lista = h("div", { class: "linhas-mov" }), rodape = h("div", { class: "prosa" });
     const produtos = () => Array.from(D.est.produtos.values()).filter((p) => t.filtro(p) && (p.ativo || p.tipo === "Insumo") && !linhas.has(p.id));
@@ -69,18 +69,21 @@
         if (prontas.some((l) => l.q < 0)) throw new Error("A quantidade não pode ser negativa.");
         const f = forma.ler(), pago = compra && f !== "depois" && f !== "nao", tipoForma = pago && C.formasAtivas().find((x) => x.nome === f).tipo;
         await D.movimentar({
-          tipo, operador: A.operador(), fornecedor: compra ? fornecedor.ler() : "", motivo: tipo === "Perda" ? motivo.ler() : "",
+          tipo, fornecedor: compra ? fornecedor.ler() : "", motivo: tipo === "Perda" ? motivo.ler() : "",
           linhas: prontas.map((l) => (contagem ? { p: l.p.id, contado: U.r3(l.q) } : Object.assign({ p: l.p.id, qtd: U.r3(l.q) }, compra && l.total > 0 && { custo: U.r4(l.total / l.q) }))),
           conta: compra && f !== "nao" && soma() > 0 ? { valor: soma(), pago, forma: pago ? f : "", vencimento: pago ? U.hoje() : vence.ler() || U.hoje(), doCaixa: tipoForma === "Dinheiro" && doCaixa.ler() } : null,
-        });
+        }, liberou);
         return true;
       } }],
     });
     if (ok) aviso(t.feito);
     return !!ok;
   }
-  /* Compra mexe com custo e contagem apaga diferença: as duas são da gerência */
-  const abrir = (tipo, comeco) => acao(async () => { if ((tipo === "Compra" || tipo === "Contagem") && !(await P.app.autorizar(TIPOS[tipo].titulo + " precisa da gerência."))) return; await movimento(tipo, comeco); });
+  /* Compra mexe com custo e contagem apaga diferença: as duas são de quem administra */
+  const abrir = (tipo, comeco) => acao(async () => {
+    const liberou = tipo === "Produção" || tipo === "Perda" || (await P.app.autorizar(TIPOS[tipo].titulo + " no estoque."));
+    if (liberou) await movimento(tipo, comeco, liberou);
+  });
 
   /* ---------------- telas ---------------- */
   const filtro = { termo: "", ver: "todos", categoria: "", tipo: "" };
@@ -89,7 +92,7 @@
     const D = P.app.D, movs = (await D.movimentosDe(p.p)).sort((a, b) => (a.data < b.data ? 1 : -1));
     const r = await dialogo({ titulo: p.nome, sub: "Saldo: " + U.saldo(p.estoque, p.un) + (p.dias > 0 ? ". No ritmo atual, dura " + dura(p.dias) + "." : ""), classe: "dialogo-largo", foco: ".botao-icone",
       corpo: h("div", { class: "prosa" }, h("p", { class: "nota" }, "As vendas baixam o estoque sozinhas e não aparecem nesta lista."), tabelaMovimentos(movs, false)),
-      acoes: [P.app.gerencia() && { texto: "Abrir cadastro", valor: "ficha" }, { texto: "Fechar", principal: true, valor: "" }].filter(Boolean) });
+      acoes: [P.app.adm() && { texto: "Abrir cadastro", valor: "ficha" }, { texto: "Fechar", principal: true, valor: "" }].filter(Boolean) });
     if (r === "ficha") await P.telas.produtos.ficha(p.p);
   }
   const dura = (d) => (d <= 0 ? "acabou" : d < 1 ? "menos de 1 dia" : d > 99 ? "mais de 99 dias" : U.plural(Math.floor(d), "dia", "dias"));
@@ -100,7 +103,7 @@
       { t: "Movimento", v: (m) => [m.tipo, h("small", null, [m.motivo, m.fornecedor, m.operador].filter(Boolean).join(", "))] },
       { t: "Quantidade", n: true, v: (m) => h("span", { class: m.qtd < 0 ? "negativo" : null }, (m.qtd > 0 ? "+" : "") + U.saldo(m.qtd, m.un)) },
       { t: "Saldo", n: true, so: "medio", v: (m) => (m.saldo == null ? "" : U.saldo(m.saldo, m.un)) },
-      P.app.gerencia() && { t: "Valor", n: true, so: "medio", v: (m) => (m.custo == null ? "" : U.dinheiro(m.qtd * m.custo)) },
+      P.app.adm() && { t: "Valor", n: true, so: "medio", v: (m) => (m.custo == null ? "" : U.dinheiro(m.qtd * m.custo)) },
     ].filter(Boolean) });
   }
 
@@ -127,7 +130,7 @@
           { t: "Situação", v: (p) => seloSituacao(p.situacao) },
           { t: "Sai por dia", n: true, so: "medio", v: (p) => (p.media > 0 ? U.saldo(U.r2(p.media), p.un) : "") },
           { t: "Dura", n: true, so: "medio", v: (p) => (p.dias == null ? "" : dura(p.dias)) },
-          A.gerencia() && { t: "Valor no custo", n: true, so: "grande", v: (p) => (p.valor == null ? "sem custo" : U.dinheiro(p.valor)) },
+          A.adm() && { t: "Valor no custo", n: true, so: "grande", v: (p) => (p.valor == null ? "sem custo" : U.dinheiro(p.valor)) },
         ].filter(Boolean),
       })));
     }
@@ -144,8 +147,8 @@
       const conta = (s) => posicao.filter((p) => p.situacao === s).length, repor = posicao.filter((p) => p.situacao !== "ok"), comprar = repor.filter((p) => p.comprar > 0);
       trocar(numeros, h("div", { class: "numeros" },
         ui.numeroGrande("Para repor", U.num(repor.length), repor.length ? [conta("zerado") + conta("negativo") ? U.plural(conta("zerado") + conta("negativo"), "sem saldo", "sem saldo") : "", conta("baixo") ? U.num(conta("baixo")) + " no mínimo" : ""].filter(Boolean).join(", ") : "tudo acima do mínimo", { classe: repor.length ? "" : "numero-bom" }),
-        A.gerencia() && ui.numeroGrande("Estoque no custo", U.dinheiro(U.soma(posicao, (p) => p.valor)), U.plural(posicao.length, "item controlado", "itens controlados")),
-        A.gerencia() && ui.numeroGrande("Se vender tudo", U.dinheiro(U.soma(posicao, (p) => p.venda)), "sem contar insumos")),
+        A.adm() && ui.numeroGrande("Estoque no custo", U.dinheiro(U.soma(posicao, (p) => p.valor)), U.plural(posicao.length, "item controlado", "itens controlados")),
+        A.adm() && ui.numeroGrande("Se vender tudo", U.dinheiro(U.soma(posicao, (p) => p.venda)), "sem contar insumos")),
       comprar.length > 0 && ui.cartao("Lista de compras", h("ul", { class: "lista-compras" }, comprar.map((p) => h("li", null, h("span", null, p.nome), h("strong", null, U.saldo(p.comprar, p.un))))), { sub: "Para voltar ao mínimo com uma semana de folga, no ritmo dos últimos 28 dias.", acoes: [botao("Copiar", { classe: "botao-pequeno", icone: "copy", ao: acao(async () => { if (await ui.copiar(comprar.map((p) => p.nome + ": " + U.saldo(p.comprar, p.un)).join("\n"))) aviso("Lista copiada."); }) }), botao("Já chegou", { classe: "botao-pequeno", icone: "truck", ao: abrir("Compra", comprar.map((p) => ({ p: p.p, q: p.comprar }))) })] }));
       listar();
       if (!lugar.isConnected) trocar(corpo, numeros, h("div", { class: "filtros" }, h("div", { class: "busca" }, icone("search"), busca), ver), lugar);
