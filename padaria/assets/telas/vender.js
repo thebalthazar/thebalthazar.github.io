@@ -315,7 +315,7 @@
     const fichas = h("div", { class: "fichas", role: "group", "aria-label": "Categorias" });
     const vitrine = h("div", { class: "vitrine", role: "group", "aria-label": "Produtos" });
     const comanda = h("section", { class: "comanda", "aria-label": "Cupom" }), barra = h("button", { type: "button", class: "barra-cupom", onclick: () => { raiz.classList.add("com-comanda"); comanda.querySelector("button").focus({ preventScroll: true }); } });
-    const raiz = h("div", { class: "vender" }, h("div", { class: "balcao" }, h("div", { class: "balcao-topo" }, h("div", { class: "busca" }, icone("search"), busca, limpar, tecla)), fichas, vitrine), comanda, barra);
+    const raiz = h("div", { class: "vender" }, h("h1", { class: "so-leitor" }, "Vender"), h("div", { class: "balcao" }, h("div", { class: "balcao-topo" }, h("div", { class: "busca" }, icone("search"), busca, limpar, tecla)), fichas, vitrine), comanda, barra);
     el.append(raiz);
 
     const vendaveis = () => Array.from(D.est.produtos.values()).filter((p) => p.ativo && p.tipo !== "Insumo");

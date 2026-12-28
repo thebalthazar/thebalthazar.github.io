@@ -197,7 +197,7 @@
     };
     const corpo = h("tbody", null, parte.map(linha));
     const t = h("table", { class: ["tabela", op.aoClicar && "tabela-clicavel", op.densa && "tabela-densa", op.leve && "tabela-leve"] }, op.legenda && h("caption", { class: "so-leitor" }, op.legenda),
-      h("thead", null, h("tr", null, op.colunas.map((c) => h("th", { scope: "col", class: classe(c) }, c.t)))), corpo,
+      h("thead", null, h("tr", null, op.colunas.map((c) => h("th", { scope: "col", class: classe(c) }, c.t || h("span", { class: "so-leitor" }, c.leitor || "Item"))))), corpo,
       op.pe && h("tfoot", null, h("tr", null, op.colunas.map((c, j) => h(j === 0 ? "th" : "td", { class: classe(c), scope: j === 0 ? "row" : null }, op.pe[j] == null ? "" : op.pe[j])))));
     const resto = op.linhas.length - parte.length;
     return h("div", { class: "tabela-caixa" }, t, resto > 0 && h("button", { type: "button", class: "mostrar-mais", onclick: (e) => { por(corpo, op.linhas.slice(parte.length).map((x, k) => linha(x, k + parte.length))); e.currentTarget.remove(); } }, "Mostrar mais " + U.num(resto)));

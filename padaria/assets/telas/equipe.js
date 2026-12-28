@@ -73,7 +73,7 @@
     A.acesso.trava().then((m) => { tempo.value = String(m); }).catch(ui.erro);
     const marca = { sim: () => [icone("circle-check"), h("span", null, "Sim")], com: () => [icone("key-round"), h("span", null, "Com autorização")], nao: () => [icone("minus"), h("span", null, "Não")] };
     trocar(lugar, lista, eu,
-      ui.cartao("O que cada perfil faz", ui.tabela({ legenda: "O que cada perfil faz", densa: true, linhas: PODE, colunas: [{ t: "", v: (x) => x[0] }, { t: "Usuário", v: (x) => h("span", { class: ["pode", "pode-" + x[1]] }, marca[x[1]]()) }, { t: "Administrador", so: "medio", v: () => h("span", { class: "pode pode-sim" }, marca.sim()) }] }),
+      ui.cartao("O que cada perfil faz", ui.tabela({ legenda: "O que cada perfil faz", densa: true, linhas: PODE, colunas: [{ t: "", leitor: "O que pode fazer", v: (x) => x[0] }, { t: "Usuário", v: (x) => h("span", { class: ["pode", "pode-" + x[1]] }, marca[x[1]]()) }, { t: "Administrador", so: "medio", v: () => h("span", { class: "pode pode-sim" }, marca.sim()) }] }),
         { sub: "“Com autorização” pede, na hora, a senha de um administrador. Os dois nomes ficam no histórico." }),
       ui.cartao("Tela parada", h("div", { class: "campos" }, campo("Pedir a senha de novo depois de", tempo, { classe: "campo-6 campo-tudo", ajuda: "Conta o tempo sem ninguém tocar na tela. Vale para este aparelho." }))),
       ui.cartao("Até onde vai esta proteção", h("div", { class: "prosa" },

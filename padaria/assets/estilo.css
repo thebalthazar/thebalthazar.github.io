@@ -113,7 +113,7 @@ button { cursor: pointer; touch-action: manipulation; }
 .botao-fraco:hover { background: rgba(42, 26, 18, 0.06); border-color: transparent; }
 .botao-pequeno { min-height: 2.25rem; padding: 0.25rem 0.75rem; font-size: 0.875rem; }
 .botao.ocupado, .botao-icone.ocupado { opacity: 0.6; pointer-events: none; }
-kbd { font-family: var(--sans); font-size: 0.6875rem; font-weight: 600; border: 1px solid currentColor; border-radius: 4px; padding: 0.05rem 0.3rem; opacity: 0.6; }
+kbd { font-family: var(--sans); font-size: 0.6875rem; font-weight: 600; border: 1px solid rgba(43, 29, 21, 0.4); border-radius: 4px; padding: 0.05rem 0.3rem; }
 .botao-icone { width: 2.5rem; height: 2.5rem; display: inline-grid; place-items: center; border: 0; background: transparent; border-radius: var(--raio-p); color: var(--tinta-2); flex: none; }
 .botao-icone:hover { background: rgba(42, 26, 18, 0.07); color: var(--tinta); }
 .elo { border: 0; background: none; padding: 0.2rem 0; font-weight: 600; text-decoration: underline; text-decoration-color: var(--fio-forte); text-underline-offset: 3px; text-align: left; }
@@ -442,7 +442,7 @@ input:focus-visible, select:focus-visible, textarea:focus-visible, .entrada:focu
 .opcao { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 0.15rem 1rem; align-items: center; text-align: left; border: 1px solid var(--fio-forte); background: var(--papel); border-radius: var(--raio); padding: 1rem 1.1rem; }
 .opcao:hover { background: var(--etiqueta-clara); border-color: var(--etiqueta-escura); }
 .opcao > .icone { width: 1.75rem; height: 1.75rem; color: var(--caramelo); grid-row: span 2; } .opcao > .icone ~ .icone { width: 1.25rem; height: 1.25rem; color: var(--tinta-3); grid-column: 3; grid-row: 1 / span 2; }
-.opcao > .rosto { grid-row: span 2; } .opcao > .rosto ~ .icone { width: 1.25rem; height: 1.25rem; color: var(--tinta-3); grid-column: 3; grid-row: 1 / span 2; } .opcao > .rosto ~ span { grid-column: 2; }
+.opcao > .rosto { grid-row: span 2; color: #fff; font-size: 1rem; } .opcao > .rosto ~ .icone { width: 1.25rem; height: 1.25rem; color: var(--tinta-3); grid-column: 3; grid-row: 1 / span 2; } .opcao > .rosto ~ span { grid-column: 2; }
 .opcao strong { font-size: 1.0625rem; } .opcao span { color: var(--tinta-2); font-size: 0.875rem; }
 .boas-vindas { min-height: 100%; display: grid; place-items: center; padding: 2rem 1.25rem; }
 .boas-vindas > div { width: min(36rem, 100%); display: grid; gap: 1.5rem; }
