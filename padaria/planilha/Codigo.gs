@@ -55,7 +55,7 @@ function instalar() {
 function mostrarConexao() {
   /* o endereço que os aparelhos usam: o que o Google informa ao script nem sempre é o publicado */
   const url = PropertiesService.getScriptProperties().getProperty('endereco');
-  SpreadsheetApp.getUi().alert('Conexão com o aplicativo', 'No aplicativo, em Ajustes > Planilha, use:\n\nEndereço:\n'
+  SpreadsheetApp.getUi().alert('Conexão com o aplicativo', 'No outro aparelho, abra ' + APLICATIVO + '\ne, em Ajustes > Planilha, use:\n\nEndereço:\n'
     + (url || 'nenhum aparelho se ligou ainda. Copie em Extensões > Apps Script, no botão Implantar > Gerenciar implantações. Ele termina em /exec.')
     + '\n\nChave:\n' + chave_(), SpreadsheetApp.getUi().ButtonSet.OK);
 }

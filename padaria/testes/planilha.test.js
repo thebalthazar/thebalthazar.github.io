@@ -484,7 +484,7 @@ test("o menu da planilha mostra o endereço que o aplicativo usa de verdade", ()
   igual.equal(s.propriedades.endereco, undefined);
   pedir(s, [], { endereco: certo });
   s.script.mostrarConexao();
-  igual.ok(s.avisos.at(-1).includes(certo) && s.avisos.at(-1).includes(CHAVE));
+  igual.ok([certo, CHAVE, "https://baltha.com.br/padaria/"].every((x) => s.avisos.at(-1).includes(x)));
 });
 
 test("registro que não cabe em uma célula é recusado sozinho, e o resto passa", () => {
