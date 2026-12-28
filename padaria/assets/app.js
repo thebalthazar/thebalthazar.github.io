@@ -43,7 +43,8 @@
   /* ---------------- rotas ---------------- */
 
   A.ir = (rota) => { if (location.hash === "#" + rota) navegar(); else location.hash = rota; };
-  A.trocarRota = (rota) => { history.replaceState(null, "", "#" + rota); };
+  /* muda o endereço sem criar um passo no botão Voltar. Visualizador que mostra o arquivo dentro de outra página não deixa: aí vai pelo caminho comum */
+  A.trocarRota = (rota) => { try { history.replaceState(null, "", rota ? "#" + rota : location.pathname + location.search); } catch (e) { location.hash = rota; } };
   const lerRota = () => { const p = decodeURIComponent(location.hash.slice(1)).split("/"); return { def: TELAS.find((t) => t.v === p[0]) || TELAS[0], partes: p.slice(1) }; };
 
   /* O que precisa acontecer antes de usar. Vazio: pode entrar. */
@@ -56,7 +57,7 @@
 
   function navegar(primeira) {
     const convite = P.lerConvite(location.hash);
-    if (convite) { history.replaceState(null, "", "#" + (telaAtual || "vender")); P.telas.ajustes.receberConvite(convite).catch(ui.erro); if (atual) return; }
+    if (convite) { A.trocarRota(telaAtual || "vender"); P.telas.ajustes.receberConvite(convite).catch(ui.erro); if (atual) return; }
     const qual = porta();
     let { def, partes } = lerRota();
     vista = quem();
@@ -169,7 +170,7 @@
   A.recomecar = async () => {
     await P.telas.vender.esvaziar();
     await A.D.zerar();
-    history.replaceState(null, "", location.pathname + location.search);
+    A.trocarRota("");
     await A.S.agora(); // sem ligação, volta para "só neste aparelho"
     conferirPorta();
   };
