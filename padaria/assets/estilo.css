@@ -50,6 +50,7 @@ button, input, select, textarea { font: inherit; color: inherit; letter-spacing:
 button { cursor: pointer; touch-action: manipulation; }
 :focus-visible { outline: 3px solid var(--cafe); outline-offset: 2px; }
 .icone { width: 1.25rem; height: 1.25rem; flex: none; }
+.so-celular { display: none; }
 .so-leitor { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; padding: 0; }
 #impressao { display: none; }
 
@@ -243,8 +244,8 @@ input:focus-visible, select:focus-visible, textarea:focus-visible, .entrada:focu
 .dialogo-topo p { color: var(--tinta-2); font-size: 0.875rem; margin-top: 0.15rem; }
 .dialogo-corpo { padding: 0.5rem 1.5rem 1.25rem; overflow-y: auto; flex: 1; min-height: 0; overscroll-behavior: contain; }
 .dialogo-pe { display: flex; gap: 0.6rem; justify-content: flex-end; flex-wrap: wrap; padding: 0.875rem 1.5rem calc(1rem + env(safe-area-inset-bottom)); border-top: 1px solid var(--fio); }
-.avisos { position: fixed; inset: auto auto calc(1rem + env(safe-area-inset-bottom)) 50%; transform: translateX(-50%); margin: 0; border: 0; padding: 0; background: none; display: none; gap: 0.5rem; width: min(32rem, calc(100vw - 1.5rem)); overflow: visible; }
-.avisos:popover-open { display: grid; }
+.avisos { position: fixed; inset: auto auto calc(1rem + env(safe-area-inset-bottom)) 50%; transform: translateX(-50%); margin: 0; border: 0; padding: 0; background: none; display: none; gap: 0.5rem; width: min(32rem, calc(100vw - 1.5rem)); overflow: visible; pointer-events: none; }
+.avisos:popover-open { display: grid; } .aviso button { pointer-events: auto; }
 .aviso { display: flex; align-items: center; gap: 0.7rem; padding: 0.6rem 0.4rem 0.6rem 0.9rem; border-radius: var(--raio); background: var(--cafe); color: #fff; box-shadow: var(--sombra-alta); font-size: 0.9375rem; }
 .aviso > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .aviso > .icone { color: #8fd6a4; } .aviso-erro > .icone { color: #ff9d90; } .aviso-alerta > .icone { color: var(--etiqueta); }
@@ -455,10 +456,12 @@ input:focus-visible, select:focus-visible, textarea:focus-visible, .entrada:focu
 }
 @media screen and (min-width: 861px) { .nav-mais { display: none !important; } }
 @media screen and (max-width: 600px) {
-  .so-medio { display: none; }
+  .so-medio { display: none; } .so-celular { display: inline; }
+  .tabela :is(th, td):nth-last-child(1 of :not(.so-medio, .so-grande)) { padding-right: 1rem; }
   .vitrine { grid-template-columns: repeat(auto-fill, minmax(8.75rem, 1fr)); gap: 0.5rem; }
   .campos > .campo-4, .campos > .campo-3 { grid-column: span 6; } .campos > .campo-8, .campos > .campo-tudo { grid-column: span 12; }
   .numeros { grid-template-columns: repeat(2, minmax(0, 1fr)); } .numero:last-child:nth-child(odd) { grid-column: 1 / -1; } .numero { padding: 0.75rem 0.9rem 0.8rem; } .numero-valor { font-size: 1.625rem; }
+  .avisos { inset: calc(0.6rem + env(safe-area-inset-top)) auto auto 50%; } /* embaixo ficam o total, o menu e os botões dos diálogos */
   .dialogo { width: 100vw; max-width: 100vw; margin: auto 0 0; border-radius: 16px 16px 0 0; max-height: calc(100dvh - 1.5rem); }
   .dialogo-ficha, .dialogo-movimento { width: 100vw; }
   .dialogo-largo { height: 100dvh; max-height: 100dvh; border-radius: 0; }
@@ -467,7 +470,8 @@ input:focus-visible, select:focus-visible, textarea:focus-visible, .entrada:focu
   .mapa-canto { width: 3.9rem; } .mapa th { font-size: 0.6875rem; } .mapa thead th:nth-child(odd) { font-size: 0; }
   .barras li { grid-template-columns: minmax(0, 1fr) auto; gap: 0.1rem 0.75rem; } .barras-trilho { grid-column: 1 / -1; grid-row: 2; height: 8px; }
   .linha-mov { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 2.5rem; } .linha-mov > :first-child { grid-column: 1 / -1; } .linha-mov.sem-custo { grid-template-columns: minmax(0, 1fr) 6.5rem 2.5rem; } .linha-mov.sem-custo > :first-child { grid-column: 1; }
-  .filtros select { flex: 1 1 8rem; min-width: 0; }
+  .filtros select { flex: 1 1 8rem; min-width: 0; padding-right: 1.75rem; background-position: right 0.5rem center; } .periodo select { flex: 1 1 auto; }
+  .tabela { font-size: 0.875rem; } .tabela th, .tabela td { padding-left: 0.5rem; padding-right: 0.5rem; } .tabela-abaixo { margin-left: -1rem; margin-right: -1rem; }
   .segmentos span { padding: 0.2rem 0.3rem; }
   kbd { display: none; }
 }

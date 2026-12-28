@@ -48,7 +48,7 @@
     return (kg ? formato(3, 3) : formato(0, 3)).format(r3(v)) + (un ? "\u00a0" + unidade(v, un) : "");
   }
   /* Para saldo e listas: 28 kg em vez de 28,000 kg */
-  const saldo = (v, un) => formato(0, 3).format(r3(v)) + (un ? "\u00a0" + unidade(v, un) : "");
+  const saldo = (v, un) => formato(0, 3).format(r3(v)).replace("-", "−") + (un ? "\u00a0" + unidade(v, un) : "");
 
   /* Lê o que a pessoa digitou: "R$ 1.234,56", "12,5", "12.5".
      Com { peso: true }, um ponto sozinho é sempre decimal ("1.250" kg é 1,250). */

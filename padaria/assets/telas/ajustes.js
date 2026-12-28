@@ -75,18 +75,21 @@
   async function forma(k) {
     const D = P.app.D, lista = D.est.formas, f = k == null ? { nome: "", tipo: "Cartão", taxa: 0, prazo: 1, ativa: true } : lista[k];
     const nome = ui.texto({ value: f.nome, maxlength: 30 }), tipo = ui.escolha(R.TIPOS_FORMA, f.tipo, { onchange: () => mudar() }), taxa = ui.numero({ casas: 2, sufixo: "%", valor: f.taxa || 0 }), prazo = ui.numero({ casas: 0, sufixo: "dias", valor: f.prazo || 0 }), ativa = ui.chave("Aparece na hora de cobrar", f.ativa);
+    const lugares = lista.length + (k == null ? 1 : 0), lugar = ui.escolha(Array.from({ length: lugares }, (_, i) => ({ v: String(i), t: i + 1 + "º" })), String(k == null ? lista.length : k));
     const cTaxa = campo("Taxa", taxa, { classe: "campo-6", ajuda: "Quanto a maquininha desconta de cada venda." }), cPrazo = campo("Cai na conta em", prazo, { classe: "campo-6" });
     const mudar = () => { const t = tipo.ler(); cTaxa.hidden = t === "Dinheiro" || t === "Fiado"; cPrazo.hidden = t === "Dinheiro"; cPrazo.querySelector("label").textContent = t === "Fiado" ? "Cliente paga em" : "Cai na conta em"; };
     mudar();
     const r = await dialogo({ titulo: k == null ? "Nova forma de pagamento" : f.nome, classe: "dialogo-pequeno", foco: k == null ? nome : taxa.entrada,
-      corpo: h("div", { class: "campos" }, campo("Nome", nome, { classe: "campo-6 campo-tudo", ajuda: k == null ? "" : "O nome novo vale para as próximas vendas." }), campo("Tipo", tipo, { classe: "campo-6 campo-tudo" }), cTaxa, cPrazo, h("div", { class: "campo" }, ativa)),
+      corpo: h("div", { class: "campos" }, campo("Nome", nome, { classe: "campo-6 campo-tudo", ajuda: k == null ? "" : "O nome novo vale para as próximas vendas." }), campo("Tipo", tipo, { classe: "campo-6 campo-tudo" }), cTaxa, cPrazo, campo("Lugar na lista", lugar, { classe: "campo-6" }), h("div", { class: "campo" }, ativa)),
       acoes: [k != null && { texto: "Excluir", icone: "trash-2", valor: "excluir" }, { texto: "Salvar", principal: true, ao: () => {
         const tp = tipo.ler(), nova = { nome: nome.ler(), tipo: tp, taxa: cTaxa.hidden ? 0 : U.r2(taxa.ler() || 0), prazo: cPrazo.hidden ? 0 : Math.round(prazo.ler() || 0), ativa: ativa.ler() };
         if (!nova.nome) throw new Error("Dê um nome à forma de pagamento.");
         if (lista.some((x, i) => i !== k && U.normalizar(x.nome) === U.normalizar(nova.nome))) throw new Error("Já existe uma forma com esse nome.");
         if (nova.taxa < 0 || nova.taxa >= 100) throw new Error("A taxa precisa ficar entre 0 e 99%.");
         if (nova.prazo < 0 || nova.prazo > 365) throw new Error("O prazo precisa ficar entre 0 e 365 dias.");
-        return gravar(k == null ? lista.concat(nova) : lista.map((x, i) => (i === k ? nova : x)));
+        const l = lista.filter((_, i) => i !== k);
+        l.splice(+lugar.ler(), 0, nova);
+        return gravar(l);
       } }].filter(Boolean) });
     async function gravar(l) {
       if (!l.some((x) => x.ativa)) throw new Error("Deixe pelo menos uma forma ligada.");
@@ -121,8 +124,8 @@
       trocar(lugar,
         ui.cartao("Formas de pagamento", [semTaxa.length > 0 && recado("alerta", "percent", U.juntar(semTaxa.map((f) => f.nome)) + " com taxa de 0%. Informe o que está no contrato da maquininha para o lucro e o fluxo de caixa ficarem certos."),
           ui.tabela({ legenda: "Formas de pagamento", linhas: formas, aoClicar: (f) => forma(f.k).catch(ui.erro), classe: (f) => !f.ativa && "linha-apagada", colunas: [{ t: "Forma", v: (f) => [f.nome, (!f.ativa || f.tipo !== f.nome) && h("small", null, f.ativa ? f.tipo : "desligada")] }, { t: "Taxa", n: true, v: (f) => (f.tipo === "Dinheiro" || f.tipo === "Fiado" ? "" : U.pct(f.taxa, 2)) }, { t: "Cai na conta", n: true, v: (f) => (f.prazo ? "em " + U.plural(f.prazo, "dia", "dias") : "na hora") }] })],
-        { sub: "Aparecem nesta ordem na hora de cobrar.", acoes: [botao("Nova", { classe: "botao-pequeno", icone: "plus", ao: acao(() => forma(null)) })] }),
-        ui.cartao("Categorias do financeiro", ui.tabela({ legenda: "Categorias", linhas: cats, aoClicar: (c) => categoria(c.k).catch(ui.erro), colunas: [{ t: "Categoria", v: (c) => c.nome }, { t: "Tipo", v: (c) => (c.tipo === "Entrada" ? "Receita" : "Despesa") }, { t: "Entra no resultado", v: (c) => (c.resultado ? "Sim" : h("span", { class: "fraco" }, "Não, só no fluxo")) }] }), { acoes: [botao("Nova", { classe: "botao-pequeno", icone: "plus", ao: acao(() => categoria(null)) })] }));
+        { sub: "Aparecem nesta ordem na hora de cobrar. Toque em uma para mudar.", acoes: [botao("Nova", { classe: "botao-pequeno", icone: "plus", ao: acao(() => forma(null)) })] }),
+        ui.cartao("Categorias do financeiro", ui.tabela({ legenda: "Categorias", linhas: cats, aoClicar: (c) => categoria(c.k).catch(ui.erro), colunas: [{ t: "Categoria", v: (c) => c.nome }, { t: "Tipo", v: (c) => (c.tipo === "Entrada" ? "Receita" : "Despesa") }, { t: "Entra no resultado", v: (c) => (c.resultado ? "Sim" : h("span", { class: "fraco" }, "Não, só no fluxo")) }] }), { sub: "Usadas nas despesas e receitas. Toque em uma para mudar.", acoes: [botao("Nova", { classe: "botao-pequeno", icone: "plus", ao: acao(() => categoria(null)) })] }));
     };
     desenhar();
     return desenhar;
@@ -245,8 +248,8 @@
           h("ol", { class: "passo-a-passo" },
             h("li", null, h("p", null, h("strong", null, "Crie a planilha."), " Entre com a conta Google da padaria e dê um nome a ela."), h("a", { class: "botao", href: "https://docs.google.com/spreadsheets/create", target: "_blank", rel: "noopener noreferrer" }, icone("external-link"), h("span", null, "Abrir planilha nova"))),
             h("li", null, h("p", null, h("strong", null, "Cole o código."), " Na planilha, abra Extensões > Apps Script. Apague o que estiver escrito, cole o código e salve com Ctrl + S."), botao("Copiar código", { icone: "copy", ao: acao(async () => { if (await ui.copiar(await codigoDaPlanilha(senha.ler() || chave))) aviso("Código copiado, já com a sua chave."); else throw new Error("O navegador não deixou copiar. Tente de novo."); }) })),
-            h("li", null, h("p", null, h("strong", null, "Crie as abas."), " No alto do editor, com a função “instalar” escolhida, clique em Executar. O Google pede autorização: escolha a conta, toque em Avançado, depois em Acessar projeto e em Permitir."), h("p", { class: "nota" }, "O aviso de “app não verificado” aparece porque o código é seu, e não de uma empresa cadastrada no Google.")),
-            h("li", null, h("p", null, h("strong", null, "Publique."), " Clique em Implantar > Nova implantação. Na engrenagem, escolha App da Web. Em “Executar como”, deixe Eu. Em “Quem pode acessar”, escolha Qualquer pessoa. Clique em Implantar e copie o endereço que termina em /exec."), h("p", { class: "nota" }, "“Qualquer pessoa” só deixa o aplicativo chegar até o código. Ele não responde a quem não tem a chave.")),
+            h("li", null, h("p", null, h("strong", null, "Crie as abas."), " No alto do editor, com a função “instalar” escolhida, clique em Executar. O Google pede autorização: escolha a conta, clique em Avançado e em Acessar (aparece “não seguro”), marque todas as permissões e confirme."), h("p", { class: "nota" }, "O aviso de “app não verificado” vem porque o código é seu, e não de uma empresa cadastrada no Google. A permissão é para planilhas, e ele só mexe nesta.")),
+            h("li", null, h("p", null, h("strong", null, "Publique."), " Clique em Implantar > Nova implantação. Na engrenagem, escolha App da Web. Em “Executar como”, deixe Eu. Em “Quem pode acessar”, escolha Qualquer pessoa, e não a opção que fala em Conta do Google. Clique em Implantar e copie o endereço que termina em /exec."), h("p", { class: "nota" }, "“Qualquer pessoa” só deixa o aplicativo chegar até o código. Ele não responde a quem não tem a chave.")),
             h("li", null, h("p", null, h("strong", null, "Ligue.")), h("div", { class: "prosa largo" }, cUrl, cSenha, h("div", { class: "acoes-form" }, botao("Ligar planilha", { tipo: "principal", icone: "link", ao: tentar }))))),
         ]),
         ui.cartao("A planilha já está ligada em outro aparelho?", h("div", { class: "prosa" }, h("p", null, "Naquele aparelho, abra Ajustes > Planilha e aponte a câmera deste para o QR code. O link abre a Padaria já ligada."), h("p", null, "Sem o outro por perto: na planilha, abra o menu Padaria > Ver dados de conexão e copie o endereço e a chave para o passo 5."))),

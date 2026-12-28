@@ -28,6 +28,8 @@ const VERSAO = 1;
 
 /** Cria as abas que faltam e repara colunas apagadas. Pode rodar quantas vezes quiser. */
 function instalar() {
+  /* a tela do Google deixa desmarcar permissões: se faltou alguma, ele pergunta de novo aqui */
+  if (ScriptApp.requireAllScopes) ScriptApp.requireAllScopes(ScriptApp.AuthMode.FULL);
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   const props = PropertiesService.getScriptProperties();
   props.setProperty('planilha', ss.getId());

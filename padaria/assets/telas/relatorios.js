@@ -31,8 +31,9 @@
     const sel = ui.escolha(lista.map((p) => ({ v: p.v, t: p.t })), e.v, { "aria-label": "Período", onchange: () => { if (sel.value === "datas") Object.assign(e, { de, ate }); e.v = sel.value; aoMudar(); } });
     const d1 = ui.data(de, { "aria-label": "De", onchange: () => mudarData() }), d2 = ui.data(ate, { "aria-label": "Até", onchange: () => mudarData() });
     const mudarData = () => { if (!d1.value || !d2.value) return; const [a, b] = [d1.value, d2.value].sort(); if (U.diasEntre(a, b) > 1100) { aviso("Escolha até 3 anos.", { tipo: "alerta" }); return; } Object.assign(e, { de: a, ate: b }); aoMudar(); };
-    return h("div", { class: "filtros" }, sel, e.v === "datas" ? h("div", { class: "datas" }, d1, h("span", null, "a"), d2) : h("span", { class: "fraco" }, porExtenso(de, ate)));
+    return h("div", { class: "filtros periodo" }, sel, e.v === "datas" ? h("div", { class: "datas" }, d1, h("span", null, "a"), d2) : h("span", { class: "fraco" }, porExtenso(de, ate)));
   }
+  const semCifra = (v) => U.dinheiro(v).replace(/R\$\s/, ""); // em tabela cheia de valores, o R$ fica no título
   /* "12% acima do período anterior" */
   function contra(agora, antes) {
     if (!(antes > 0)) return "";
@@ -127,8 +128,8 @@
         ui.cartao("Saldo dia a dia", [G.linha({ titulo: "Saldo", marcar: "menor", largura: larg, dados: f.linhas.map((l) => ({ rotulo: U.dataCurta(l.data), titulo: U.DIAS[U.semana(l.data)] + ", " + U.dataCurta(l.data), valor: l.final, previsto: l.previsto, extra: [["Entradas", U.dinheiro(l.entradas)], ["Saídas", U.dinheiro(l.saidas)]] })) })],
           previsto ? { sub: "A parte tracejada conta só o que já está lançado: cartões a cair, contas a receber e a pagar. Vendas que ainda vão acontecer não entram." } : null),
         ui.cartao("Entradas e saídas", [G.espelho({ titulo: "Entradas e saídas", largura: larg, dados: grupos.map((g) => ({ rotulo: rotulo(g), titulo: nome(g) + (g.previsto ? " (previsto)" : ""), cima: g.entradas, baixo: g.saidas, previsto: g.previsto })) }),
-          h("div", { class: "tabela-abaixo" }, ui.tabela({ legenda: "Fluxo de caixa", densa: true, linhas: grupos, limite: papel ? 0 : 31, classe: (g) => g.previsto && "linha-prevista", pe: ["Total", U.dinheiro(f.entradas), U.dinheiro(-f.saidas), U.dinheiro(f.final)], colunas: [{ t: "Período", v: (g) => [nome(g), g.previsto ? h("small", null, "previsto") : g.parcial && h("small", null, "parte prevista")] }, { t: "Entradas", n: true, v: (g) => (g.entradas ? U.dinheiro(g.entradas) : "") }, { t: "Saídas", n: true, v: (g) => (g.saidas ? U.dinheiro(-g.saidas) : "") }, { t: "Saldo", n: true, v: (g) => h("strong", { class: g.final < 0 ? "negativo" : null }, U.dinheiro(g.final)) }] }))],
-          { acoes: papel ? null : [ui.segmentos([{ v: "dia", t: "Dia" }, { v: "semana", t: "Semana" }, { v: "mes", t: "Mês" }], modo, (m) => { modoFluxo = m; refazer(); }, "Agrupar por")] }),
+          h("div", { class: "tabela-abaixo" }, ui.tabela({ legenda: "Fluxo de caixa", densa: true, linhas: grupos, limite: papel ? 0 : 31, classe: (g) => g.previsto && "linha-prevista", pe: ["Total", semCifra(f.entradas), semCifra(-f.saidas), semCifra(f.final)], colunas: [{ t: "Período", v: (g) => [nome(g), g.previsto ? h("small", null, "previsto") : g.parcial && h("small", null, "parte prevista")] }, { t: "Entradas", n: true, v: (g) => (g.entradas ? semCifra(g.entradas) : "") }, { t: "Saídas", n: true, v: (g) => (g.saidas ? semCifra(-g.saidas) : "") }, { t: "Saldo", n: true, v: (g) => h("strong", { class: g.final < 0 ? "negativo" : null }, semCifra(g.final)) }] }))],
+          { sub: "Valores em reais.", acoes: papel ? null : [ui.segmentos([{ v: "dia", t: "Dia" }, { v: "semana", t: "Semana" }, { v: "mes", t: "Mês" }], modo, (m) => { modoFluxo = m; refazer(); }, "Agrupar por")] }),
         h("div", { class: "colunas-2" }, ui.cartao("De onde veio", f.porEntrada.length ? G.barras({ titulo: "Entradas por origem", dados: f.porEntrada.map((y) => ({ nome: y.nome, valor: y.valor })) }) : ui.vazio("Nenhuma entrada.")), ui.cartao("Para onde foi", f.porSaida.length ? G.barras({ titulo: "Saídas por categoria", dados: f.porSaida.map((y) => ({ nome: y.nome, valor: y.valor })) }) : ui.vazio("Nenhuma saída."))),
         f.atrasados.length > 0 && h("p", { class: "recado" }, icone("clock"), h("span", null, "Fora desta conta, até serem quitadas: " + U.juntar(pecas([atraso.s.length > 0 && total(atraso.s) + " em contas vencidas a pagar", atraso.e.length > 0 && total(atraso.e) + " em contas vencidas a receber"])) + ".", !papel && [" ", h("button", { type: "button", class: "elo", onclick: () => P.app.ir("financeiro/pagar") }, "Ver contas")])),
       ]);
@@ -257,9 +258,9 @@
       if (!x.todas.length) return semNada();
       const lista = vendas.filtradas(x), s = R.resumo(lista), unicos = (f) => Array.from(new Set(x.todas.flatMap(f).filter(Boolean))).sort();
       const quem = unicos((v) => [v.operador]);
-      const sel = (rotulo, chave, op) => ui.escolha([{ v: "", t: rotulo }].concat(op), filtroVendas[chave], { "aria-label": rotulo, onchange: (e) => { filtroVendas[chave] = e.target.value; refazer(); } });
+      const sel = (todos, rotulo, chave, op) => ui.escolha([{ v: "", t: todos }].concat(op), filtroVendas[chave], { "aria-label": rotulo, onchange: (e) => { filtroVendas[chave] = e.target.value; refazer(); } });
       return pecas([
-        !papel && h("div", { class: "filtros" }, sel("Todas as formas de pagamento", "forma", unicos((v) => v.pagamentos.map((p) => p.forma))), quem.length > 1 && sel("Todos os atendentes", "quem", quem)),
+        !papel && h("div", { class: "filtros" }, sel("Todas as formas", "Forma de pagamento", "forma", unicos((v) => v.pagamentos.map((p) => p.forma))), quem.length > 1 && sel("Toda a equipe", "Atendente", "quem", quem)),
         h("div", { class: "numeros" }, ui.numeroGrande("Vendas", U.num(s.n), "média de " + U.dinheiro(s.ticket)), ui.numeroGrande("Faturamento", U.dinheiro(s.receita), filtroVendas.forma ? "nas vendas com " + filtroVendas.forma : "sem as canceladas"), ui.numeroGrande("Descontos", U.dinheiro(s.desconto), s.liberadas ? U.plural(s.liberadas, "venda liberada", "vendas liberadas") + " abaixo da margem" : "nenhum abaixo da margem"), ui.numeroGrande("Canceladas", U.num(s.canceladas), U.dinheiro(s.valorCancelado))),
         papel && lista.length > MUITAS ? vendasPorDia(lista) : ui.cartao(null, h("div", { class: "tabela-solta" }, C.tabelaVendas(lista, { comData: true, limite: papel ? 0 : 60, densa: papel, vazio: "Nenhuma venda com esse filtro." }))),
       ]);
