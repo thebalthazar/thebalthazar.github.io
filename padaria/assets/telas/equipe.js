@@ -84,9 +84,10 @@
       trocar(lista, ui.cartao("Pessoas", todos.length ? ui.tabela({ legenda: "Pessoas com acesso", linhas: todos, aoClicar: (u) => mudar(u.id).catch(ui.erro), classe: (u) => !u.ativo && "linha-apagada",
         colunas: [{ t: "Nome", v: (u) => h("span", { class: "com-rosto" }, P.entrada.rosto(u.nome), h("span", null, u.nome, h("small", null, u.login + (s && s.id === u.id ? ", é você" : "")))) }, { t: "Perfil", v: (u) => u.perfil }, { t: "Situação", v: situacao }] }) : ui.vazio("Ninguém cadastrado ainda."),
       { sub: "Uma pessoa, um acesso: é assim que o histórico mostra quem fez cada coisa.", acoes: [botao("Nova pessoa", { classe: "botao-pequeno", tipo: "principal", icone: "user-plus", ao: acao(criar) })] }));
-      trocar(eu, s && ui.cartao("O meu acesso", h("div", { class: "acoes-form" }, botao("Trocar minha senha", { icone: "key-round", ao: acao(P.entrada.trocarSenha) }), s.perfil === ACESSO.ADMIN && botao("Gerar código de recuperação", { icone: "shield-check", ao: acao(async () => {
-        if (await ui.confirmar({ titulo: "Gerar outro código?", texto: "O anterior deixa de valer. O novo aparece uma vez só: anote na hora.", sim: "Gerar" })) await P.entrada.mostrarRecuperacao(await A.acesso.novaRecuperacao());
-      }) })), { sub: s.perfil === ACESSO.ADMIN ? "O código de recuperação deixa você criar outra senha se esquecer a sua. Guarde fora do balcão." : "" }));
+      const adm = !!s && s.perfil === ACESSO.ADMIN, recupera = adm && !!((D.est.usuarios.get(s.id) || {}).acesso || {}).rec;
+      trocar(eu, s && ui.cartao("O meu acesso", h("div", { class: "acoes-form" }, botao("Trocar minha senha", { icone: "key-round", ao: acao(P.entrada.trocarSenha) }), adm && botao("Gerar código de recuperação", { icone: "shield-check", ao: acao(async () => {
+        if (!recupera || await ui.confirmar({ titulo: "Gerar outro código?", texto: "O anterior deixa de valer. O novo aparece uma vez só: anote na hora.", sim: "Gerar" })) await P.entrada.mostrarRecuperacao(await A.acesso.novaRecuperacao());
+      }) })), { sub: !adm ? "" : recupera ? "O código de recuperação deixa você criar outra senha se esquecer a sua. Guarde fora do balcão." : "Falta gerar o seu código de recuperação. É ele que deixa você criar outra senha se esquecer a sua." }));
     };
     desenhar();
     return desenhar;

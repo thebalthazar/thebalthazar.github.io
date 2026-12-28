@@ -100,6 +100,44 @@ test("senha trocada: a antiga ainda entrega o que ficou no aparelho sem internet
   igual.ok(vende(m.ana, "v5", AGORA));
 });
 
+test("senha antiga só entrega o trabalho do balcão: não retoma a conta, não muda preço nem dá acesso a ninguém", async () => {
+  const m = await equipe(), nova = await S.nova("Carlos-novo", 50), roubo = await S.nova("do-intruso", 50), hoje = Object.assign({}, m.carlos, { k: nova.k });
+  m.pedir([assinada(m.ana, { op: "venda", venda: venda("v0") })]);
+  igual.deepEqual(m.pedir([assinada(m.carlos, { op: "usuario.senha", alvo: "u1", acesso: nova.acesso, k: nova.k })]).recusadas, []);
+  m.t += 3600e3;
+  const tenta = (quem, op, lib) => { const r = m.pedir([assinada(quem, Object.assign({ em: "2026-12-10T12:30:00" }, op), lib)]).recusadas; return r.length ? r[0].motivo : "entrou"; }, mudou = /A senha de Carlos mudou/;
+  igual.match(tenta(m.carlos, { op: "usuario.senha", alvo: "u1", acesso: roubo.acesso, k: roubo.k }), mudou);
+  igual.match(tenta(m.carlos, { op: "usuario.senha", so: "rec", alvo: "u1", acesso: Object.assign({ rec: { sal: roubo.acesso.sal, prova: roubo.acesso.prova } }, m.carlos.acesso), k: m.carlos.k }), mudou);
+  igual.match(tenta(m.carlos, criar(await pessoa("u9", "Intruso", ACESSO.ADMIN))), mudou);
+  igual.match(tenta(m.carlos, produto("p1", { preco: 9 })), mudou);
+  igual.match(tenta(m.ana, produto("p1", { preco: 9 }), m.carlos), mudou); // nem emprestando a antiga como autorização
+  igual.deepEqual(m.usuario("u1").acesso, nova.acesso);
+  /* o balcão que estava sem internet entrega tudo, até o que ele autorizou lá */
+  igual.equal(tenta(m.carlos, { op: "venda", venda: venda("v1") }), "entrou");
+  igual.equal(tenta(m.ana, { op: "cancelar", venda: "v0", data: AGORA, motivo: "Troca" }, m.carlos), "entrou");
+  /* e o que ficou recusado entra quando um administrador responde por ele, com a senha de hoje */
+  igual.equal(tenta(m.carlos, produto("p1", { preco: 1.1 }), hoje), "entrou");
+  igual.equal(tenta(hoje, produto("p1", { preco: 1.2 })), "entrou");
+});
+
+test("administrador que saiu não volta atrasando o relógio do aparelho", async () => {
+  const m = await equipe(), bia = await pessoa("u3", "Bia", ACESSO.ADMIN);
+  m.pedir([assinada(m.carlos, criar(bia)), assinada(m.ana, { op: "venda", venda: venda("v0") })]);
+  igual.deepEqual(m.pedir([assinada(m.carlos, { op: "usuario", alvo: "u3", campos: { ativo: false } })]).recusadas, []);
+  m.t += 2 * 864e5;
+  const tenta = (op) => { const r = m.pedir([assinada(bia, op)]).recusadas; return r.length ? r[0].motivo : "entrou"; }, fora = /Bia não tem mais acesso/; // assinada() data tudo de antes da saída
+  igual.match(tenta(criar(await pessoa("u9", "Intruso", ACESSO.ADMIN))), fora);
+  igual.match(tenta({ op: "usuario", alvo: "u3", campos: { ativo: true } }), fora);
+  igual.match(tenta(produto("p1", { preco: 0.01 })), fora);
+  igual.match(tenta({ op: "cancelar", venda: "v0", data: AGORA, motivo: "x" }), fora);
+  igual.match(tenta({ op: "estoque", tipo: "Contagem", data: AGORA, linhas: [{ id: "m1", p: "p1", contado: 0 }] }), fora);
+  igual.equal(tenta({ op: "venda", venda: venda("v1") }), "entrou"); // vendeu antes de sair, e só chegou agora
+  igual.equal(tenta({ op: "estoque", tipo: "Perda", data: AGORA, linhas: [{ id: "m2", p: "p1", qtd: 2 }] }), "entrou");
+  igual.equal(tenta({ op: "venda", venda: venda("v2", { desconto: 2.9 }) }), "entrou");
+  igual.deepEqual(m.historico().pop().slice(0, 4), ["Bia", "Vendeu abaixo da margem", "Venda", "A-v2"]);
+  igual.deepEqual([m.usuario("u3").ativo, m.usuario("u9")], [false, undefined]);
+});
+
 test("código dado pelo administrador derruba a senha na hora, e vira senha própria no primeiro acesso", async () => {
   const m = await equipe(), codigo = S.codigo(8), c = await S.nova(codigo, 0), antiga = Object.assign({}, m.ana);
   c.acesso.trocar = true;
@@ -145,6 +183,25 @@ test("código de recuperação devolve o acesso ao administrador uma vez só", a
   igual.deepEqual(m.historico()[1], ["Carlos", "Recuperou o acesso", "Usuário", "Carlos", "", ""]);
 });
 
+test("código de recuperação antigo morre quando outra pessoa redefine a senha, e segue valendo quando é a própria", async () => {
+  const m = await equipe(), papel = S.codigo(12), r = await S.nova(papel, 0), rec = { sal: r.acesso.sal, prova: r.acesso.prova }, bia = await pessoa("u3", "Bia", ACESSO.ADMIN);
+  const kr = await S.derivar(papel, { sal: rec.sal, voltas: 0 }), dele = async () => { const x = await S.nova("do-intruso", 50); return m.pedir([{ id: "r" + ++n, op: "usuario.senha", quem: "u1", alvo: "u1", em: AGORA, acesso: x.acesso, k: x.k, kr }]).recusadas; };
+  igual.deepEqual(m.pedir([assinada(m.carlos, criar(bia)), assinada(m.carlos, { op: "usuario.senha", so: "rec", alvo: "u1", acesso: Object.assign({ rec }, m.carlos.acesso), k: m.carlos.k })]).recusadas, []);
+  const minha = await S.nova("Carlos-novo", 50);
+  igual.deepEqual(m.pedir([assinada(m.carlos, { op: "usuario.senha", alvo: "u1", acesso: minha.acesso, k: minha.k })]).recusadas, []);
+  igual.deepEqual(m.usuario("u1").acesso.rec, rec); // trocou a própria senha: o papel guardado ainda serve
+  const c = await S.nova(S.codigo(8), 0);
+  c.acesso.trocar = true;
+  igual.deepEqual(m.pedir([assinada(bia, { op: "usuario.senha", alvo: "u1", acesso: c.acesso, k: c.k })]).recusadas, []);
+  igual.equal(m.usuario("u1").acesso.rec, undefined);
+  igual.match((await dele())[0].motivo, /não confere/);
+  /* o menu da planilha também anula */
+  const m2 = await equipe();
+  m2.pedir([assinada(m2.carlos, { op: "usuario.senha", so: "rec", alvo: "u1", acesso: Object.assign({ rec }, m2.carlos.acesso), k: m2.carlos.k })]);
+  m2.s.script.recuperarAcesso();
+  igual.deepEqual([m2.usuario("u1").acesso.trocar, m2.usuario("u1").acesso.rec], [true, undefined]);
+});
+
 test("pelo menu da planilha, o dono devolve o acesso mesmo sem código nenhum", async () => {
   const m = await equipe();
   m.s.script.recuperarAcesso();
@@ -153,7 +210,9 @@ test("pelo menu da planilha, o dono devolve o acesso mesmo sem código nenhum", 
   const u = m.usuario("u1"), k = await S.conferir(S.limparCodigo(codigo), u.acesso);
   igual.ok(k);
   igual.equal(u.acesso.trocar, true);
-  igual.equal(m.pedir([assinada(m.carlos, produto("p1", { preco: 3 }), null, {})]).recusadas.length, 0); // o relógio do teste não andou: ainda é do instante da troca
+  /* o que o balcão fez antes da troca entra; mudar preço já pede a senha nova */
+  igual.deepEqual(m.pedir([assinada(m.carlos, { op: "venda", venda: venda("v1") })]).recusadas, []);
+  igual.match(m.pedir([assinada(m.carlos, produto("p1", { preco: 3 }))]).recusadas[0].motivo, /A senha de Carlos mudou/);
   m.t += 60000;
   igual.equal(m.pedir([assinada(m.carlos, produto("p1", { preco: 4 }), null, {}), assinada(m.carlos, produto("p1", { preco: 4 }), null, {})].slice(0, 1).map((x) => Object.assign(x, assinada(m.carlos, produto("p1", { preco: 4 }, { em: "2026-12-10T12:01:00" }))))).recusadas.length, 1);
   igual.deepEqual(m.pedir([assinada({ id: "u1", k }, produto("p1", { preco: 4 }))]).recusadas, []);
@@ -306,6 +365,69 @@ test("quantidade e valor negativos não passam: seriam estorno ou acerto de esto
   igual.deepEqual([m.s.linhas("Vendas").length, m.s.linhas("Movimentos").length], [0, 0]);
   /* R$ 0,01 de queijo pesa menos de um grama e arredonda para zero: não é motivo para perder a venda */
   igual.deepEqual(m.pedir([assinada(m.ana, { op: "venda", venda: Object.assign({}, v, { itens: [v.itens[0], Object.assign({}, v.itens[0], { qtd: 0, total: 0.01 })] }) })]).recusadas, []);
+});
+
+test("aparelho adulterado: produção não leva custo, e venda não chega cancelada nem autorizada", async () => {
+  const m = await equipe();
+  igual.match(m.pedir([assinada(m.ana, { op: "estoque", tipo: "Produção", data: AGORA, linhas: [{ id: "m1", p: "p1", qtd: 1000, custo: 0.01 }] })]).recusadas[0].motivo, /Mudar o custo precisa de um administrador/);
+  igual.equal(m.s.linhas("Produtos")[0].Custo, 0.4);
+  igual.deepEqual(m.pedir([assinada(m.ana, { op: "venda", venda: Object.assign(venda("v1"), { situacao: "cancelada", cancelada: { data: AGORA, motivo: "Troca", liberou: "Carlos" }, liberadaPor: "Carlos" }) })]).recusadas, []);
+  const v = m.pedir().vendas[0];
+  igual.deepEqual([v.situacao, v.cancelada, v.liberadaPor, m.s.linhas("Vendas")[0]["Situação"]], ["ok", undefined, undefined, "Concluída"]);
+});
+
+test("valor do tipo errado em qualquer campo: só aquele registro é recusado, e o que passa não quebra os outros aparelhos", async () => {
+  const m = await equipe(), HOJE = AGORA.slice(0, 10), limite = 1e9;
+  const caminhos = (o, pre) => (o && typeof o === "object" ? Object.keys(o).flatMap((k) => [pre.concat(k)].concat(caminhos(o[k], pre.concat(k)))) : []);
+  const modelos = [
+    (i) => ({ op: "venda", venda: Object.assign(venda("v" + i), { recebido: 5, troco: 2, cliente: "Zé", caixa: "c1", pagamentos: [{ forma: "Dinheiro", tipo: "Dinheiro", valor: 3, taxa: 0, recebe: HOJE }] }) }),
+    (i) => ({ op: "caixa", caixa: { id: "k" + i, aparelho: "Balcão", aparelhoId: "a1", operador: "Ana", abertura: AGORA, fundo: 50, movs: [{ tipo: "Sangria", valor: 5, data: AGORA, motivo: "cofre" }], fechamento: AGORA, contado: 45, esperado: 45, diferenca: 0, obs: "", resumo: { n: 1, total: 3, formas: [{ nome: "Pix", valor: 3, n: 1 }], contas: [{ tipo: "Entrada", descricao: "x", valor: 1 }] } } }),
+    (i) => ({ op: "estoque", tipo: "Produção", data: AGORA, fornecedor: "", motivo: "", linhas: [{ id: "m" + i, p: "p1", qtd: 5 }] }),
+    (i) => ({ op: "lancamento", novo: true, lancamento: { id: "f" + i, tipo: "Entrada", categoria: "Fiado", descricao: "Zé", valor: 3, vencimento: HOJE, pago: false, pagoEm: "", forma: "", obs: "", origem: "fiado:v" + i, caixa: "" } }),
+  ];
+  const ruins = [null, "x", -1, 1e300, true, [[1]], { a: 1 }, "2026-13-45T10:00:00", "__proto__"], ops = [];
+  igual.deepEqual(m.pedir(modelos.map((f) => assinada(m.ana, f(++n)))).recusadas, []);
+  modelos.forEach((f) => caminhos(Object.assign({ em: AGORA }, f(0)), []).forEach((c) => ruins.forEach((ruim) => {
+    const o = f(++n); let x = Object.assign(o, { em: AGORA });
+    c.slice(0, -1).forEach((k) => { x = x[k]; });
+    x[c[c.length - 1]] = ruim;
+    ops.push(assinada(m.ana, o));
+  })));
+  let recusados = 0;
+  for (let i = 0; i < ops.length; i += 200) {
+    const parte = ops.slice(i, i + 200), r = m.pedir(parte, { cursor: 1e6 });
+    igual.equal(r.ok, true, JSON.stringify(r).slice(0, 200));
+    igual.equal(r.feitas.length + r.recusadas.length, parte.length);
+    recusados += r.recusadas.length;
+    r.recusadas.forEach((x) => igual.doesNotMatch(x.motivo, /undefined|not a function|Cannot|null/, JSON.stringify(parte.find((y) => y.id === x.id))));
+  }
+  igual.ok(recusados > ops.length / 3, recusados + " de " + ops.length);
+  const vendas = []; let r = { cursor: 0, mais: true };
+  while (r.mais) { r = m.pedir([], { cursor: r.cursor, limite: 2000 }); vendas.push(...r.vendas); }
+  const contas = r.tabelas.financeiro.dados, caixas = r.tabelas.caixas.dados, inteiro = (o) => { if (o && typeof o === "object") Object.values(o).forEach(inteiro); else if (typeof o === "number") igual.ok(isFinite(o)); };
+  vendas.forEach((v) => [R.resumo([v]), R.ranking([v], [], "receita"), R.porHorario([v]), R.porDia([v], HOJE, HOJE)].forEach(inteiro));
+  caixas.forEach((c) => { inteiro(R.resumoCaixa(c, vendas, contas)); igual.ok(Math.abs(c.fundo) < limite); });
+  inteiro(R.dre({ vendas, movimentos: [], lancamentos: contas, categorias: R.CATEGORIAS_PADRAO, de: HOJE, ate: HOJE }));
+});
+
+test("carga inicial entra inteira ou não entra: uma conta ruim não deixa produtos e pessoas pela metade", async () => {
+  const carlos = await pessoa("u1", "Carlos", ACESSO.ADMIN), ana = await pessoa("u2", "Ana", ACESSO.USUARIO);
+  const carga = (muda) => {
+    const o = Object.assign({ op: "importar", usuarios: [ana, carlos].map((p) => ({ id: p.id, nome: p.nome, login: p.login, perfil: p.perfil, ativo: true, acesso: p.acesso })), chaves: { u1: carlos.k },
+      produtos: [{ id: "p1", codigo: "1", nome: "Pão", preco: 1, custo: 0.4, estoque: 10, controla: true, ativo: true, tipo: "Produção própria", unidade: "un" }], vendas: [venda("v1")], movimentos: [], caixas: [],
+      financeiro: [{ id: "f1", tipo: "Saída", valor: 10, descricao: "Gás", vencimento: "2026-12-10", pago: false }], formas: R.FORMAS_PADRAO, categorias: R.CATEGORIAS_PADRAO, config: { nome: "Padaria do Zé", logo: "" } });
+    if (muda) muda(o);
+    return assinada(carlos, o);
+  };
+  const m = mundo(), tudo = () => ["Produtos", "Vendas", "Financeiro", "Usuários"].map((aba) => m.s.linhas(aba).length), nome = () => m.pedir().tabelas.config.dados.nome;
+  [[(o) => o.financeiro.push({ id: "f2", valor: 0 }), /sem valor/], [(o) => { o.financeiro[0].valor = 1e12; }, /sem valor/], [(o) => { o.config.logo = "data:image/png;base64,***"; }, /logo/], [(o) => { o.formas = [{ nome: " " }]; }, /Lista vazia/],
+    [(o) => { o.chaves.u1 = "0".repeat(64); }, /incompleta/], [(o) => { o.vendas.push(Object.assign(venda("v2"), { total: "x" })); }, /valor inválido/]].forEach(([muda, motivo]) => {
+    const r = m.pedir([carga(muda)]);
+    igual.match(r.recusadas[0].motivo, motivo);
+    igual.deepEqual([tudo(), nome()], [[0, 0, 0, 0], ""]);
+  });
+  igual.deepEqual(m.pedir([carga()]).recusadas, []);
+  igual.deepEqual([tudo(), nome()], [[1, 1, 1, 2], "Padaria do Zé"]);
 });
 
 test("queda do Google em qualquer ponto: nada se perde nem se repete no histórico", async () => {

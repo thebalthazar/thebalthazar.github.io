@@ -209,7 +209,7 @@
     await D.abrir();
     A.prefs = (await D.pref("aparelho")) || {};
     const S = (A.S = P.criarSincronia(D, { trava: travas ? (f) => travas.request("padaria-rede", { ifAvailable: true }, (l) => (l ? f() : undefined)) : undefined }));
-    A.acesso = P.criarAcesso(D, { canal: canal ? () => canal.postMessage("sessao") : undefined });
+    A.acesso = P.criarAcesso(D, { canal: canal ? () => canal.postMessage("sessao") : undefined, apresentar: S.apresentar });
     await P.telas.vender.preparar();
     trava = await A.acesso.trava();
     if (!(await A.acesso.retomar()) && D.exemplo) await entrarNoExemplo();

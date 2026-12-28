@@ -265,7 +265,8 @@
       case "usuario.senha": case "usuario.chave": {
         const u = est.usuarios.get(op.alvo);
         if (!u) break;
-        const acesso = op.acesso ? Object.assign({}, u.acesso && u.acesso.rec ? { rec: u.acesso.rec } : {}, op.acesso) : u.acesso;
+        /* código dado por outra pessoa anula o de recuperação que havia */
+        const acesso = op.acesso ? Object.assign({}, u.acesso && u.acesso.rec && !op.acesso.trocar ? { rec: u.acesso.rec } : {}, op.acesso) : u.acesso;
         est.usuarios.set(op.alvo, Object.assign({}, u, { acesso, temChave: true }));
         break;
       }
@@ -851,7 +852,9 @@ const ACESSO = (function () {
     switch (op.op) {
       case 'venda': return (op.venda || {}).liberada ? 'Desconto abaixo da margem precisa de um administrador.' : '';
       case 'cancelar': return 'Cancelar venda precisa de um administrador.';
-      case 'estoque': return op.tipo === 'Produção' || op.tipo === 'Perda' ? '' : op.tipo + ' de estoque precisa de um administrador.';
+      case 'estoque':
+        if (op.tipo !== 'Produção' && op.tipo !== 'Perda') return op.tipo + ' de estoque precisa de um administrador.';
+        return (op.linhas || []).some(function (l) { return l.custo != null; }) ? 'Mudar o custo precisa de um administrador.' : '';
       case 'caixa': {
         const c = op.caixa || {}, x = g.caixa(c.id), movs = c.movs || [];
         if (c.aparelhoId !== g.aparelho) return 'O caixa de outro aparelho é com um administrador.';

@@ -44,7 +44,7 @@ Também funciona aberto direto da pasta (`index.html`), em um computador só, se
 
 - **Tela parada.** Depois de 15 minutos sem uso, o aparelho pede a senha de novo. O tempo muda em Ajustes > Equipe.
 - **Senha esquecida, Usuário.** Um administrador dá um código novo em Ajustes > Equipe.
-- **Senha esquecida, administrador.** Na tela de entrada, "Esqueci a senha" aceita o código de recuperação. Sem ele, a planilha tem o menu Padaria > Recuperar o acesso de um administrador.
+- **Senha esquecida, administrador.** Na tela de entrada, "Esqueci a senha" aceita o código de recuperação, que aparece uma vez só, quando a pessoa cria a senha dela. Se outra pessoa der um código de acesso novo, o de recuperação antigo deixa de valer e vem outro. Sem ele, a planilha tem o menu Padaria > Recuperar o acesso de um administrador.
 - **Alguém saiu da equipe.** Desligue o acesso em Ajustes > Equipe. O que a pessoa fez continua no histórico.
 
 ## O que fica registrado
@@ -77,6 +77,8 @@ Cada aparelho guarda uma cópia completa dos dados e registra tudo como uma list
 
 Depois que existe um administrador, cada operação vai assinada por quem fez. O script confere a assinatura e o perfil, e recusa o que a pessoa não pode fazer, mesmo que o aparelho tenha sido adulterado. Cada registro vale uma vez só: uma cópia reenviada depois não muda nada. O único caso em que a planilha aceita e marca, em vez de recusar, é o desconto abaixo da margem que o aparelho não avisou: a venda já aconteceu, então entra, e o histórico mostra que não houve autorização. Senhas nunca vão para a planilha: ela guarda só o necessário para conferir a assinatura.
 
+Um aparelho que ficou sem internet pode entregar registros assinados com uma senha que já mudou, ou de quem já saiu da equipe. Nesse caso só entra o trabalho do balcão: venda, estoque, caixa e fiado. Preço, cadastro, equipe, contas e ajustes precisam da senha de hoje. O que a planilha recusa fica guardado no aparelho, com o motivo, e um administrador autoriza ou descarta.
+
 Cada aparelho tem o próprio caixa e uma letra na numeração das vendas (A-0001, B-0001), por isso dois podem vender ao mesmo tempo sem repetir número.
 
 ## Segurança
@@ -85,6 +87,8 @@ Cada aparelho tem o próprio caixa e uma letra na numeração das vendas (A-0001
 - Se o link vazar, ou se alguém que usava o próprio celular sair da equipe, use Ajustes > Planilha > Trocar chave ou endereço e refaça o convite nos outros aparelhos. As vendas que esperam envio não se perdem.
 - Cada aparelho guarda uma cópia dos dados para funcionar sem internet. Quem é Usuário não vê custo nem relatório na tela, mas quem entende de computador consegue ler o que está no próprio aparelho. Ligue só aparelhos de confiança.
 - Quem abre a planilha pelo Google passa por fora do aplicativo. Compartilhe a planilha só com quem administra.
+- A planilha confere quem fez e o que a pessoa pode fazer. Duas coisas ela recebe como o aparelho informou: de qual aparelho veio o registro e quanto deveria haver na gaveta no fechamento.
+- Troque senhas com internet. Sem ela, o dado que a planilha usa para conferir a assinatura nova espera guardado no aparelho até ele se conectar.
 - A chave fica no código da planilha e nos aparelhos ligados. Ela nunca entra neste repositório, que é público.
 - Sem a planilha ligada, os dados existem só no aparelho: baixe uma cópia toda semana em Ajustes > Aparelho. Em um aparelho novo, a primeira tela tem "Restaurar uma cópia".
 

@@ -16,7 +16,7 @@ function mundo() {
     const a = { nome, bd: bd || banco.memoria(), rede: "boa" };
     a.reabrir = async () => {
       a.D = await criarDados(a.bd, { nomeAparelho: nome, relogio: () => new Date(m.t) }).abrir();
-      a.C = criarAcesso(a.D, { voltas: 50, relogio: () => m.t });
+      a.C = criarAcesso(a.D, { voltas: 50, relogio: () => m.t, apresentar: (id, k) => a.S.apresentar(id, k) });
       a.avisos = [];
       a.D.ouvir((x) => { if (x.motivo) a.avisos.push(x.motivo); });
       a.S = criarSincronia(a.D, { manual: true, conferir: (x) => x, buscar: async (url, o) => {
@@ -341,6 +341,73 @@ test("administrador esqueceu a senha: o código de recuperação resolve, mesmo 
   await entra(a, "carlos", "mais-uma");
   a.C.sair();
   await a.C.recuperar("carlos", terceiro, "ultima-senha");
+});
+
+test("quem administra recebe código de recuperação ao criar a senha, e código dado por outra pessoa anula o anterior", async () => {
+  const m = mundo(), a = await padaria(m), codigoBia = await a.C.criarUsuario({ nome: "Bia", login: "bia", perfil: ACESSO.ADMIN });
+  a.C.sair();
+  const r = await a.C.entrar("bia", codigoBia), papel = await a.C.criarSenha(r, "broa-de-milho");
+  igual.match(papel, /^[0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4}$/);
+  /* Bia redefine a de Carlos: o papel que ele guardava deixa de valer, no aparelho e na planilha */
+  const codigo = await a.C.codigoNovo(a.C.achar("carlos").id);
+  await recusa(a.C.recuperar("carlos", a.recuperacao, "do-intruso"), /não tem código de recuperação/);
+  await a.S.agora();
+  igual.equal(a.C.achar("carlos").acesso.rec, undefined);
+  a.C.sair();
+  const x = await a.C.entrar("carlos", codigo), novo = await a.C.criarSenha(x, "forno-novo");
+  a.C.sair();
+  igual.notEqual(await a.C.recuperar("carlos", novo, "forno-de-novo"), novo);
+  await a.S.agora();
+  igual.deepEqual(a.D.problemas, []);
+  /* quem é Usuário não tem código de recuperação */
+  a.C.sair();
+  const y = await a.C.entrar("ana", a.codigo);
+  igual.equal(await a.C.criarSenha(y, "pao-doce-1"), "");
+});
+
+test("quem sabia a senha antiga não retoma a conta por um aparelho que estava sem internet", async () => {
+  const m = mundo(), a = await padaria(m), b = await m.novo("Celular");
+  await m.conectar(b);
+  b.rede = "fora";
+  await a.C.trocarSenha("forno-quente", "forno-novo"); // Carlos desconfiou e trocou
+  await a.S.agora();
+  /* no celular sem internet, a antiga ainda abre: ele não tem como saber */
+  await b.C.entrar("carlos", "forno-quente");
+  await b.C.trocarSenha("forno-quente", "do-intruso");
+  await b.C.criarUsuario({ nome: "Intruso", login: "intruso", perfil: ACESSO.ADMIN });
+  await b.D.salvarProduto(produto(b, "Pão").id, { preco: 0.01 });
+  b.rede = "boa";
+  await b.S.agora();
+  igual.equal(b.D.problemas.length, 3);
+  igual.equal(b.D.sessao, null);
+  igual.match(b.avisos.at(-1), /A senha de Carlos mudou/);
+  await a.S.agora();
+  igual.deepEqual([a.C.achar("intruso"), produto(a, "Pão").preco, produto(b, "Pão").preco, a.D.sessao.nome], [null, 0.8, 0.8, "Carlos"]);
+  await recusa(b.C.entrar("carlos", "do-intruso"), /não confere/);
+  await entra(b, "carlos", "forno-novo");
+});
+
+test("autorização de quem a planilha ainda não conhece: a chave vai direto, e nunca fica no aparelho", async () => {
+  const m = mundo(), a = await padaria(m, "sozinho"), codigoBia = await a.C.criarUsuario({ nome: "Bia", login: "bia", perfil: ACESSO.ADMIN });
+  a.C.sair(); await entra(a, "bia", codigoBia, "broa-de-milho");
+  a.C.sair(); await entra(a, "ana", a.codigo, "pao-doce-1");
+  a.C.sair(); await entra(a, "carlos", "forno-quente");
+  await m.conectar(a); // a planilha só recebe a chave de quem ligou
+  a.C.sair(); await entra(a, "ana", "pao-doce-1");
+  await vende(a, "Pão", 2); await a.S.agora();
+  const v = (await a.D.ultimasVendas(1))[0];
+  a.rede = "fora";
+  await recusa(a.C.liberar("bia", "broa-de-milho"), (e) => e.campo === "senha" && /autorizar depende de internet/.test(e.message));
+  igual.deepEqual(await a.bd.todos("fila"), []);
+  a.rede = "boa";
+  const por = await a.C.liberar("bia", "broa-de-milho");
+  igual.ok(!JSON.stringify([await a.bd.todos("fila"), await a.D.copia()]).includes(por.k));
+  await a.D.cancelarVenda(v.id, { motivo: "Troca" }, por);
+  igual.ok(!JSON.stringify(await a.bd.todos("fila")).includes(por.k));
+  await a.S.agora();
+  igual.deepEqual(a.D.problemas, []);
+  igual.equal(m.historico().at(-1)[5], "Bia");
+  igual.equal(a.C.achar("bia").temChave, true);
 });
 
 test("equipe: nomes e usuários não se repetem, código novo derruba a senha", async () => {

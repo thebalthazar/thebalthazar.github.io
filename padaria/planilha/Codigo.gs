@@ -91,7 +91,7 @@ function recuperarAcesso() {
       if (!u) { ui.alert(titulo, 'Não há administrador com esse usuário.', ui.ButtonSet.OK); return; }
     } else if (ui.alert(titulo, 'Criar um código novo para ' + u.nome + '? A senha atual deixa de valer.', ui.ButtonSet.OK_CANCEL) !== ui.Button.OK) return;
     const codigo = codigo_(12), sal = codigo_(24), k = hmac_(codigo, sal);
-    trocarChave_(c, u, { sal: sal, voltas: 0, prova: prova_(k), trocar: true, rec: (u.acesso || {}).rec }, k, false);
+    trocarChave_(c, u, { sal: sal, voltas: 0, prova: prova_(k), trocar: true }, k, false);
     gravarMudancas_(c.usuarios.t);
     const seq = (Number(props.getProperty('seq')) || 0) + 1;
     props.setProperty('seq', String(seq));
@@ -574,7 +574,7 @@ function linhasOnde_(valores, f) {
 function contexto_(ss) {
   const c = {
     ss: ss, fuso: ss.getSpreadsheetTimeZone(), aparelho: '', aparelhoId: '',
-    vendas: [], alteradas: [], movimentos: [], importadas: { vendas: [], movimentos: [] }, mao: [], registros: [], tocados: [], gravados: {}, achadas: {},
+    vendas: [], alteradas: [], movimentos: [], importadas: { vendas: [], movimentos: [] }, mao: [], registros: [], tocados: [], gravados: {}, achadas: Object.create(null),
   };
   const hora = function (dias) { return Utilities.formatDate(new Date(Date.now() + dias * 864e5), c.fuso, "yyyy-MM-dd'T'HH:mm:ss"); };
   c.agora = hora(0);
@@ -899,7 +899,9 @@ const ACESSO = (function () {
     switch (op.op) {
       case 'venda': return (op.venda || {}).liberada ? 'Desconto abaixo da margem precisa de um administrador.' : '';
       case 'cancelar': return 'Cancelar venda precisa de um administrador.';
-      case 'estoque': return op.tipo === 'Produção' || op.tipo === 'Perda' ? '' : op.tipo + ' de estoque precisa de um administrador.';
+      case 'estoque':
+        if (op.tipo !== 'Produção' && op.tipo !== 'Perda') return op.tipo + ' de estoque precisa de um administrador.';
+        return (op.linhas || []).some(function (l) { return l.custo != null; }) ? 'Mudar o custo precisa de um administrador.' : '';
       case 'caixa': {
         const c = op.caixa || {}, x = g.caixa(c.id), movs = c.movs || [];
         if (c.aparelhoId !== g.aparelho) return 'O caixa de outro aparelho é com um administrador.';
@@ -937,9 +939,10 @@ function olhar_(c) {
 /* Confere quem assinou e se pode, aplica, e deixa no histórico quem mudou o quê */
 function atender_(c, item) {
   const x = abrir_(c, item), op = x.op, g = olhar_(c);
+  conferirRegistro_(op);
   c.reenvio = !!item.reenvio || op.op === 'importar' || !(op.em > c.ontem);
   if (jaFeita_(c, op)) return;
-  const recusa = ACESSO.permitido(op, x.quem, x.liberou, g);
+  const recusa = recusar_(x, g);
   if (recusa) throw new Error(recusa);
   if (op.op === 'venda') conferirMargem_(c, op.venda, x.quem, x.liberou);
   const notas = ACESSO.notar(op, g, !!x.liberou);
@@ -947,8 +950,21 @@ function atender_(c, item) {
   const q = x.quem || c.usuarios.porId[op.quem];
   notas.forEach(function (n, k) {
     c.registros.push({ doc: Object.assign({ id: 'r-' + op.id + (k ? '-' + k : ''), data: instante_(op.em) ? op.em : instante_(op.data) ? op.data : c.agora, quem: q ? q.id : '', nome: q ? q.nome : '' }, n,
-      { mudou: n.mudou.slice(0, 60), liberou: x.liberou ? x.liberou.nome : '', aparelho: c.aparelho }) });
+      { alvo: texto_(n.alvo, 60), sobre: texto_(n.sobre, 120), mudou: n.mudou.slice(0, 60).map(function (m) { return m.map(function (x) { return texto_(x, 500); }); }), liberou: x.liberou ? x.liberou.nome : '', aparelho: c.aparelho }) });
   });
+}
+
+/* Senha que já foi trocada, ou acesso já desligado: o que o balcão fez enquanto o aparelho estava sem internet
+   ainda entra, e só. Mudar cadastro, equipe, contas, ajustes ou a própria senha pede a senha de hoje. Sem isso,
+   quem aprendeu a senha antiga retomaria a conta, e quem saiu voltaria atrasando o relógio do aparelho. */
+const NO_BALCAO = { venda: true, cancelar: true, estoque: true };
+function recusar_(x, g) {
+  const op = x.op, recusa = ACESSO.permitido(op, x.quem, x.liberou, g), velha = x.antes || x.admAntes;
+  if (recusa || !velha || (x.liberou && !x.admAntes)) return recusa;
+  if (NO_BALCAO[op.op] === true && !(x.quem && !x.quem.ativo)) return '';
+  /* a senha que ela traz já é a de hoje: é o pedido refeito depois de uma queda, e falta só o histórico */
+  if (x.antes && op.op === 'usuario.senha') return (g.usuario(op.alvo) || { segredo: {} }).segredo.k === op.k ? '' : velha;
+  return ACESSO.permitido(op, x.antes ? { id: x.quem.id, perfil: ACESSO.USUARIO } : x.quem, null, g) ? velha : '';
 }
 
 /* Um registro assinado vale uma vez só. A assinatura continua certa para sempre, e quem guardasse uma cópia
@@ -967,9 +983,8 @@ function jaFeita_(c, op) {
    por isso entra, mas fica no histórico. A folga de dois pontos é para o preço ou o custo que mudou enquanto
    o aparelho estava sem internet. */
 function conferirMargem_(c, v, quem, liberou) {
-  conferirVenda_(v);
   delete v.semAutorizacao;
-  if (!quem || quem.perfil === ACESSO.ADMIN || liberou) return;
+  if (!quem || (quem.perfil === ACESSO.ADMIN && quem.ativo) || liberou) return;
   const geral = Number(c.config.valores.margemMinima) || 0, parte = v.total / (v.itens.reduce(function (s, i) { return s + i.total; }, 0) || 1);
   let tabela = 0, liquido = 0, custo = 0, minimo = 0;
   v.itens.forEach(function (i) {
@@ -992,25 +1007,27 @@ function conferirMargem_(c, v, quem, liberou) {
 function abrir_(c, item) {
   if (!item || !item.id) throw new Error('Registro sem identificação.');
   const op = typeof item.t === 'string' ? JSON.parse(item.t) : item;
-  if (op.id !== item.id) throw new Error('Registro com a identificação trocada.');
+  if (!op || op.id !== item.id) throw new Error('Registro com a identificação trocada.');
   if (!c.usuarios.lista.length) return { op: op, quem: null, liberou: null }; // primeiro acesso: ainda não há com quem conferir
-  const liberou = item.a ? assinou_(c, item.a, item.t, op.em, false) : null;
+  const adm = item.a ? assinou_(c, item.a, item.t, op.em, false) : null, liberou = adm && adm.u;
   if (liberou && (liberou.perfil !== ACESSO.ADMIN || !liberou.ativo)) throw new Error(liberou.nome + ' não é mais administrador.');
   /* primeira chave e recuperação de acesso provam sozinhas quem é: a planilha ainda não tem com que conferir a assinatura */
   if (op.op === 'usuario.chave' || (op.op === 'usuario.senha' && op.kr)) return { op: op, quem: null, liberou: null };
-  if (item.s) return { op: op, quem: assinou_(c, item, item.t, op.em, !!liberou), liberou: liberou };
-  if (!liberou) throw new Error('Este registro foi feito antes de haver usuários. Um administrador precisa liberar.');
-  return { op: op, quem: null, liberou: liberou };
+  if (!item.s && !liberou) throw new Error('Este registro foi feito antes de haver usuários. Um administrador precisa liberar.');
+  const autor = item.s ? assinou_(c, item, item.t, op.em, !!liberou) : null;
+  return { op: op, quem: autor && autor.u, liberou: liberou, antes: autor ? autor.antes : '', admAntes: adm ? adm.antes : '' };
 }
+/* Devolve de quem é a assinatura. "antes" diz por que ela não é de hoje, quando a senha mudou ou o acesso acabou. */
 function assinou_(c, a, texto, em, liberado) {
   const u = c.usuarios.porId[a.q];
-  if (!u) throw new Error('Quem fez este registro não está mais na aba Usuários.');
+  if (!u) throw new Error('Quem fez este registro não está na aba Usuários.');
   const certa = function (k) { return !!k && hmac_(k, texto) === a.s; };
   const atual = certa(u.segredo.k), antiga = atual ? null : (u.segredo.antigas || []).filter(function (x) { return certa(x.k); })[0];
   if (!atual && !antiga) throw new Error(u.segredo.k ? 'A senha de ' + u.nome + ' mudou, e este registro ficou com a anterior.' : 'A planilha ainda não tem a senha de ' + u.nome + '.');
   const ate = antiga ? antiga.ate : u.ativo ? '' : u.segredo.ate || c.agora;
-  if (ate && !liberado && !(em && em <= ate && ate >= c.antigo)) throw new Error(antiga ? 'A senha de ' + u.nome + ' mudou, e este registro ficou com a anterior.' : u.nome + ' não tem mais acesso.');
-  return u;
+  const antes = !u.ativo ? u.nome + ' não tem mais acesso.' : antiga ? 'A senha de ' + u.nome + ' mudou, e este registro ficou com a anterior.' : '';
+  if (ate && !liberado && !(em && em <= ate && ate >= c.antigo)) throw new Error(antes);
+  return { u: u, antes: antes };
 }
 
 function executar_(c, op, quem, liberou) {
@@ -1038,6 +1055,22 @@ function executar_(c, op, quem, liberou) {
   }
 }
 
+/* Venda e caixa são guardados do jeito que chegam e vão assim para os outros aparelhos: uma lista ou um vazio
+   no lugar de um número quebraria os relatórios de todos. */
+function conferirRegistro_(op) {
+  const objeto = function (x) { return x == null || (typeof x === 'object' && !Array.isArray(x)); };
+  const lista = function (x) { return x == null || (Array.isArray(x) && x.every(function (y) { return !!y && objeto(y); })); };
+  const deLista = op.op === 'formas' || op.op === 'categorias' || op.op === 'importar'; // nestas, os nomes abaixo são listas
+  if (typeof op.op !== 'string' || !objeto(op.campos) || !objeto(op.era) || !objeto(op.acesso) || !objeto(op.config) || !objeto(op.chaves) || !(deLista ? lista : objeto)(op.de)
+    || ![op.lista, op.linhas, op.produtos, op.vendas, op.movimentos, op.financeiro, op.caixas, op.usuarios, op.alteracoes].concat(deLista ? [op.formas, op.categorias] : []).every(lista)) throw new Error('Registro incompleto.');
+  if (op.op === 'venda') conferirVenda_(op.venda);
+  else if (op.op === 'caixa') conferirCaixa_(op.caixa);
+  else if (op.op === 'estoque') conferirEstoque_(op);
+}
+const valor_ = function (x) { return typeof x === 'number' && x >= 0 && x < 1e9; };
+const talvez_ = function (x) { return x == null || valor_(x); };
+const letras_ = function (o, campos) { return !!o && typeof o === 'object' && campos.every(function (k) { return o[k] == null || typeof o[k] === 'string'; }); };
+
 /* O Google aceita até 50 mil letras por célula. Passou disso, só este registro é recusado. */
 function conferirTamanho_(doc, nome) {
   if (JSON.stringify(doc).length > 49000) throw new Error(nome + ' com registros demais: não cabe na planilha.');
@@ -1045,11 +1078,18 @@ function conferirTamanho_(doc, nome) {
 function conferirVenda_(v) {
   if (!v || !v.id || !instante_(v.data)) throw new Error('Venda sem identificação ou data.');
   if (!Array.isArray(v.itens) || !v.itens.length || v.itens.length > 300) throw new Error('Venda sem itens.');
-  if (!isFinite(v.total) || !(v.total >= 0) || !v.itens.every(function (i) { return i.qtd >= 0 && isFinite(i.qtd) && isFinite(i.preco) && i.total >= 0 && isFinite(i.total); })) throw new Error('Venda com valor inválido.');
+  const itens = v.itens.every(function (i) { return letras_(i, ['p', 'codigo', 'nome', 'un', 'cat']) && !!i.nome && valor_(i.qtd) && valor_(i.preco) && valor_(i.total) && talvez_(i.desc) && talvez_(i.custo); });
+  const pagos = Array.isArray(v.pagamentos) && v.pagamentos.every(function (p) { return letras_(p, ['forma', 'tipo', 'recebe', 'cliente']) && !!p.forma && valor_(p.valor) && talvez_(p.taxa) && (!p.recebe || data_(p.recebe) === p.recebe); });
+  if (!itens || !pagos || !valor_(v.total) || ![v.subtotal, v.desconto, v.custo, v.semCusto, v.recebido, v.troco].every(talvez_)
+    || !letras_(v, ['id', 'numero', 'data', 'aparelho', 'operador', 'caixa', 'cliente', 'obs', 'quem', 'liberadaPor', 'situacao'])) throw new Error('Venda com valor inválido.');
   conferirTamanho_(v, 'Venda');
 }
 function venda_(c, op, quem, liberou) {
   const v = op.venda;
+  /* cancelar e autorizar são registros à parte, com a assinatura de quem fez: aqui não se aceita pronto */
+  v.situacao = 'ok';
+  delete v.cancelada;
+  if (!v.liberada) delete v.liberadaPor;
   if (quem) { v.quem = quem.id; v.operador = quem.nome; }
   if (v.liberada && (liberou || quem)) v.liberadaPor = (liberou || quem).nome;
   v.itens.forEach(function (i) { moverSaldo_(c, i.p, -i.qtd, v.data); });
@@ -1066,6 +1106,7 @@ function acharVenda_(c, id) {
   return c.achadas[id];
 }
 function cancelar_(c, op, quem, liberou) {
+  if (!instante_(op.data)) throw new Error('Cancelamento sem data.');
   const dados = { data: op.data, motivo: texto_(op.motivo, 200), operador: quem ? quem.nome : texto_(op.operador, 60) };
   if (liberou) dados.liberou = liberou.nome;
   const alvo = acharVenda_(c, op.venda);
@@ -1077,12 +1118,15 @@ function cancelar_(c, op, quem, liberou) {
   alvo.doc.itens.forEach(function (i) { moverSaldo_(c, i.p, i.qtd, op.data); });
 }
 
-/* A mesma conta de regras.js (aplicarEstoque), agora sobre o saldo que vale: o da planilha */
-function estoque_(c, op, quem) {
-  const linhas = op.linhas || [];
-  if (!linhas.length || !instante_(op.data) || !linhas.every(function (l) { return l.id && l.p && (op.tipo === 'Contagem' || op.tipo === 'Saldo inicial' ? isFinite(l.contado) : l.qtd >= 0 && isFinite(l.qtd)); })) {
+function conferirEstoque_(op) {
+  const linhas = op.linhas;
+  if (!op.tipo || typeof op.tipo !== 'string' || !Array.isArray(linhas) || !linhas.length || !instante_(op.data) || !linhas.every(function (l) { return letras_(l, ['id', 'p']) && l.id && l.p && talvez_(l.custo) && valor_(op.tipo === 'Contagem' || op.tipo === 'Saldo inicial' ? l.contado : l.qtd); })) {
     throw new Error('Movimento de estoque incompleto.');
   }
+}
+/* A mesma conta de regras.js (aplicarEstoque), agora sobre o saldo que vale: o da planilha */
+function estoque_(c, op, quem) {
+  const linhas = op.linhas;
   if (linhas.map(function (l) { return jaExiste_(c, 'movimentos', l.id); }).some(Boolean)) return;
   linhas.forEach(function (l) {
     const p = c.produtos.porId[l.p];
@@ -1121,8 +1165,9 @@ function saldo_(c, p, valor) {
 }
 
 function produto_(c, op) {
-  const id = op.alvo, x = Object.assign({}, op.campos);
+  const id = texto_(op.alvo, 60), x = Object.assign({}, op.campos);
   let p = c.produtos.porId[id];
+  if (!id) throw new Error('Produto sem identificação.');
   if (!p) {
     if (!texto_(x.nome, 120)) throw new Error('Produto sem nome.');
     p = { id: id, codigo: '', nome: '', descricao: '', categoria: '', tipo: 'Revenda', unidade: 'un', preco: 0, custo: null, margemMinima: null,
@@ -1144,19 +1189,29 @@ const CONVERTER = {
   barras: function (v) { return texto_(v, 40); }, ativo: function (v) { return v !== false; },
 };
 
+function conferirLancamento_(l) {
+  if (!l || !l.id || typeof l.id !== 'string' || !valor_(l.valor) || !l.valor) throw new Error('Lançamento sem valor.');
+}
 function lancamento_(c, l) {
-  if (!l || !l.id || !(l.valor > 0)) throw new Error('Lançamento sem valor.');
+  conferirLancamento_(l);
+  const vence = data_(l.vencimento, c.fuso) || c.agora.slice(0, 10);
   const novo = {
     id: l.id, tipo: l.tipo === 'Entrada' ? 'Entrada' : 'Saída', categoria: texto_(l.categoria, 60), descricao: texto_(l.descricao, 200), valor: arred_(l.valor, 2),
-    vencimento: texto_(l.vencimento, 10), pago: !!l.pago, pagoEm: l.pago ? texto_(l.pagoEm || l.vencimento, 10) : '', forma: texto_(l.forma, 40), obs: texto_(l.obs, 300),
+    vencimento: vence, pago: !!l.pago, pagoEm: l.pago ? data_(l.pagoEm, c.fuso) || vence : '', forma: texto_(l.forma, 40), obs: texto_(l.obs, 300),
     origem: texto_(l.origem, 80), caixa: texto_(l.caixa, 60),
   };
   upsert_(c.financeiro, novo);
 }
-function caixa_(c, x, quem) {
+function conferirCaixa_(x) {
   if (!x || !x.id || !instante_(x.abertura) || (x.fechamento && !instante_(x.fechamento))) throw new Error('Caixa sem abertura.');
-  if (!(x.fundo >= 0) || (x.fechamento && !(x.contado >= 0)) || !(x.movs || []).every(function (m) { return (m.tipo === 'Sangria' || m.tipo === 'Suprimento') && m.valor >= 0 && isFinite(m.valor); })) throw new Error('Caixa com valor inválido.');
+  const conta = function (n) { return typeof n === 'number' && Math.abs(n) < 1e9; }, movs = x.movs == null ? [] : x.movs, r = x.resumo, somas = function (l) { return Array.isArray(l) && l.every(function (o) { return letras_(o, ['nome', 'tipo', 'descricao']) && conta(o.valor) && (o.n == null || conta(o.n)); }); };
+  if (!letras_(x, ['id', 'aparelho', 'aparelhoId', 'operador', 'obs', 'fechou', 'fechamento']) || !valor_(x.fundo) || !Array.isArray(movs)
+    || !movs.every(function (m) { return letras_(m, ['data', 'motivo', 'por']) && (m.tipo === 'Sangria' || m.tipo === 'Suprimento') && valor_(m.valor); })
+    || (x.fechamento && (!valor_(x.contado) || (x.esperado != null && !conta(x.esperado)) || (x.diferenca != null && !conta(x.diferenca))))
+    || (r != null && (!somas(r.formas) || !somas(r.contas) || ![r.n, r.total, r.dinheiro, r.suprimentos, r.sangrias, r.recebidos, r.pagos].every(function (n) { return n == null || conta(n); })))) throw new Error('Caixa com valor inválido.');
   conferirTamanho_(x, 'Caixa');
+}
+function caixa_(c, x, quem) {
   const atual = c.caixas.porId[x.id];
   if (quem) {
     const antes = atual ? atual.doc : null;
@@ -1183,19 +1238,35 @@ function logo_(v, avisar) {
   if (avisar) throw new Error('A logo não cabe na planilha. Escolha a imagem de novo pelo aplicativo.');
   return '';
 }
+function comNome_(lista) {
+  const r = Array.isArray(lista) ? lista.filter(function (x) { return texto_(x.nome, 40); }) : [];
+  if (!r.length) throw new Error('Lista vazia.');
+  return r;
+}
 function lista_(tab, lista, conv) {
-  if (!Array.isArray(lista) || !lista.length) throw new Error('Lista vazia.');
-  tab.lista = lista.map(conv).filter(function (x) { return x.nome; });
+  tab.lista = comNome_(lista).map(conv);
   tab.trocada = true;
 }
 
 /* Carga inicial: um aparelho que já vinha sendo usado sozinho manda tudo o que tem.
    Os saldos vêm prontos, então nada aqui mexe no estoque. */
 function importar_(c, op) {
+  /* confere tudo antes de guardar a primeira linha: ou entra inteiro, ou não entra */
+  (op.vendas || []).forEach(conferirVenda_);
+  (op.caixas || []).forEach(conferirCaixa_);
+  (op.financeiro || []).forEach(conferirLancamento_);
+  if (op.config) logo_(op.config.logo, true);
+  [op.formas, op.categorias].forEach(function (l) { if (l) comNome_(l); });
   /* primeiro os usuários: é com as chaves deles que o resto do envio vem assinado */
   const vem = op.usuarios || [];
   if (!c.usuarios.lista.length && vem.some(function (u) { return u.ativo && u.perfil === ACESSO.ADMIN; })) {
-    vem.forEach(function (u) { usuario_(c, { alvo: u.id, campos: u, acesso: u.acesso, k: (op.chaves || {})[u.id] }, true); });
+    try {
+      vem.forEach(function (u) { usuario_(c, { alvo: u.id, campos: u, acesso: u.acesso, k: (op.chaves || {})[u.id] }, true); });
+    } catch (x) {
+      c.usuarios.lista.length = 0;
+      c.usuarios.porId = Object.create(null);
+      throw x;
+    }
   }
   (op.produtos || []).forEach(function (p) {
     const id = texto_(p.id, 60);
@@ -1207,14 +1278,13 @@ function importar_(c, op) {
     c.produtos.porId[id] = novo;
   });
   (op.vendas || []).forEach(function (v) {
-    conferirVenda_(v);
     if (!jaExiste_(c, 'vendas', v.id)) c.importadas.vendas.push({ doc: v });
   });
-  (op.movimentos || []).forEach(function (m) { if (m.id && instante_(m.data) && !jaExiste_(c, 'movimentos', m.id)) c.importadas.movimentos.push({ doc: m }); });
+  (op.movimentos || []).forEach(function (m) { if (letras_(m, ['id', 'p', 'tipo', 'nome', 'un', 'codigo', 'fornecedor', 'motivo', 'operador', 'aparelho', 'lote']) && m.id && instante_(m.data) && typeof m.qtd === 'number' && talvez_(m.custo) && (m.saldo == null || typeof m.saldo === 'number') && !jaExiste_(c, 'movimentos', m.id)) c.importadas.movimentos.push({ doc: m }); });
   (op.alteracoes || []).forEach(function (r) {
-    if (!r.id || !instante_(r.data) || !Array.isArray(r.mudou) || jaExiste_(c, 'alteracoes', r.id)) return;
+    if (!r || !r.id || !instante_(r.data) || !Array.isArray(r.mudou) || jaExiste_(c, 'alteracoes', r.id)) return;
     c.registros.push({ doc: { id: texto_(r.id, 80), data: r.data, quem: texto_(r.quem, 60), nome: texto_(r.nome, 60), acao: texto_(r.acao, 60), tipo: texto_(r.tipo, 30), alvo: texto_(r.alvo, 60), sobre: texto_(r.sobre, 120),
-      mudou: r.mudou.slice(0, 60).map(function (m) { return [texto_(m[0], 120), texto_(m[1], 500), texto_(m[2], 500)]; }), liberou: texto_(r.liberou, 60), aparelho: texto_(r.aparelho, 40) } });
+      mudou: r.mudou.filter(Array.isArray).slice(0, 60).map(function (m) { return [texto_(m[0], 120), texto_(m[1], 500), texto_(m[2], 500)]; }), liberou: texto_(r.liberou, 60), aparelho: texto_(r.aparelho, 40) } });
   });
   (op.financeiro || []).forEach(function (l) { lancamento_(c, l); });
   (op.caixas || []).forEach(function (x) { caixa_(c, x); });
@@ -1229,7 +1299,7 @@ function jaExiste_(c, aba, id, inteira) {
   if (!c.gravados[aba]) {
     const t = cabecalho_(c.ss, aba);
     const n = Math.min(2000, Math.max(0, t.ultima - 1));
-    c.gravados[aba] = { t: t, tudo: n === t.ultima - 1, ids: {} };
+    c.gravados[aba] = { t: t, tudo: n === t.ultima - 1, ids: Object.create(null) };
     if (n) t.sh.getRange(t.ultima - n + 1, t.pos._id + 1, n, 1).getValues().forEach(function (l) { c.gravados[aba].ids[l[0]] = true; });
   }
   const v = c.gravados[aba];
@@ -1305,9 +1375,10 @@ function senha_(c, op, quem) {
     if (!rec || !u.ativo || u.perfil !== ACESSO.ADMIN || prova_(op.kr) !== rec.prova) throw new Error('O código de recuperação de ' + u.nome + ' não confere.');
   }
   conferirChave_(op.acesso, op.k);
-  const novo = acesso_(op.acesso);
-  if (!novo.rec && u.acesso && u.acesso.rec) novo.rec = u.acesso.rec;
-  trocarChave_(c, u, novo, op.k, !!quem && quem.id === u.id);
+  const novo = acesso_(op.acesso), propria = !!quem && quem.id === u.id;
+  /* quando é outra pessoa que redefine, o código de recuperação antigo morre junto: pode estar com quem não devia */
+  if (!novo.rec && propria && u.acesso && u.acesso.rec) novo.rec = u.acesso.rec;
+  trocarChave_(c, u, novo, op.k, propria);
 }
 /* Quem troca a própria senha pode ter outro aparelho sem internet, assinando com a antiga: ela vale mais
    três dias. Quando é outra pessoa que troca, a antiga só vale para o que foi feito até agora. */
@@ -1361,7 +1432,7 @@ function loginLivre_(lista, nome) {
    no aplicativo, e um administrador gera o código do primeiro acesso. */
 function lerUsuarios_(c) {
   const t = tabela_(c.ss, 'usuarios');
-  const r = { t: t, lista: [], porId: {}, excluidas: [] };
+  const r = { t: t, lista: [], porId: Object.create(null), excluidas: [] };
   t.linhas.forEach(function (l, k) {
     const v = function (id) { return l[t.pos[id]]; };
     const nome = texto_(v('nome'), 60);
@@ -1467,7 +1538,7 @@ function linhaRegistro_(c) {
    ganha código, unidade e identificação na primeira sincronização. */
 function lerProdutos_(c) {
   const t = tabela_(c.ss, 'produtos');
-  const r = { t: t, lista: [], porId: {}, excluidas: [] };
+  const r = { t: t, lista: [], porId: Object.create(null), excluidas: [] };
   const semCodigo = [];
   t.linhas.forEach(function (l, k) {
     const v = function (id) { return l[t.pos[id]]; };
@@ -1526,7 +1597,8 @@ const UNIDADES = {
 };
 function unidade_(v) {
   const s = texto_(v, 12);
-  return UNIDADES[s.toLowerCase().replace(/\.$/, '')] || s || 'un';
+  const certa = UNIDADES[s.toLowerCase().replace(/\.$/, '')];
+  return typeof certa === 'string' ? certa : s || 'un';
 }
 /**
  * "40" digitado fica 40, mas "40%" o Google guarda como 0,4. O formato da célula diz qual dos dois foi;
@@ -1565,8 +1637,8 @@ function produtoPublico_(p) {
 /* Despesa digitada direto na planilha: basta o valor. Número negativo vira saída. */
 function lerFinanceiro_(c) {
   const t = tabela_(c.ss, 'financeiro');
-  const r = { t: t, lista: [], porId: {}, excluidas: [] };
-  const tipos = {};
+  const r = { t: t, lista: [], porId: Object.create(null), excluidas: [] };
+  const tipos = Object.create(null);
   c.categorias.lista.forEach(function (g) { tipos[g.nome.toLowerCase()] = g.tipo; });
   const hoje = c.agora.slice(0, 10);
   t.linhas.forEach(function (l, k) {
@@ -1601,7 +1673,7 @@ function lerFinanceiro_(c) {
 
 function lerCaixas_(c) {
   const t = tabela_(c.ss, 'caixas');
-  const r = { t: t, lista: [], porId: {}, excluidas: [] };
+  const r = { t: t, lista: [], porId: Object.create(null), excluidas: [] };
   t.linhas.forEach(function (l, k) {
     try {
       const x = { id: texto_(l[t.pos._id], 60), doc: JSON.parse(l[t.pos._json]), linha: k + 2 };
@@ -1823,7 +1895,10 @@ function codigo_(n) {
   }
   return r;
 }
-function instante_(v) { return typeof v === 'string' && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d$/.test(v); }
+function instante_(v) {
+  const m = typeof v === 'string' ? /^(\d{4}-\d\d-\d\d)T([01]\d|2[0-3]):[0-5]\d:[0-5]\d$/.exec(v) : null;
+  return !!m && data_(m[1]) === m[1];
+}
 function json_(v) {
   try { return v ? JSON.parse(v) : null; } catch (x) { return null; }
 }
@@ -1858,14 +1933,21 @@ function sim_(v, padrao) {
   const s = texto_(v, 20).toLowerCase();
   return s ? !/^(n|f|0)/.test(s) : padrao;
 }
-/* Data digitada como data, como "28/12/2026" ou como "2026-12-28" */
+/* Data digitada como data, como "28/12/2026" ou como "2026-12-28". Dia que o mês não tem, como 31 de novembro,
+   vira o último do mês. Mês 13 não é data nenhuma. */
+/** @param {any} v @param {string} [fuso] */
 function data_(v, fuso) {
   if (ehData_(v)) return isNaN(v.getTime()) ? '' : Utilities.formatDate(v, fuso, 'yyyy-MM-dd');
   const s = texto_(v, 20);
   let m = /^(\d{4})-(\d\d)-(\d\d)/.exec(s);
-  if (m) return m[0];
-  m = /^(\d{1,2})\/(\d{1,2})\/(\d{2,4})/.exec(s);
-  return m ? (m[3].length === 2 ? '20' + m[3] : m[3]) + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[1]).slice(-2) : '';
+  if (m) return dia_(m[1], m[2], m[3]);
+  m = /^(\d{1,2})\/(\d{1,2})\/(\d{4}|\d\d)(?!\d)/.exec(s);
+  return m ? dia_(m[3].length === 2 ? '20' + m[3] : m[3], m[2], m[1]) : '';
+}
+function dia_(ano, mes, dia) {
+  const m = Number(mes), d = Number(dia);
+  if (m < 1 || m > 12 || d < 1 || d > 31) return '';
+  return ano + '-' + ('0' + m).slice(-2) + '-' + ('0' + Math.min(d, new Date(Date.UTC(Number(ano), m, 0)).getUTCDate())).slice(-2);
 }
 function paraData_(txt, fuso) {
   return txt ? Utilities.parseDate(txt + 'T12:00:00', fuso, "yyyy-MM-dd'T'HH:mm:ss") : '';

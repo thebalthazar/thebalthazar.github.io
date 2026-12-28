@@ -92,7 +92,7 @@
 
   async function recuperar(login) {
     const A = P.app, usuario = ui.texto({ value: login || "", autocapitalize: "none", spellcheck: "false" }), codigo = ui.texto({ placeholder: "XXXX-XXXX-XXXX", autocapitalize: "characters", spellcheck: "false" }), n = senhaNova();
-    const cUsuario = campo("Usuário", usuario), cCodigo = campo("Código de recuperação", codigo, { ajuda: "O que apareceu quando o acesso foi criado." });
+    const cUsuario = campo("Usuário", usuario), cCodigo = campo("Código de recuperação", codigo, { ajuda: "O último que apareceu para você." });
     const proximo = await dialogo({
       titulo: "Criar outra senha", classe: "dialogo-pequeno", foco: login ? codigo : usuario,
       corpo: h("div", { class: "prosa" }, h("p", null, "Quem é Usuário pede um código novo a um administrador, que gera em Ajustes > Equipe."), h("p", null, "Administrador usa o código de recuperação:"), h("div", { class: "campos" }, cUsuario, cCodigo, n.nova, n.repete),
@@ -226,7 +226,10 @@
       });
       function primeiraSenha(quem) {
         const n = senhaNova();
-        const criar = acao(async () => { await tentar({ nova: n.nova, repete: n.repete }, async () => { const nova = n.ler(); await A.acesso.criarSenha(quem, nova); }); });
+        const criar = acao(async () => {
+          const codigo = await tentar({ nova: n.nova, repete: n.repete }, async () => { const nova = n.ler(); return A.acesso.criarSenha(quem, nova); });
+          if (codigo) await mostrarRecuperacao(codigo);
+        });
         trocar(lado, h("div", null, h("h2", null, "Olá, " + primeiroNome(quem.nome)), h("p", { class: "nota" }, "O código conferiu. Agora crie a sua senha, que só você vai saber."), formulario([n.nova, n.repete], "Criar senha e entrar", criar), voltar(() => { formulas(); s.entrada.value = ""; s.entrada.focus(); })));
         n.entrada.focus();
       }

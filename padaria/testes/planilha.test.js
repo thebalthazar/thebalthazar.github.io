@@ -200,6 +200,15 @@ test("despesa digitada à mão é completada", () => {
   igual.equal(s.linhas("Financeiro")[0]["Descrição"], "Gás");
 });
 
+test("data que não existe, digitada à mão: dia a mais vira o último do mês, e mês 13 não conta como data", () => {
+  const s = pronta({ relogio: () => Date.parse("2026-12-05T15:00:00Z") });
+  ["31/11/2026", "10/13/2026", "amanhã", "29/02/28", "5/1/2027", "2026-02-31"].forEach((v, k) => s.digitar("Financeiro", k + 2, { "Descrição": "Conta " + k, Valor: "10", Vencimento: v, "Situação": "Pendente" }));
+  igual.deepEqual(pedir(s).tabelas.financeiro.dados.map((l) => l.vencimento), ["2026-11-30", "2026-12-05", "2026-12-05", "2028-02-29", "2027-01-05", "2026-02-28"]);
+  /* vinda de um aparelho, é recusada sozinha: o resto da fila passa */
+  const r = pedir(s, [op({ op: "caixa", caixa: { id: "c1", abertura: "2026-13-45T10:00:00", fundo: 10, movs: [] } }), op({ op: "caixa", caixa: { id: "c2", abertura: "2026-12-05T10:00:00", fundo: 10, movs: [] } })]);
+  igual.deepEqual([r.ok, r.recusadas.length, r.feitas.length], [true, 1, 1]);
+});
+
 test("texto que começa com = não vira fórmula", () => {
   const s = pronta();
   pedir(s, [op({ op: "produto", alvo: "p1", campos: { nome: "=IMPORTXML(\"http://x\")", preco: 1, custo: 1, codigo: "0012", barras: "0789100010010" } }),

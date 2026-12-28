@@ -120,6 +120,12 @@
       return S.agora();
     };
 
+    /* Leva à planilha a chave de quem só veio autorizar uma coisa aqui. Fora da fila, e só na memória. */
+    S.apresentar = async (id, k) => {
+      const con = D.conexao, chave = { id: P.util.novoId("o"), op: "usuario.chave", alvo: id, k };
+      const r = await chamar(con, { ops: [chave], cursor: D.cursor, desde: con.desde, marcas: D.marcas, limite: 1 });
+      if (r.recusadas.length) throw falha("falha", r.recusadas[0].motivo);
+    };
     /* Espia a planilha sem registrar este aparelho nela */
     S.sondar = async (url, chave) => {
       const con = { url: conferir(url), chave: String(chave || "").trim() };

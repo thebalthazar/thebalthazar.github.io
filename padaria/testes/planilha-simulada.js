@@ -162,11 +162,11 @@ function criarPlanilha(op) {
     setFrozenRows() {}
     protect() { const s = this; return { setDescription() { return this; }, setWarningOnly(b) { s.protegida = b; return this; } }; }
   }
-  /* planilha em português: "12,5" vira número e "28/12/2026" vira data */
+  /* planilha em português: "12,5" vira número e "28/12/2026" vira data. "31/11/2026" fica como texto. */
   function interpretar(s) {
     if (/^-?\d{1,3}(\.\d{3})*(,\d+)?$/.test(s) || /^-?\d+(,\d+)?$/.test(s)) return Number(s.replace(/\./g, "").replace(",", "."));
     const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(s);
-    if (m) return Utilities.parseDate(`${m[3]}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}T00:00:00`, sim.fuso, "yyyy-MM-dd'T'HH:mm:ss");
+    if (m && new Date(Date.UTC(+m[3], m[2] - 1, +m[1])).getUTCDate() === +m[1] && m[2] >= 1 && m[2] <= 12) return Utilities.parseDate(`${m[3]}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}T00:00:00`, sim.fuso, "yyyy-MM-dd'T'HH:mm:ss");
     return s;
   }
 

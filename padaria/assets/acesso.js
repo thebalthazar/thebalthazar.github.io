@@ -100,7 +100,11 @@
       const { u, k } = await chave(login, senha);
       if (u.perfil !== ACESSO.ADMIN) throw erro("login", u.nome + " não é administrador.");
       if (u.acesso.trocar) throw erro("senha", u.nome + " precisa entrar uma vez e criar a senha antes de autorizar.");
-      if (D.conexao && !u.temChave) await D.executar([{ op: "usuario.chave", alvo: u.id, k }]);
+      /* Cadastro feito antes de a planilha ser ligada: ela ainda não tem com que conferir esta assinatura. A chave
+         vai direto para lá, sem passar pela fila, que fica gravada no aparelho de outra pessoa. */
+      if (D.conexao && !u.temChave) {
+        try { await op.apresentar(u.id, k); } catch (e) { throw erro("senha", e.codigo === "rede" ? "A planilha ainda não conhece a senha de " + u.nome + ". Nesta primeira vez, autorizar depende de internet." : e.message); }
+      }
       return { id: u.id, nome: u.nome, k };
     };
 
@@ -114,12 +118,15 @@
     /* { sal, prova } vai no cadastro; o código, só para o papel de quem administra */
     const novaRecuperacao = async () => { const codigo = S.codigo(RECUPERA), r = await S.nova(codigo, 0); return { codigo: S.mostrarCodigo(codigo), rec: { sal: r.acesso.sal, prova: r.acesso.prova } }; };
 
-    /* Primeiro acesso com o código: quem é a pessoa vem de C.entrar */
+    /* Primeiro acesso com o código: quem é a pessoa vem de C.entrar. Para quem administra, devolve também o
+       código de recuperação, porque o que havia deixou de valer. */
     C.criarSenha = async (quem, senha) => {
-      const u = D.est.usuarios.get(quem.id), s = await novaSenha(u, senha);
+      const u = D.est.usuarios.get(quem.id), s = await novaSenha(u, senha), n = u.perfil === ACESSO.ADMIN ? await novaRecuperacao() : null;
+      if (n) s.acesso.rec = n.rec;
       const ops = D.conexao && !u.temChave ? [{ op: "usuario.chave", alvo: u.id, k: quem.k }] : [];
       await D.executar(ops.concat({ op: "usuario.senha", alvo: u.id, acesso: s.acesso, k: s.k }), null, { id: quem.id, k: quem.k });
       await abrir(u.id, s.k);
+      return n ? n.codigo : "";
     };
     C.trocarSenha = async (atual, senha) => {
       const u = D.est.usuarios.get(D.sessao.id);
