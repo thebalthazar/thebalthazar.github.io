@@ -1045,7 +1045,7 @@ function conferirTamanho_(doc, nome) {
 function conferirVenda_(v) {
   if (!v || !v.id || !instante_(v.data)) throw new Error('Venda sem identificação ou data.');
   if (!Array.isArray(v.itens) || !v.itens.length || v.itens.length > 300) throw new Error('Venda sem itens.');
-  if (!isFinite(v.total) || !(v.total >= 0) || !v.itens.every(function (i) { return i.qtd > 0 && isFinite(i.qtd) && isFinite(i.preco) && i.total >= 0 && isFinite(i.total); })) throw new Error('Venda com valor inválido.');
+  if (!isFinite(v.total) || !(v.total >= 0) || !v.itens.every(function (i) { return i.qtd >= 0 && isFinite(i.qtd) && isFinite(i.preco) && i.total >= 0 && isFinite(i.total); })) throw new Error('Venda com valor inválido.');
   conferirTamanho_(v, 'Venda');
 }
 function venda_(c, op, quem, liberou) {
@@ -1080,7 +1080,7 @@ function cancelar_(c, op, quem, liberou) {
 /* A mesma conta de regras.js (aplicarEstoque), agora sobre o saldo que vale: o da planilha */
 function estoque_(c, op, quem) {
   const linhas = op.linhas || [];
-  if (!linhas.length || !instante_(op.data) || !linhas.every(function (l) { return l.id && l.p && (op.tipo === 'Contagem' || op.tipo === 'Saldo inicial' ? isFinite(l.contado) : l.qtd > 0 && isFinite(l.qtd)); })) {
+  if (!linhas.length || !instante_(op.data) || !linhas.every(function (l) { return l.id && l.p && (op.tipo === 'Contagem' || op.tipo === 'Saldo inicial' ? isFinite(l.contado) : l.qtd >= 0 && isFinite(l.qtd)); })) {
     throw new Error('Movimento de estoque incompleto.');
   }
   if (linhas.map(function (l) { return jaExiste_(c, 'movimentos', l.id); }).some(Boolean)) return;
@@ -1155,7 +1155,7 @@ function lancamento_(c, l) {
 }
 function caixa_(c, x, quem) {
   if (!x || !x.id || !instante_(x.abertura) || (x.fechamento && !instante_(x.fechamento))) throw new Error('Caixa sem abertura.');
-  if (!(x.fundo >= 0) || (x.fechamento && !(x.contado >= 0)) || !(x.movs || []).every(function (m) { return (m.tipo === 'Sangria' || m.tipo === 'Suprimento') && m.valor > 0 && isFinite(m.valor); })) throw new Error('Caixa com valor inválido.');
+  if (!(x.fundo >= 0) || (x.fechamento && !(x.contado >= 0)) || !(x.movs || []).every(function (m) { return (m.tipo === 'Sangria' || m.tipo === 'Suprimento') && m.valor >= 0 && isFinite(m.valor); })) throw new Error('Caixa com valor inválido.');
   conferirTamanho_(x, 'Caixa');
   const atual = c.caixas.porId[x.id];
   if (quem) {

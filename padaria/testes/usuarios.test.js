@@ -295,7 +295,7 @@ test("desconto abaixo da margem que o aparelho não avisou: a planilha refaz a c
 test("quantidade e valor negativos não passam: seriam estorno ou acerto de estoque sem autorização", async () => {
   const m = await equipe(), nega = (op) => igual.match(m.pedir([assinada(m.ana, op)]).recusadas[0].motivo, /inválido|incompleto/, JSON.stringify(op).slice(0, 120));
   nega({ op: "estoque", tipo: "Perda", data: AGORA, linhas: [{ id: "m1", p: "p1", qtd: -5 }] });
-  nega({ op: "estoque", tipo: "Produção", data: AGORA, linhas: [{ id: "m2", p: "p1", qtd: 0 }] });
+  nega({ op: "estoque", tipo: "Produção", data: AGORA, linhas: [{ id: "m2", p: "p1", qtd: 4 }, { id: "m3", p: "p1", qtd: -1 }] });
   const v = venda("v1");
   nega({ op: "venda", venda: Object.assign({}, v, { itens: [Object.assign({}, v.itens[0], { qtd: -3, total: -3 })], total: -3 }) });
   const caixa = (extra) => ({ op: "caixa", faz: "abrir", caixa: Object.assign({ id: "cx1", abertura: AGORA, fundo: 100, aparelhoId: "a1", aparelho: "Balcão", movs: [] }, extra) });
@@ -304,6 +304,8 @@ test("quantidade e valor negativos não passam: seriam estorno ou acerto de esto
   nega(caixa({ movs: [{ tipo: "Ajuste", valor: 50, data: AGORA }] }));
   igual.deepEqual(m.pedir([assinada(m.ana, caixa({ movs: [{ tipo: "Sangria", valor: 50, data: AGORA }] }))]).recusadas, []);
   igual.deepEqual([m.s.linhas("Vendas").length, m.s.linhas("Movimentos").length], [0, 0]);
+  /* R$ 0,01 de queijo pesa menos de um grama e arredonda para zero: não é motivo para perder a venda */
+  igual.deepEqual(m.pedir([assinada(m.ana, { op: "venda", venda: Object.assign({}, v, { itens: [v.itens[0], Object.assign({}, v.itens[0], { qtd: 0, total: 0.01 })] }) })]).recusadas, []);
 });
 
 test("queda do Google em qualquer ponto: nada se perde nem se repete no histórico", async () => {

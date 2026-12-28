@@ -64,7 +64,7 @@
       titulo: t.titulo, sub: t.dica, classe: "dialogo-movimento", foco: comeco && comeco.length ? lista.querySelector("input") : busca.entrada,
       corpo: h("div", { class: "prosa" }, busca, categorias, vazio, lista, rodape),
       acoes: [{ texto: "Voltar", valor: false }, { texto: t.botao, principal: true, ao: async () => {
-        const prontas = Array.from(linhas.values()).filter((l) => l.q != null && (contagem || l.q !== 0));
+        const prontas = Array.from(linhas.values()).filter((l) => l.q != null && (contagem || U.r3(l.q) !== 0));
         if (!prontas.length) throw new Error("Informe a quantidade de pelo menos um item.");
         if (prontas.some((l) => l.q < 0)) throw new Error("A quantidade não pode ser negativa.");
         const f = forma.ler(), pago = compra && f !== "depois" && f !== "nao", tipoForma = pago && C.formasAtivas().find((x) => x.nome === f).tipo;
