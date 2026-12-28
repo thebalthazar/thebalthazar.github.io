@@ -8,7 +8,10 @@
   /* ---------------- no navegador ---------------- */
   const pedir = (r) => new Promise((ok, falhou) => { r.onsuccess = () => ok(r.result); r.onerror = () => falhou(r.error); });
 
-  async function abrirNavegador(nome) {
+  const naoGravou = (e) => new Error(e && e.name === "QuotaExceededError" ? "Este aparelho está sem espaço, e nada foi gravado. Libere espaço e tente de novo." : "Este aparelho não conseguiu gravar. Feche e abra o aplicativo, e tente de novo.", { cause: e });
+
+  /* aoPerder: o navegador fechou a base por conta própria, por exemplo porque alguém limpou os dados dele */
+  async function abrirNavegador(nome, aoPerder) {
     const r = indexedDB.open(nome, 1);
     r.onupgradeneeded = () => {
       const d = r.result;
@@ -21,6 +24,7 @@
     };
     const bd = await pedir(r);
     bd.onversionchange = () => bd.close();
+    if (aoPerder) bd.onclose = aoPerder;
     const ler = (loja) => bd.transaction(loja).objectStore(loja);
 
     return {
@@ -35,12 +39,12 @@
           /* "strict" espera o disco confirmar: queda de luz não leva a venda embora */
           const t = bd.transaction(LOJAS, "readwrite", { durability: "strict" });
           t.oncomplete = () => ok();
-          t.onabort = t.onerror = () => falhou(t.error || new Error("Não foi possível gravar neste aparelho."));
+          t.onabort = () => falhou(t.error); // qualquer erro dentro da transação termina aqui
           (l.limpar || []).forEach((n) => t.objectStore(n).clear());
           Object.keys(l.tirar || {}).forEach((n) => l.tirar[n].forEach((id) => t.objectStore(n).delete(id)));
           Object.keys(l.por || {}).forEach((n) => l.por[n].forEach((doc) => t.objectStore(n).put(doc)));
           Object.keys(l.kv || {}).forEach((k) => (l.kv[k] === undefined ? t.objectStore("kv").delete(k) : t.objectStore("kv").put(l.kv[k], k)));
-        });
+        }).catch((e) => { throw naoGravou(e); });
       },
       um: (loja, id) => pedir(ler(loja).get(id)),
       todos: (loja) => pedir(ler(loja).getAll()),
@@ -85,8 +89,8 @@
   }
 
   P.banco = {
-    async abrir(nome) {
-      try { if (globalThis.indexedDB) return await abrirNavegador(nome); } catch (e) { console.warn("IndexedDB indisponível:", e); }
+    async abrir(nome, aoPerder) {
+      try { if (globalThis.indexedDB) return await abrirNavegador(nome, aoPerder); } catch (e) { console.warn("IndexedDB indisponível:", e); }
       return abrirMemoria();
     },
     memoria: abrirMemoria,

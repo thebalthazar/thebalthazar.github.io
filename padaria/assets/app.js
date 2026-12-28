@@ -201,7 +201,8 @@
 
   async function iniciar() {
     const canal = globalThis.BroadcastChannel ? new BroadcastChannel("padaria") : null, travas = navigator.locks;
-    const D = (A.D = P.criarDados(await P.banco.abrir("padaria"), {
+    const recomecar = () => { if (performance.now() > 5000) location.reload(); }; // sem a base nada mais seria gravado; o tempo evita recarregar sem parar
+    const D = (A.D = P.criarDados(await P.banco.abrir("padaria", recomecar), {
       nomeAparelho: nomeDoAparelho(), trava: travas ? (f) => travas.request("padaria", f) : undefined, canal: canal ? (v) => canal.postMessage(v) : undefined,
     }));
     await D.abrir();
