@@ -60,10 +60,12 @@
     if (g) await P.telas.financeiro.receberFiado(g);
   }
 
-  /* Contagem às cegas: quem fecha conta primeiro e só depois vê quanto deveria haver */
+  /* Contagem às cegas: quem fecha conta primeiro e só depois vê quanto deveria haver. Quem é Usuário sabe
+     que não bateu e conta outra vez, mas o tamanho da diferença só aparece com o caixa já fechado:
+     quem visse "sobram R$ 20" antes poderia contar de novo sem eles. */
   async function fechar(c) {
-    const A = P.app, D = A.D, r = await D.resumoCaixa(c);
-    let contado = null;
+    const A = P.app, D = A.D, r = await D.resumoCaixa(c), adm = A.adm();
+    let contado = null, errou = false;
     const obs = h("input", { type: "text", autocomplete: "off" });
     const passo = h("div", { class: "prosa" });
     const v = ui.dinheiro({ aoMudar: () => {} });
@@ -71,14 +73,23 @@
       titulo: "Fechar o caixa", sub: "Aberto em " + U.dataHora(c.abertura) + (c.operador ? " por " + c.operador : ""), classe: "dialogo-pequeno",
       corpo: ({ principal }) => {
         const rotulo = principal.querySelector("span");
-        const contar = () => { contado = null; rotulo.textContent = "Conferir"; trocar(passo, h("p", null, "Conte todo o dinheiro da gaveta, com o fundo de troco junto."), campo("Dinheiro contado", v)); setTimeout(() => v.entrada.focus(), 0); };
+        const contar = () => {
+          contado = null; rotulo.textContent = "Conferir";
+          trocar(passo, errou ? h("p", { class: "recado recado-alerta" }, icone("triangle-alert"), h("span", null, "Não bateu com as vendas. Conte mais uma vez, com calma.")) : h("p", null, "Conte todo o dinheiro da gaveta, com o fundo de troco junto."), campo("Dinheiro contado", v));
+          setTimeout(() => { v.entrada.focus(); v.entrada.select(); }, 0);
+        };
         passo.conferir = () => {
           contado = v.ler();
           if (contado == null || contado < 0) { contado = null; throw new Error("Informe quanto há na gaveta. Se está vazia, digite 0."); }
-          const d = U.r2(contado - r.esperado);
+          const d = U.r2(contado - r.esperado), bateu = Math.abs(d) < 0.005;
+          if (!adm && !bateu && !errou) { errou = true; contar(); return; }
           rotulo.textContent = "Fechar caixa";
-          trocar(passo, h("p", { class: ["recado", Math.abs(d) < 0.005 ? "recado-bom" : "recado-alerta"] }, icone(Math.abs(d) < 0.005 ? "circle-check" : "triangle-alert"), h("span", null, Math.abs(d) < 0.005 ? "O dinheiro bateu com as vendas." : d < 0 ? "Faltam " + U.dinheiro(-d) + " na gaveta." : "Sobram " + U.dinheiro(d) + " na gaveta.")),
-            gaveta(c, r), linha("Contado", U.dinheiro(contado), "forte"), Math.abs(d) >= 0.005 && h("div", null, h("button", { type: "button", class: "elo", onclick: contar }, "Contar de novo")), campo("Observação", obs, { opcional: true }));
+          if (!adm && !bateu) {
+            trocar(passo, h("p", { class: "recado recado-alerta" }, icone("triangle-alert"), h("span", null, "Continua sem bater. Feche assim mesmo: a diferença fica registrada para quem administra.")), linha("Contado", U.dinheiro(contado), "forte"), campo("O que pode ter acontecido", obs, { opcional: true }));
+            return;
+          }
+          trocar(passo, h("p", { class: ["recado", bateu ? "recado-bom" : "recado-alerta"] }, icone(bateu ? "circle-check" : "triangle-alert"), h("span", null, bateu ? "O dinheiro bateu com as vendas." : d < 0 ? "Faltam " + U.dinheiro(-d) + " na gaveta." : "Sobram " + U.dinheiro(d) + " na gaveta.")),
+            gaveta(c, r), linha("Contado", U.dinheiro(contado), "forte"), !bateu && h("div", null, h("button", { type: "button", class: "elo", onclick: contar }, "Contar de novo")), campo("Observação", obs, { opcional: true }));
         };
         contar();
         return passo;
@@ -117,14 +128,17 @@
       const r = c ? await D.resumoCaixa(c) : null;
       const vendas = c ? (await D.vendas(c.abertura, U.hoje())).filter((v) => v.caixa === c.id).reverse() : [];
       if (!vivo || eu !== vez) return;
+      /* para quem ainda vai contar a gaveta, a tela não entrega quanto entrou em dinheiro */
+      const emDinheiro = new Set(adm ? [] : vendas.flatMap((v) => v.pagamentos.filter((x) => x.tipo === "Dinheiro").map((x) => x.forma)));
       trocar(pagina,
         h("header", { class: "topo" }, h("h1", null, "Caixa"), h("div", { class: "topo-acoes" }, c ? [botao("Sangria", { icone: "arrow-up", ao: acao(() => mexer(c, "Sangria")) }), botao("Suprimento", { icone: "arrow-down", ao: acao(() => mexer(c, "Suprimento")) }), C.fiados().length > 0 && botao("Receber fiado", { icone: "hand-coins", ao: acao(receberFiado) }), botao("Fechar caixa", { tipo: "principal", icone: "lock", ao: acao(() => fechar(c)) })]
           : botao("Últimas vendas", { icone: "history", ao: acao(C.ultimasVendas) }))),
         !c && ui.cartao(null, ui.vazio(h("div", { class: "prosa" }, h("p", { class: "forte" }, "O caixa deste aparelho está fechado."), h("p", null, "Abra para conferir, no fim do dia, se o dinheiro da gaveta bate com as vendas.")), botao("Abrir caixa", { tipo: "principal", icone: "lock-open", ao: acao(async () => { if (await C.abrirCaixa()) aviso("Caixa aberto. Boas vendas."); }) }))),
-        c && h("div", { class: "numeros" }, ui.numeroGrande("Vendido neste caixa", U.dinheiro(r.total), U.plural(r.n, "venda", "vendas") + (r.canceladas ? ", " + U.plural(r.canceladas, "cancelada", "canceladas") : "")),
+        c && h("div", { class: "numeros" }, adm ? ui.numeroGrande("Vendido neste caixa", U.dinheiro(r.total), U.plural(r.n, "venda", "vendas") + (r.canceladas ? ", " + U.plural(r.canceladas, "cancelada", "canceladas") : ""))
+            : ui.numeroGrande("Vendas neste caixa", U.num(r.n), r.canceladas ? "e " + U.plural(r.canceladas, "cancelada", "canceladas") : "desde a abertura"),
           adm ? ui.numeroGrande("Dinheiro na gaveta", U.dinheiro(r.esperado), "pelas contas do sistema") : ui.numeroGrande("Dinheiro na gaveta", "Conte", "o valor aparece depois da contagem"),
           ui.numeroGrande("Aberto desde", U.hora(c.abertura), (U.dia(c.abertura) === U.hoje() ? "hoje" : "em " + U.dataBR(c.abertura)) + (c.operador ? ", " + c.operador : ""))),
-        c && h("div", { class: "colunas-2" }, ui.cartao("Recebido por forma de pagamento", r.formas.length ? h("div", null, r.formas.map((f) => linha(f.nome + " (" + f.n + ")", U.dinheiro(f.valor))), linha("Total", U.dinheiro(r.total), "forte")) : ui.vazio("Nenhuma venda neste caixa ainda.")),
+        c && h("div", { class: "colunas-2" }, ui.cartao("Recebido por forma de pagamento", r.formas.length ? h("div", null, r.formas.map((f) => linha(f.nome + " (" + f.n + ")", emDinheiro.has(f.nome) ? "a contar" : U.dinheiro(f.valor))), adm && linha("Total", U.dinheiro(r.total), "forte")) : ui.vazio("Nenhuma venda neste caixa ainda.")),
           ui.cartao("Entradas e saídas da gaveta", movimentosDe(c, r) || ui.vazio("Nada além das vendas em dinheiro."))),
         c && ui.cartao("Vendas deste caixa", C.tabelaVendas(vendas, { limite: 15, vazio: "As vendas aparecem aqui." })),
         outros.length > 0 && ui.cartao("Abertos em outros aparelhos", h("ul", { class: "lista-linhas" }, outros.map((x) => h("li", null, icone("monitor-smartphone"), h("div", null, h("strong", null, x.aparelho), h("small", null, "Desde " + U.dataHora(x.abertura) + (x.operador ? ", " + x.operador : ""))), adm && botao("Ver", { classe: "botao-pequeno", ao: acao(() => ver(x)) }), adm && botao("Fechar", { classe: "botao-pequeno", ao: acao(() => fechar(x)) })))), adm ? { sub: "Feche daqui só se aquele aparelho não estiver mais em uso." } : null),
