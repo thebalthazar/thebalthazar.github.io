@@ -1,0 +1,153 @@
+/* Padaria: números, datas e textos no padrão brasileiro.
+   Sem dependência de tela, para poder ser testado fora do navegador. */
+(function (P) {
+  "use strict";
+
+  /* ---------------- números ---------------- */
+
+  /* Arredonda meio para cima, sem herdar o ruído binário (1,005 vira 1,01) */
+  function arred(x, casas) {
+    const f = Math.pow(10, casas);
+    const v = Number(x) || 0;
+    const r = Math.round(Number((Math.abs(v) * f).toPrecision(14))) / f;
+    return v < 0 && r ? -r : r;
+  }
+  const r2 = (x) => arred(x, 2); // dinheiro
+  const r3 = (x) => arred(x, 3); // quantidade (gramas)
+  const r4 = (x) => arred(x, 4); // custo unitário (o pão custa centavos quebrados)
+
+  const soma = (lista, f) => lista.reduce((t, x) => t + (Number(f ? f(x) : x) || 0), 0);
+
+  const FMT = {};
+  function formato(casasMin, casasMax) {
+    const k = casasMin + "/" + casasMax;
+    FMT[k] = FMT[k] || new Intl.NumberFormat("pt-BR", { minimumFractionDigits: casasMin, maximumFractionDigits: casasMax });
+    return FMT[k];
+  }
+  const num = (v, casas) => formato(casas || 0, casas || 0).format(arred(v, casas || 0));
+  const valor = (v) => num(v, 2);
+  const dinheiro = (v) => (r2(v) < 0 ? "−" : "") + "R$\u00a0" + num(Math.abs(r2(v)), 2);
+  const custoTxt = (v) => (v == null ? "sem custo" : "R$\u00a0" + formato(2, 4).format(r4(v)));
+  const pct = (v, casas) => (v == null || !isFinite(v) ? "–" : num(v, casas == null ? 1 : casas) + "%");
+  /* Valor curto para eixos e cartões: R$ 12,4 mil */
+  function curto(v) {
+    const a = Math.abs(v);
+    const s = v < 0 ? "−" : "";
+    if (a >= 1e6) return s + "R$\u00a0" + formato(0, 1).format(a / 1e6) + "\u00a0mi";
+    if (a >= 1e4) return s + "R$\u00a0" + formato(0, 1).format(a / 1e3) + "\u00a0mil";
+    return s + "R$\u00a0" + formato(0, 0).format(a);
+  }
+
+  const FRACIONADAS = ["kg", "g", "l", "ml", "m"];
+  const fracionada = (un) => FRACIONADAS.indexOf(String(un || "").toLowerCase()) >= 0;
+  function qtd(v, un) {
+    const kg = String(un || "").toLowerCase() === "kg" || String(un || "").toLowerCase() === "l";
+    return (kg ? formato(3, 3) : formato(0, 3)).format(r3(v)) + (un ? "\u00a0" + un : "");
+  }
+
+  /* Lê o que a pessoa digitou: "R$ 1.234,56", "12,5", "12.5".
+     Com { peso: true }, um ponto sozinho é sempre decimal ("1.250" kg é 1,250). */
+  function lerNumero(txt, op) {
+    if (typeof txt === "number") return isFinite(txt) ? txt : null;
+    let s = String(txt == null ? "" : txt).replace(/[^\d.,\-−]/g, "").replace("−", "-");
+    if (!/\d/.test(s)) return null;
+    if (s.indexOf(",") >= 0) s = s.replace(/\./g, "").replace(",", ".");
+    else if (!(op && op.peso) && /^-?[1-9]\d{0,2}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, "");
+    const v = Number(s);
+    return isFinite(v) ? v : null;
+  }
+
+  /* ---------------- datas (sempre texto local, sem fuso) ---------------- */
+  const dois = (n) => String(n).padStart(2, "0");
+  const diaDe = (d) => d.getFullYear() + "-" + dois(d.getMonth() + 1) + "-" + dois(d.getDate());
+  const agora = (d) => {
+    d = d || new Date();
+    return diaDe(d) + "T" + dois(d.getHours()) + ":" + dois(d.getMinutes()) + ":" + dois(d.getSeconds());
+  };
+  const hoje = () => diaDe(new Date());
+  function objData(txt) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2})(?::(\d{2}))?)?/.exec(String(txt || ""));
+    return m ? new Date(+m[1], +m[2] - 1, +m[3], +(m[4] || 0), +(m[5] || 0), +(m[6] || 0)) : null;
+  }
+  const dia = (txt) => String(txt || "").slice(0, 10);
+  function somaDias(txt, n) {
+    const d = objData(txt);
+    d.setDate(d.getDate() + n);
+    return diaDe(d);
+  }
+  function somaMeses(txt, n) {
+    const d = objData(txt);
+    const alvo = new Date(d.getFullYear(), d.getMonth() + n, 1);
+    const ultimo = new Date(alvo.getFullYear(), alvo.getMonth() + 1, 0).getDate();
+    alvo.setDate(Math.min(d.getDate(), ultimo));
+    return diaDe(alvo);
+  }
+  function diasEntre(a, b) {
+    const x = objData(dia(a)), y = objData(dia(b));
+    return Math.round((Date.UTC(y.getFullYear(), y.getMonth(), y.getDate()) - Date.UTC(x.getFullYear(), x.getMonth(), x.getDate())) / 864e5);
+  }
+  const semana = (txt) => objData(txt).getDay(); // 0 = domingo
+  const inicioMes = (txt) => dia(txt).slice(0, 8) + "01";
+  const fimMes = (txt) => somaDias(somaMeses(inicioMes(txt), 1), -1);
+  const dataBR = (txt) => { const d = dia(txt); return d ? d.slice(8, 10) + "/" + d.slice(5, 7) + "/" + d.slice(0, 4) : ""; };
+  const dataCurta = (txt) => { const d = dia(txt); return d ? d.slice(8, 10) + "/" + d.slice(5, 7) : ""; };
+  const hora = (txt) => String(txt || "").slice(11, 16);
+  const dataHora = (txt) => (txt ? dataBR(txt) + " " + hora(txt) : "");
+  const DIAS = ["domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábado"];
+  const DIAS_PL = ["domingos", "segundas", "terças", "quartas", "quintas", "sextas", "sábados"];
+  const MESES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
+  const mesExtenso = (txt) => MESES[+dia(txt).slice(5, 7) - 1] + " de " + dia(txt).slice(0, 4);
+
+  /* ---------------- textos ---------------- */
+  const normalizar = (s) => String(s == null ? "" : s).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, " ").trim();
+  /* Impressora térmica barata não garante acento: tira para não sair símbolo trocado */
+  const semAcento = (s) => String(s == null ? "" : s).normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+    .replace(/[–—−]/g, "-").replace(/\u00a0/g, " ").replace(/[“”]/g, '"').replace(/[‘’]/g, "'").replace(/[^\x20-\x7e\n]/g, "?");
+  const plural = (n, um, varios) => num(n) + " " + (n === 1 ? um : varios);
+  function juntar(lista) {
+    if (lista.length <= 1) return lista.join("");
+    return lista.slice(0, -1).join(", ") + " e " + lista[lista.length - 1];
+  }
+
+  function aleatorio(n) {
+    const letras = "0123456789abcdefghijkmnpqrstuvwxyz";
+    const bytes = new Uint8Array(n);
+    globalThis.crypto.getRandomValues(bytes);
+    return Array.from(bytes, (b) => letras[b % letras.length]).join("");
+  }
+  /* Identificador único mesmo com aparelhos offline: relógio + acaso */
+  const novoId = (prefixo) => prefixo + "-" + Date.now().toString(36) + aleatorio(6);
+
+  /* CSV que o Excel em português abre direto: ponto e vírgula, vírgula decimal e BOM */
+  function csv(linhas) {
+    const cel = (c) => {
+      let s = c == null ? "" : typeof c === "number" ? String(c).replace(".", ",") : String(c).replace(/\u00a0/g, " ");
+      if (typeof c === "string" && /^[=+\-@\t]/.test(s)) s = "'" + s; // texto digitado não vira fórmula
+      return /[";\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+    };
+    return "\ufeff" + linhas.map((l) => l.map(cel).join(";")).join("\r\n") + "\r\n";
+  }
+
+  /* Embaralha o PIN para ele não ficar legível na planilha. É barreira contra
+     curiosidade, não segurança forte: um PIN curto sempre pode ser descoberto. */
+  function embaralhar(txt) {
+    let a = 0xdeadbeef, b = 0x41c6ce57;
+    for (let volta = 0; volta < 500; volta++) {
+      const s = volta + "|padaria|" + txt;
+      for (let i = 0; i < s.length; i++) {
+        const c = s.charCodeAt(i);
+        a = Math.imul(a ^ c, 2654435761);
+        b = Math.imul(b ^ c, 1597334677);
+      }
+      a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909);
+      b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909);
+    }
+    return "p" + (a >>> 0).toString(36) + (b >>> 0).toString(36);
+  }
+
+  P.util = {
+    arred, r2, r3, r4, soma, num, valor, dinheiro, custoTxt, pct, curto, qtd, fracionada, lerNumero,
+    agora, hoje, dia, objData, somaDias, somaMeses, diasEntre, semana, inicioMes, fimMes, dataBR, dataCurta, hora, dataHora,
+    DIAS, DIAS_PL, MESES, mesExtenso, normalizar, semAcento, plural, juntar, aleatorio, novoId, csv, embaralhar,
+  };
+})((globalThis.Padaria = globalThis.Padaria || {}));
