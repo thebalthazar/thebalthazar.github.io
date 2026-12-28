@@ -35,7 +35,7 @@ Também funciona aberto direto da pasta (`index.html`), em um computador só, se
 - Porcentagem pode ser escrita como 40 ou 40%, e unidade como kg ou quilo. O aplicativo entende e padroniza.
 - Mudar a coluna Estoque acerta o saldo, e a diferença fica registrada em Movimentos.
 - Colunas podem mudar de lugar e outras podem ser acrescentadas. As que começam com `_` são do sistema e ficam ocultas.
-- Mudanças feitas à mão chegam aos aparelhos em até três minutos, ou na hora pelo botão Sincronizar, em Ajustes > Planilha.
+- Mudanças feitas à mão chegam em até três minutos aos aparelhos com o aplicativo aberto, ou na hora pelo botão Sincronizar, em Ajustes > Planilha.
 
 ## Como funciona
 
