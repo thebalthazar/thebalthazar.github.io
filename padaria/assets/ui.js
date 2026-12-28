@@ -54,6 +54,7 @@
     while (caixaAvisos.children.length > 3) caixaAvisos.firstChild.remove();
     return tirar;
   }
+  const calar = () => { if (!caixaAvisos) return; caixaAvisos.replaceChildren(); if (caixaAvisos.hidePopover && caixaAvisos.matches(":popover-open")) caixaAvisos.hidePopover(); };
   const erro = (e) => { console.error(e); aviso((e && e.message) || String(e), { tipo: "erro" }); };
   /* Protege contra toque duplo e mostra o erro em vez de engolir */
   function acao(f) {
@@ -234,5 +235,5 @@
     }
   }
 
-  P.ui = { h, por, trocar, icone, botao, botaoIcone, aviso, erro, acao, dialogo, confirmar, campo, texto, numero, dinheiro, escolha, sugestoes, data, chave, segmentos, teclado, tabela, vazio, selo, numeroGrande, cartao, abas, dialogoAberto, baixar, escolherArquivo, copiar, toque, novoNome };
+  P.ui = { h, por, trocar, icone, botao, botaoIcone, aviso, calar, erro, acao, dialogo, confirmar, campo, texto, numero, dinheiro, escolha, sugestoes, data, chave, segmentos, teclado, tabela, vazio, selo, numeroGrande, cartao, abas, dialogoAberto, baixar, escolherArquivo, copiar, toque, novoNome };
 })((globalThis.Padaria = globalThis.Padaria || {}));

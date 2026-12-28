@@ -78,6 +78,7 @@
   function abrirTela(def, partes, primeira) {
     const el = $("tela");
     if (atual && atual.sair) atual.sair();
+    if (naPorta) ui.calar(); // o aviso da entrada, como "o acesso foi desligado", não é para quem entrou agora
     naPorta = "";
     telaAtual = def.v;
     document.body.classList.remove("sem-menu");

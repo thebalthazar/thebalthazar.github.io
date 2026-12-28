@@ -287,7 +287,7 @@
     },
     desenhar(x, papel, refazer) {
       const f = filtroAlteracoes, equipe = P.app.D.est.usuarios, nomes = new Map();
-      x.todas.forEach((r) => { if (!nomes.has(chaveDe(r))) nomes.set(chaveDe(r), (equipe.get(r.quem) || r).nome || "Sem nome"); });
+      x.todas.forEach((r) => { if (!nomes.has(chaveDe(r))) nomes.set(chaveDe(r), C.nomeDe(equipe.get(r.quem) || r)); });
       if (f.quem && !nomes.has(f.quem)) { const u = equipe.get(f.quem); if (u) nomes.set(f.quem, u.nome); else f.quem = ""; }
       if (!x.todas.length && !f.quem) return ui.cartao(null, ui.vazio("Nada mudou nesse período. Aqui aparece cada mudança de preço, estoque, conta, caixa e equipe, com o nome de quem fez."));
       const lista = alteracoes.filtradas(x), tipos = TIPOS.filter((t) => t[0] === f.tipo || x.todas.some(t[2])), precos = new Set(lista.filter(mudouPreco).map((r) => r.sobre)), canceladas = lista.filter((r) => r.tipo === "Venda" && r.acao === "Cancelou").length, pessoas = new Set(lista.map(chaveDe)).size;
@@ -300,7 +300,7 @@
       ];
       if (!lista.length) return pecas(topo.concat(ui.cartao(null, ui.vazio("Nada com esse filtro no período."))));
       if (papel) {
-        return pecas(topo.concat(ui.cartao(null, ui.tabela({ legenda: "Alterações", densa: true, linhas: lista.slice(0, MUITAS_LINHAS), colunas: [{ t: "Quando", c: "inteiro", v: (r) => U.dataCurta(r.data) + " " + U.hora(r.data) }, { t: "Quem", v: (r) => [r.nome, r.liberou && h("small", null, "autorizado por " + r.liberou)] }, { t: "O que fez", v: (r) => C.feito(r).join(" ") },
+        return pecas(topo.concat(ui.cartao(null, ui.tabela({ legenda: "Alterações", densa: true, linhas: lista.slice(0, MUITAS_LINHAS), colunas: [{ t: "Quando", c: "inteiro", v: (r) => U.dataCurta(r.data) + " " + U.hora(r.data) }, { t: "Quem", v: (r) => [C.nomeDe(r), r.liberou && h("small", null, "autorizado por " + r.liberou)] }, { t: "O que fez", v: (r) => C.feito(r).join(" ") },
           { t: "Antes e depois", v: (r) => C.frase(r.mudou.slice(0, 5)) + (r.mudou.length > 5 ? " e mais " + (r.mudou.length - 5) : "") }] })), lista.length > MUITAS_LINHAS && h("p", null, "As " + MUITAS_LINHAS + " mais recentes de " + U.num(lista.length) + ". A lista inteira sai pelo botão Exportar.")));
       }
       const dias = new Map(), resto = lista.length - f.limite, aparelho = C.variosAparelhos(x.todas);
@@ -309,7 +309,7 @@
       return pecas(topo.concat(Array.from(dias).map((d) => ui.cartao(quando(d[0]).replace(/^./, (c) => c.toUpperCase()), C.listaAlteracoes(d[1], { aparelho }))),
         resto > 0 && h("button", { type: "button", class: "mostrar-mais solto", onclick: () => { f.limite += PASSO * 2; refazer(); } }, "Mostrar mais " + U.num(Math.min(resto, PASSO * 2)))));
     },
-    csv: (x) => [["Data", "Hora", "Quem", "Ação", "Tipo", "Sobre", "O que mudou", "Autorizado por", "Aparelho"]].concat(alteracoes.filtradas(x).map((r) => [U.dataBR(r.data), U.hora(r.data), r.nome, r.acao, r.tipo, r.sobre, R.ACESSO.frase(r.mudou), r.liberou || "", r.aparelho || ""])),
+    csv: (x) => [["Data", "Hora", "Quem", "Ação", "Tipo", "Sobre", "O que mudou", "Autorizado por", "Aparelho"]].concat(alteracoes.filtradas(x).map((r) => [U.dataBR(r.data), U.hora(r.data), C.nomeDe(r), r.acao, r.tipo, r.sobre, R.ACESSO.frase(r.mudou), r.liberou || "", r.aparelho || ""])),
   };
   /* Abre o histórico já filtrado: usado na ficha de cada pessoa */
   function verPessoa(id) { Object.assign(filtroAlteracoes, { quem: id, tipo: "" }); P.app.ir("relatorios/alteracoes"); }

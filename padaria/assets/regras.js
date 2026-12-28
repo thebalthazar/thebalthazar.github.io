@@ -733,13 +733,13 @@ const ACESSO = (function () {
   /* ---- o que fica no histórico ---- */
   /* Uma lista, quase sempre com um registro: { acao, tipo, alvo, sobre, mudou: [[o que, antes, depois]] }.
      A venda comum não entra: ela já leva o nome de quem vendeu. */
-  function notar(op, g) {
+  function notar(op, g, liberou) {
     const r = [];
     const por = function (acao, tipo, alvo, sobre, mudou) { r.push({ acao: acao, tipo: tipo, alvo: alvo || '', sobre: String(sobre || '').slice(0, 120), mudou: mudou || [] }); };
     switch (op.op) {
       case 'venda': {
-        const v = op.venda || {};
-        if (v.liberada) por('Vendeu abaixo da margem', 'Venda', v.id, v.numero, so([['Desconto', v.desconto ? reais(v.desconto) : ''], ['Total', reais(v.total)]]));
+        const v = op.venda || {}, acao = v.liberada ? 'Vendeu abaixo da margem' : liberou ? 'Vendeu' : ''; // venda comum não entra no histórico, só a que alguém precisou autorizar
+        if (acao) por(acao, 'Venda', v.id, v.numero, so([['Desconto', v.desconto ? reais(v.desconto) : ''], ['Total', reais(v.total)]]));
         break;
       }
       case 'cancelar': {

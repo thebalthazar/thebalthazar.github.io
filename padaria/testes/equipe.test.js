@@ -278,6 +278,9 @@ test("venda de quem perdeu o acesso sem saber fica à espera, e o administrador 
   igual.deepEqual(b.D.problemas, []);
   igual.deepEqual(m.linhas("Vendas").map((v) => [v.Operador, v.Total]), [["Ana", 0.8]]);
   igual.equal((await b.D.ultimasVendas(9)).length, 1);
+  const nota = m.historico().pop(); // a venda aceita depois fica escrita, com o nome dos dois
+  igual.deepEqual([nota[0], nota[1], nota[2], nota[5]], ["Ana", "Vendeu", "Venda", "Carlos"]);
+  igual.deepEqual((await b.D.alteracoes("2026", "2027")).filter((r) => r.acao === "Vendeu").map((r) => [r.nome, r.liberou, r.mudou]), [["Ana", "Carlos", [["Total", "", "R$ 0,80"]]]]);
   igual.equal(produto(b, "Pão").estoque, 199);
 });
 

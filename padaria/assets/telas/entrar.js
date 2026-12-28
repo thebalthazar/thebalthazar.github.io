@@ -148,7 +148,8 @@
         h("div", { class: "opcoes" },
           opcao("play", "Ver com dados de exemplo", "Uma padaria inventada, com dois meses de vendas. Bom para conhecer.", A.usarExemplo),
           opcao("croissant", "Começar a minha padaria", "Crie o seu acesso e cadastre os produtos. A planilha pode ser ligada depois.", primeiro),
-          opcao("sheet", "Já tenho a planilha", "Ligar este aparelho à planilha da padaria.", ligar)));
+          opcao("sheet", "Já tenho a planilha", "Ligar este aparelho à planilha da padaria.", ligar)),
+        h("p", { class: "nota" }, "Trocou de aparelho e não usa a planilha? ", h("button", { type: "button", class: "elo", onclick: acao(() => P.telas.ajustes.restaurarCopia()) }, "Restaurar uma cópia"), "."));
     }
 
     /* quem cria a padaria é o primeiro administrador */
@@ -205,12 +206,14 @@
       const escolher = (u) => { usuario.value = u.login; s.entrada.value = ""; cUsuario.dizer(""); cSenha.dizer(""); marcar(); s.entrada.focus(); };
       usuario.addEventListener("input", marcar);
 
-      /* Senha trocada ou pessoa cadastrada em outro aparelho: antes de dizer que não confere, vê se a planilha tem novidade */
+      /* Senha trocada ou pessoa cadastrada em outro aparelho: a planilha é consultada enquanto a pessoa digita
+         e, se ainda assim não conferir, mais uma vez antes de dizer que está errado */
+      if (D.conexao) A.S.agora();
+      const velha = () => { const c = D.conexao; return !!c && (!c.ultima || Date.parse(U.agora() + "Z") - Date.parse(c.ultima + "Z") > 30000); };
       async function conferir(f) {
         const foto = () => JSON.stringify(A.acesso.achar(usuario.value) || "");
         try { return await f(); } catch (e) {
-          const c = D.conexao, velha = c && (!c.ultima || Date.parse(U.agora() + "Z") - Date.parse(c.ultima + "Z") > 30000);
-          if (!e.campo || !velha || A.acesso.espera()) throw e;
+          if (!e.campo || !velha() || A.acesso.espera()) throw e;
           const antes = foto();
           await A.S.agora();
           if (foto() === antes) throw e;

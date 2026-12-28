@@ -219,7 +219,7 @@
           if (eu) nomear(o, eu, adm, g);
           const recusa = ACESSO.permitido(o, sozinha(o) ? null : eu, adm, g);
           if (recusa) throw falha("permissao", recusa);
-          const notas = ACESSO.notar(o, g);
+          const notas = ACESSO.notar(o, g, !!adm);
           const d = R.aplicar(D.est, o);
           d.vendas.forEach((v) => { vendas.set(v.id, v); mudaram.add(v.id); });
           lote.por.movimentos.push.apply(lote.por.movimentos, d.movimentos);

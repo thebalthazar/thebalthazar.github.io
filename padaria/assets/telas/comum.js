@@ -131,7 +131,7 @@
     Estoque: { Compra: "lançou compra de", "Produção": "lançou produção de", Perda: "lançou perda de", Contagem: "contou", "Saldo inicial": "informou o saldo de", "Acertou o saldo": "acertou o saldo de" },
     Conta: { Criou: "lançou", "Lançou": "lançou", Mudou: "mudou a conta", Excluiu: "excluiu a conta", Pagou: "pagou", Recebeu: "recebeu" },
     Caixa: { Abriu: "abriu o caixa", Fechou: "fechou o caixa", Sangria: "retirou dinheiro da gaveta", Suprimento: "colocou dinheiro na gaveta" },
-    Venda: { Cancelou: "cancelou a venda", "Vendeu abaixo da margem": "vendeu abaixo da margem na venda" },
+    Venda: { Vendeu: "fez a venda", Cancelou: "cancelou a venda", "Vendeu abaixo da margem": "vendeu abaixo da margem na venda" },
     "Usuário": { Criou: "criou o acesso de", Mudou: "mudou o acesso de", "Deu código novo": "deu código novo a", "Trocou a senha": "trocou a senha de", "Recuperou o acesso": "recuperou o acesso de", "Gerou código de recuperação": "gerou código de recuperação para" },
     Ajustes: { Mudou: "mudou" }, Dados: { Enviou: "enviou", Restaurou: "restaurou" },
   };
@@ -150,12 +150,14 @@
   const frase = (mudou) => R.ACESSO.frase(mudou.map((m) => [m[0], junto(m[1]), junto(m[2])])).replace(/ → /g, "\u00a0→\u00a0");
   const antesDepois = (m) => h("li", null, h("span", null, m[0]), " ", m[1] && h("s", null, junto(m[1])), m[1] && " → ", h("b", null, junto(m[2]) || "vazio"));
   /* op: limite de itens à mostra; mesmo: o assunto é sempre o mesmo e não precisa se repetir; dia: mostra a data junto da hora; aparelho: diz em qual foi */
+  /* sem nome é o que foi feito antes de haver usuários, ou na tela de entrada */
+  const nomeDe = (r) => r.nome || "Sem login";
   function linhaAlteracao(r, op) {
     const [verbo, sobre] = feito(r), limite = op.limite || 4, lista = h("ul", { class: "mudou" }, r.mudou.slice(0, limite).map(antesDepois)), resto = r.mudou.length - limite;
     if (resto > 0) ui.por(lista, [h("li", null, h("button", { type: "button", class: "elo", onclick: (e) => { e.currentTarget.parentNode.remove(); ui.por(lista, r.mudou.slice(limite).map(antesDepois)); } }, "e mais " + resto))]);
     const pe = [r.liberou && "Autorizado por " + r.liberou, r.nome === "Planilha" ? "Digitado direto na planilha" : op.aparelho && r.aparelho].filter(Boolean).join(" · ");
     return h("li", null, h("time", { datetime: r.data }, op.dia ? [U.dataBR(r.data), h("small", null, U.hora(r.data))] : U.hora(r.data)),
-      h("div", null, h("p", null, h("strong", null, r.nome || "Sem nome"), " " + verbo, sobre && !op.mesmo ? [" ", h("strong", null, sobre)] : null), r.mudou.length > 0 && lista, pe && h("small", null, pe)));
+      h("div", null, h("p", null, h("strong", null, nomeDe(r)), " " + verbo, sobre && !op.mesmo ? [" ", h("strong", null, sobre)] : null), r.mudou.length > 0 && lista, pe && h("small", null, pe)));
   }
   /* Com um aparelho só, dizer o nome dele em toda linha é ruído */
   const variosAparelhos = (registros) => new Set(registros.map((r) => r.aparelho).filter((a) => a && a !== "Planilha")).size > 1;
@@ -224,5 +226,5 @@
     return h("svg", { viewBox: "0 0 " + (n + 8) + " " + (n + 8), role: "img", "aria-label": "QR code", "shape-rendering": "crispEdges" }, h("rect", { width: n + 8, height: n + 8, fill: "#fff" }), h("path", { d, fill: "#000" }));
   };
 
-  P.comum = { SIMBOLO, formasAtivas, procurar, buscaProduto, comoPagou, verVenda, cancelarVenda, tabelaVendas, ultimasVendas, abrirCaixa, fiados, clientesFiado, feito, frase, variosAparelhos, listaAlteracoes, historicoDe };
+  P.comum = { SIMBOLO, formasAtivas, procurar, buscaProduto, comoPagou, verVenda, cancelarVenda, tabelaVendas, ultimasVendas, abrirCaixa, fiados, clientesFiado, feito, frase, nomeDe, variosAparelhos, listaAlteracoes, historicoDe };
 })((globalThis.Padaria = globalThis.Padaria || {}));

@@ -459,6 +459,8 @@ input:focus-visible, select:focus-visible, textarea:focus-visible, .entrada:focu
 .codigo { font-family: Consolas, "Roboto Mono", monospace; font-size: 0.8125rem; background: var(--fundo); padding: 0.1rem 0.35rem; border-radius: 4px; overflow-wrap: anywhere; }
 .lista-linhas > li { display: flex; align-items: center; gap: 0.75rem; padding: 0.6rem 0; border-top: 1px solid var(--fio); } .lista-linhas > li:first-child { border-top: 0; } .lista-linhas > li > div { flex: 1; min-width: 0; } .lista-linhas small { display: block; color: var(--tinta-2); font-size: 0.8125rem; }
 .previa { background: #fff; color: #000; border: 1px solid var(--fio-forte); padding: 0.75rem; width: max-content; max-width: 100%; margin: 0 auto; box-shadow: var(--sombra); overflow-x: auto; }
+/* No celular estreito, o cupom de 80 mm encolhe para aparecer inteiro */
+@media (max-width: 380px) { .previa .cupom-80 { zoom: 0.83; } }
 .linhas-mov { display: grid; gap: 0; }
 .linha-mov { display: grid; grid-template-columns: minmax(0, 1fr) 7.5rem 8.5rem 2.5rem; gap: 0.5rem; align-items: center; padding: 0.4rem 0; border-top: 1px solid var(--fio); }
 .linha-mov.sem-custo { grid-template-columns: minmax(0, 1fr) 7.5rem 2.5rem; } .linha-mov strong { font-weight: 600; display: block; line-height: 1.25; } .linha-mov small { color: var(--tinta-2); font-size: 0.8125rem; }
@@ -491,6 +493,7 @@ input:focus-visible, select:focus-visible, textarea:focus-visible, .entrada:focu
   .colunas-2, .quadrantes, .pagar { grid-template-columns: minmax(0, 1fr); }
   .pagar { min-height: 0; gap: 1rem; }
   #app { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; }
+  .lista-quebra > li { flex-wrap: wrap; } .lista-quebra > li > div { flex: 1 0 100%; }
   .faixa { grid-column: 1; grid-row: 1; padding: 0.35rem 1rem; } #tela { grid-column: 1; grid-row: 2; }
   .trilho { grid-row: 3; flex-direction: row; padding: 0.35rem 0.25rem calc(0.35rem + env(safe-area-inset-bottom)); gap: 0; overflow: visible; }
   .trilho a, .trilho > button { flex: 1; min-width: 0; font-size: 0.6875rem; padding: 0.25rem 0; } .trilho-pe, .trilho a.nav-extra { display: none; }
