@@ -160,15 +160,16 @@
   function pagar(liberada) {
     const A = P.app, D = A.D, cfg = D.est.config, desconto = descontoDaVenda(), total = R.fechar(c.itens, desconto).total;
     const formas = C.formasAtivas(), toque = ui.toque(), pagos = [];
-    let recebido = null, atual = null, vendida = null, tela;
+    const entregue = new Map(); // de cada pagamento em dinheiro, quanto o cliente deu
+    let atual = null, vendida = null, tela;
     const falta = () => r2(total - U.soma(pagos, (p) => p.valor));
     const lado = h("div", { class: "pagar-lado" }), centro = h("div", { class: "pagar-lado" }), corpo = h("div", null, h("div", { class: "pagar" }, lado, centro));
     let confirmarForma = null;
 
     const registrar = acao(async () => {
       if (vendida) return;
-      const emDinheiro = U.soma(pagos.filter((p) => p.tipo === "Dinheiro"), (p) => p.valor);
-      vendida = await D.vender({ itens: c.itens, desconto, pagamentos: pagos, recebido, troco: recebido == null ? null : r2(recebido - emDinheiro), cliente: (pagos.find((p) => p.cliente) || {}).cliente || "", liberada, operador: A.operador() });
+      const recebido = entregue.size ? r2(U.soma(Array.from(entregue.values()))) : null;
+      vendida = await D.vender({ itens: c.itens, desconto, pagamentos: pagos, recebido, troco: recebido == null ? null : r2(recebido - U.soma(Array.from(entregue.keys()), (p) => p.valor)), cliente: (pagos.find((p) => p.cliente) || {}).cliente || "", liberada, operador: A.operador() });
       c = novo();
       guardar();
       visor = null;
@@ -177,9 +178,9 @@
       if (P.impressao.opcoes().automatica) P.impressao.venda(vendida).catch(ui.erro);
     });
     function receber(forma, valor, cliente) {
-      const v = Math.min(r2(valor), falta());
-      if (forma.tipo === "Dinheiro") recebido = r2((recebido || 0) + valor);
-      pagos.push(R.pagamento(forma, v, U.hoje(), cliente));
+      const p = R.pagamento(forma, Math.min(r2(valor), falta()), U.hoje(), cliente);
+      if (forma.tipo === "Dinheiro") entregue.set(p, r2(valor));
+      pagos.push(p);
       atual = null;
       desenhar();
       if (falta() <= 0) registrar();
@@ -187,7 +188,7 @@
     function desenharLado() {
       const f = falta();
       trocar(lado, h("div", { class: "visor" }, h("p", { class: "visor-linha" }, h("span", null, U.plural(c.itens.length, "item", "itens")), desconto > 0 && h("span", null, "desconto " + U.valor(desconto))), h("p", { class: "visor-total" }, h("span", null, pagos.length ? "FALTA" : "TOTAL"), h("strong", null, U.valor(pagos.length ? f : total)))),
-        pagos.length > 0 && h("ul", { class: "pagar-lista" }, pagos.map((p, k) => h("li", null, icone(C.SIMBOLO[p.tipo] || "wallet"), h("span", null, p.forma), U.dinheiro(p.valor), f > 0 && ui.botaoIcone("x", "Tirar " + p.forma, () => { if (p.tipo === "Dinheiro") recebido = null; pagos.splice(k, 1); atual = null; desenhar(); })))),
+        pagos.length > 0 && h("ul", { class: "pagar-lista" }, pagos.map((p, k) => h("li", null, icone(C.SIMBOLO[p.tipo] || "wallet"), h("span", null, p.forma), U.dinheiro(p.valor), f > 0 && ui.botaoIcone("x", "Tirar " + p.forma, () => { entregue.delete(p); pagos.splice(k, 1); atual = null; desenhar(); })))),
         !pagos.length && !atual && h("p", { class: "nota" }, "Para dividir, escolha uma forma e mude o valor. O restante fica para a próxima."));
     }
     function escolha() {
@@ -209,7 +210,7 @@
           trocar(saida, h("p", { class: ["troco", x < 0 && "troco-falta"] }, h("span", null, x < 0 ? "Ainda falta" : "Troco"), h("strong", null, U.dinheiro(Math.abs(x)))));
           rotulo(x < 0 ? "Receber parte" : "Confirmar");
         };
-        entrada = ui.dinheiro({ dica: U.valor(devido), rotulo: "Valor recebido em dinheiro", semTeclado: toque, aoMudar: mostrar });
+        entrada = ui.dinheiro({ dica: U.valor(devido), semTeclado: toque, aoMudar: mostrar });
         partes.push(campo("Quanto o cliente deu", entrada), h("div", { class: "atalhos" }, h("button", { type: "button", class: "ficha", onclick: () => entrada.por(devido) }, "Certinho"), notas(devido).map((n) => h("button", { type: "button", class: "ficha", onclick: () => entrada.por(n) }, "R$ " + n))), saida, toque && ui.teclado(entrada, 2));
         mostrar(null);
         confirmarForma = () => { if (!(valor > 0)) throw new Error("Informe quanto o cliente deu."); receber(f, valor); };
@@ -224,7 +225,7 @@
           copia = R.pix({ chave, valor: Math.min(valor, devido), nome: cfg.pixNome || cfg.nome, cidade: cfg.pixCidade });
           trocar(qr, P.qr(copia), botao("Copiar código Pix", { icone: "copy", classe: "botao-pequeno", ao: acao(async () => { if (await ui.copiar(copia)) aviso("Código Pix copiado."); }) }));
         };
-        entrada = ui.dinheiro({ valor: devido, rotulo: "Valor em " + f.nome, aoMudar: mostrar });
+        entrada = ui.dinheiro({ valor: devido, aoMudar: mostrar });
         if (f.tipo === "Fiado") {
           const deve = h("p", { class: "campo-ajuda", hidden: true });
           quem = ui.sugestoes({ placeholder: "Nome do cliente" }, C.clientesFiado());
@@ -256,7 +257,7 @@
       tela.titulo("Venda " + vendida.numero + " registrada");
       const b = botao("Nova venda", { tipo: "principal", enviar: true, classe: "cobrar", tecla: "Enter" });
       trocar(corpo, h("div", { class: "feito" }, icone("circle-check"),
-        troco ? [h("div", { class: "feito-troco" }, h("p", null, "Troco"), h("p", { class: "feito-valor" }, U.dinheiro(troco))), h("p", { class: "fraco" }, "Recebido " + U.dinheiro(vendida.recebido) + " por " + U.dinheiro(vendida.total))]
+        troco ? [h("div", { class: "feito-troco" }, h("p", null, "Troco"), h("p", { class: "feito-valor" }, U.dinheiro(troco))), h("p", { class: "fraco" }, "Recebido " + U.dinheiro(vendida.recebido) + " por " + U.dinheiro(vendida.recebido - vendida.troco) + (vendida.pagamentos.length > 1 ? " em dinheiro" : ""))]
           : [h("p", { class: "feito-valor" }, U.dinheiro(vendida.total)), h("p", { class: "fraco" }, C.comoPagou(vendida))]),
         h("div", { class: "prosa" }, botao("Imprimir cupom", { icone: "printer", ao: acao(async () => { try { await P.impressao.venda(vendida); } finally { b.focus(); } }) }), b)); // o Enter seguinte é da próxima venda, não de outro cupom
       b.focus();

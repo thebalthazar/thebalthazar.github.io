@@ -14,22 +14,50 @@
       r.sangrias > 0 && linha("Sangrias", U.dinheiro(-r.sangrias)), r.pagos > 0 && linha("Contas pagas em dinheiro", U.dinheiro(-r.pagos)),
       linha("Deve haver na gaveta", U.dinheiro(c.fechamento ? c.esperado : r.esperado), "forte"));
   }
-  const movimentosDe = (c) => (c.movs || []).slice().reverse().map((m) => h("li", null, icone(m.tipo === "Sangria" ? "arrow-up" : "arrow-down"), h("div", null, h("strong", null, m.tipo), h("small", null, U.hora(m.data) + (m.motivo ? ", " + m.motivo : ""))), h("span", { class: "forte" }, U.dinheiro(m.tipo === "Sangria" ? -m.valor : m.valor))));
+  function movimentosDe(c, r) {
+    const li = (sai, nome, nota, valor) => h("li", null, icone(sai ? "arrow-up" : "arrow-down"), h("div", null, h("strong", null, nome), h("small", null, nota)), h("span", { class: "forte" }, U.dinheiro(sai ? -valor : valor)));
+    const linhas = (c.movs || []).slice().reverse().map((m) => li(m.tipo === "Sangria", m.tipo, U.hora(m.data) + (m.motivo ? ", " + m.motivo : ""), m.valor))
+      .concat((r.contas || []).map((x) => li(x.tipo !== "Entrada", x.tipo === "Entrada" ? "Conta recebida" : "Conta paga", x.descricao, x.valor)));
+    return linhas.length ? h("ul", { class: "lista-linhas" }, linhas) : null;
+  }
 
   async function mexer(c, tipo) {
-    const A = P.app, sangria = tipo === "Sangria";
-    const v = ui.dinheiro(), motivo = ui.sugestoes({}, sangria ? ["Depósito no banco", "Cofre", "Pagamento a fornecedor"] : ["Troco", "Reforço da gaveta"]);
+    const A = P.app, D = A.D, sangria = tipo === "Sangria";
+    const v = ui.dinheiro(), motivo = ui.sugestoes({}, sangria ? ["Depósito no banco", "Cofre"] : ["Troco", "Reforço da gaveta"]), cMotivo = campo("Motivo", motivo, { opcional: true });
+    /* Pagar algo com o dinheiro da gaveta é despesa: precisa chegar ao fluxo de caixa e ao resultado */
+    const antigas = A.gerencia() ? Array.from(D.est.financeiro.values()).filter((l) => l.tipo === "Saída" && !l.origem).map((l) => l.descricao) : [];
+    const oque = ui.sugestoes({ placeholder: "Gelo, gás, entrega..." }, antigas), cOque = campo("O que foi pago", oque);
+    const categoria = ui.escolha([{ v: "", t: "Escolha" }].concat(D.est.categorias.filter((x) => x.tipo === "Saída").map((x) => x.nome)), ""), cCategoria = campo("Categoria", categoria);
+    const destino = sangria && ui.segmentos([{ v: "guardar", t: "Guardar" }, { v: "pagar", t: "Pagar despesa" }], "guardar", () => mudar(), "Para que é o dinheiro");
+    const paga = () => sangria && destino.ler() === "pagar";
+    const mudar = () => { cMotivo.hidden = paga(); cOque.hidden = cCategoria.hidden = !paga(); };
+    mudar();
+    async function pagarDespesa() {
+      cOque.dizer("");
+      if (!oque.ler()) { cOque.dizer("Diga o que foi pago.", "erro"); oque.entrada.focus(); return undefined; }
+      const f = D.est.formas.find((x) => x.tipo === "Dinheiro");
+      await D.lancar({ tipo: "Saída", categoria: categoria.ler(), descricao: oque.ler(), valor: v.ler(), vencimento: U.hoje(), pago: true, pagoEm: U.hoje(), forma: f ? f.nome : "Dinheiro", caixa: c.id });
+      aviso("Despesa de " + U.dinheiro(v.ler()) + " paga com o dinheiro da gaveta.");
+      return true;
+    }
     await dialogo({
       titulo: sangria ? "Retirar dinheiro (sangria)" : "Colocar dinheiro (suprimento)", classe: "dialogo-pequeno",
       sub: sangria ? "Dinheiro que sai da gaveta sem ser troco." : "Dinheiro que entra na gaveta sem ser venda.",
-      corpo: h("div", { class: "campos" }, campo("Valor", v), campo("Motivo", motivo, { opcional: true })),
+      corpo: h("div", { class: "campos" }, campo("Valor", v), sangria && h("div", { class: "campo" }, destino), cMotivo, cOque, cCategoria),
       acoes: [{ texto: "Voltar" }, { texto: sangria ? "Retirar" : "Colocar", principal: true, ao: async () => {
         if (!(v.ler() > 0)) throw new Error("Informe o valor.");
-        await A.D.mexerCaixa(c.id, tipo, v.ler(), motivo.ler());
+        if (paga()) return pagarDespesa();
+        await D.mexerCaixa(c.id, tipo, v.ler(), motivo.ler());
         aviso(sangria ? "Retirada de " + U.dinheiro(v.ler()) + " registrada." : "Reforço de " + U.dinheiro(v.ler()) + " registrado.");
         return true;
       } }],
     });
+  }
+
+  /* Quem deve fiado costuma pagar no balcão, então quem está no caixa também recebe */
+  async function receberFiado() {
+    const g = await dialogo({ titulo: "Receber fiado", classe: "dialogo-pequeno", corpo: ({ fechar }) => h("ul", { class: "lista-linhas" }, C.fiados().map((x) => h("li", null, h("div", null, h("strong", null, x.nome), h("small", null, U.plural(x.contas.length, "conta", "contas"))), h("span", { class: "forte" }, U.dinheiro(x.total)), botao("Receber", { classe: "botao-pequeno", ao: () => fechar(x) })))) });
+    if (g) await P.telas.financeiro.receberFiado(g);
   }
 
   /* Contagem às cegas: quem fecha conta primeiro e só depois vê quanto deveria haver */
@@ -70,7 +98,7 @@
       titulo: titulo || "Caixa de " + U.dataBR(c.abertura), sub: [c.aparelho, c.operador, U.hora(c.abertura) + (c.fechamento ? " às " + U.hora(c.fechamento) : ", ainda aberto")].filter(Boolean).join(", "),
       corpo: h("div", { class: "prosa" }, c.fechamento && h("p", null, seloDiferenca(c.diferenca)),
         h("div", null, r.formas.map((f) => linha(f.nome + " (" + f.n + ")", U.dinheiro(f.valor))), linha(U.plural(r.n, "venda", "vendas"), U.dinheiro(r.total), "forte")),
-        h("h3", null, "Gaveta"), gaveta(c, r), c.fechamento && linha("Contado", U.dinheiro(c.contado), "forte"), (c.movs || []).length > 0 && h("ul", { class: "lista-linhas" }, movimentosDe(c)), c.obs && h("p", { class: "nota" }, c.obs)),
+        h("h3", null, "Gaveta"), gaveta(c, r), c.fechamento && linha("Contado", U.dinheiro(c.contado), "forte"), movimentosDe(c, r), c.obs && h("p", { class: "nota" }, c.obs)),
       acoes: [{ texto: "Imprimir", icone: "printer", valor: "imprimir" }, { texto: "Fechar", principal: true, valor: "" }],
     });
     if (x === "imprimir") await P.impressao.caixa(c, r);
@@ -89,14 +117,14 @@
       const vendas = c ? (await D.vendas(c.abertura, U.hoje())).filter((v) => v.caixa === c.id).reverse() : [];
       if (!vivo || eu !== vez) return;
       trocar(pagina,
-        h("header", { class: "topo" }, h("h1", null, "Caixa"), h("div", { class: "topo-acoes" }, c ? [botao("Sangria", { icone: "arrow-up", ao: acao(() => mexer(c, "Sangria")) }), botao("Suprimento", { icone: "arrow-down", ao: acao(() => mexer(c, "Suprimento")) }), botao("Fechar caixa", { tipo: "principal", icone: "lock", ao: acao(() => fechar(c)) })]
+        h("header", { class: "topo" }, h("h1", null, "Caixa"), h("div", { class: "topo-acoes" }, c ? [botao("Sangria", { icone: "arrow-up", ao: acao(() => mexer(c, "Sangria")) }), botao("Suprimento", { icone: "arrow-down", ao: acao(() => mexer(c, "Suprimento")) }), C.fiados().length > 0 && botao("Receber fiado", { icone: "hand-coins", ao: acao(receberFiado) }), botao("Fechar caixa", { tipo: "principal", icone: "lock", ao: acao(() => fechar(c)) })]
           : botao("Últimas vendas", { icone: "history", ao: acao(C.ultimasVendas) }))),
         !c && ui.cartao(null, ui.vazio(h("div", { class: "prosa" }, h("p", { class: "forte" }, "O caixa deste aparelho está fechado."), h("p", null, "Abra para conferir, no fim do dia, se o dinheiro da gaveta bate com as vendas.")), botao("Abrir caixa", { tipo: "principal", icone: "lock-open", ao: acao(async () => { if (await C.abrirCaixa()) aviso("Caixa aberto. Boas vendas."); }) }))),
         c && h("div", { class: "numeros" }, ui.numeroGrande("Vendido neste caixa", U.dinheiro(r.total), U.plural(r.n, "venda", "vendas") + (r.canceladas ? ", " + U.plural(r.canceladas, "cancelada", "canceladas") : "")),
           A.gerencia() ? ui.numeroGrande("Dinheiro na gaveta", U.dinheiro(r.esperado), "pelas contas do sistema") : ui.numeroGrande("Dinheiro na gaveta", "Conte", "o valor aparece depois da contagem"),
           ui.numeroGrande("Aberto desde", U.hora(c.abertura), (U.dia(c.abertura) === U.hoje() ? "hoje" : "em " + U.dataBR(c.abertura)) + (c.operador ? ", " + c.operador : ""))),
         c && h("div", { class: "colunas-2" }, ui.cartao("Recebido por forma de pagamento", r.formas.length ? h("div", null, r.formas.map((f) => linha(f.nome + " (" + f.n + ")", U.dinheiro(f.valor))), linha("Total", U.dinheiro(r.total), "forte")) : ui.vazio("Nenhuma venda neste caixa ainda.")),
-          ui.cartao("Entradas e saídas da gaveta", (c.movs || []).length ? h("ul", { class: "lista-linhas" }, movimentosDe(c)) : ui.vazio("Nenhuma sangria ou suprimento."))),
+          ui.cartao("Entradas e saídas da gaveta", movimentosDe(c, r) || ui.vazio("Nada além das vendas em dinheiro."))),
         c && ui.cartao("Vendas deste caixa", C.tabelaVendas(vendas, { limite: 15, vazio: "As vendas aparecem aqui." })),
         outros.length > 0 && ui.cartao("Abertos em outros aparelhos", h("ul", { class: "lista-linhas" }, outros.map((x) => h("li", null, icone("monitor-smartphone"), h("div", null, h("strong", null, x.aparelho), h("small", null, "Desde " + U.dataHora(x.abertura) + (x.operador ? ", " + x.operador : ""))), A.gerencia() && botao("Ver", { classe: "botao-pequeno", ao: acao(() => ver(x)) }), A.gerencia() && botao("Fechar", { classe: "botao-pequeno", ao: acao(() => fechar(x)) })))), { sub: "Feche daqui só se aquele aparelho não estiver mais em uso." }),
         fechados.length > 0 && ui.cartao("Fechamentos", ui.tabela({ legenda: "Fechamentos de caixa", limite: 15, linhas: fechados, aoClicar: (x) => ver(x).catch(ui.erro), colunas: [

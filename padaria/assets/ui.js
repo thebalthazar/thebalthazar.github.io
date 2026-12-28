@@ -107,6 +107,8 @@
     const id = alvo.id || (alvo.id = novoNome("c"));
     const e = h("div", { class: ["campo", op.classe] }, h("label", { for: id }, rotulo, op.opcional && h("span", { class: "opcional" }, " opcional")), entrada, h("p", { class: "campo-ajuda", hidden: !op.ajuda }, op.ajuda));
     e.dizer = (texto, tipo) => { const p = e.lastChild; trocar(p, texto || op.ajuda || ""); p.hidden = !(texto || op.ajuda); p.className = "campo-ajuda" + (texto && tipo ? " campo-" + tipo : ""); alvo.setAttribute("aria-invalid", String(tipo === "erro")); };
+    /* o erro some quando a pessoa começa a corrigir; na captura, para vir antes de quem confere enquanto ela digita */
+    alvo.addEventListener("input", () => { if (alvo.getAttribute("aria-invalid") === "true") e.dizer(""); }, true);
     return e;
   }
   const texto = (op) => { const e = h("input", Object.assign({ type: "text", autocomplete: "off" }, op)); e.ler = () => e.value.trim(); return e; };

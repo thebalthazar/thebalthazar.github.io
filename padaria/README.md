@@ -19,7 +19,7 @@ Também funciona aberto direto da pasta (`index.html`), em um computador só, se
 | Vender | Busca por nome, código ou código de barras, etiqueta de balança, venda por peso, desconto com aviso de margem, pagamento em várias formas, Pix com QR code, fiado, cupom |
 | Produtos | Preço, descrição, custo, margem calculada, preço sugerido, margem mínima própria, estoque mínimo |
 | Estoque | Posição, entrada de compra com custo médio, produção, perda, contagem, lista de compras |
-| Caixa | Abertura, sangria, suprimento, conferência no fechamento, aviso quando ficou aberto de um dia para o outro |
+| Caixa | Abertura, sangria, suprimento, despesa paga com o dinheiro da gaveta, fiado recebido no balcão, conferência no fechamento, aviso quando ficou aberto de um dia para o outro |
 | Financeiro | Contas a pagar e a receber, repetição mensal, fiado por cliente |
 | Relatórios | Resultado, fluxo de caixa com previsão, mais vendidos, estoque e vendas, para imprimir, salvar em PDF ou exportar |
 | Ajustes | Dados da casa, margem, pagamentos, impressora, planilha, PIN, cópia de segurança |

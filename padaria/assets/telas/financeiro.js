@@ -21,9 +21,10 @@
     const categoria = ui.escolha([{ v: "", t: "Escolha" }].concat(cats), v.categoria), valor = ui.dinheiro({ valor: v.valor }), vencimento = ui.data(v.vencimento), obs = ui.texto({ value: v.obs });
     const pago = ui.chave(saida ? "Já está paga" : "Já recebi", v.pago, { aoMudar: () => mudar() });
     const pagoEm = ui.data(v.pagoEm || U.hoje()), forma = ui.escolha(C.formasAtivas().filter((f) => f.tipo !== "Fiado").map((f) => f.nome), v.forma || (saida ? "Pix" : "")), vezes = ui.numero({ casas: 0, valor: 1 });
-    const doCaixa = ui.chave(saida ? "Saiu da gaveta deste caixa" : "Entrou na gaveta deste caixa", l ? !!l.caixa : true);
+    const doCaixa = ui.chave(saida ? "Saiu da gaveta deste caixa" : "Entrou na gaveta deste caixa", l && l.pago ? !!l.caixa : true);
+    const deOutroCaixa = () => !!(l && l.pago && l.caixa) && !(D.caixaAberto() && D.caixaAberto().id === l.caixa); // já contou em outra gaveta e continua lá
     const cDesc = campo("Descrição", descricao), cValor = campo("Valor", valor, { classe: "campo-6" }), cPagoEm = campo(saida ? "Paga em" : "Recebida em", pagoEm, { classe: "campo-6" }), cForma = campo("Forma", forma, { classe: "campo-6" }), cVezes = campo("Repetir por quantos meses", vezes, { classe: "campo-6", ajuda: "1 lança só esta. 12 lança um ano, todo mês no mesmo dia." }), cCaixa = h("div", { class: "campo" }, doCaixa);
-    const mudar = () => { const f = C.formasAtivas().find((x) => x.nome === forma.ler()); cPagoEm.hidden = cForma.hidden = !pago.ler(); cVezes.hidden = !!l; cCaixa.hidden = !(pago.ler() && f && f.tipo === "Dinheiro" && D.caixaAberto()); };
+    const mudar = () => { const f = C.formasAtivas().find((x) => x.nome === forma.ler()); cPagoEm.hidden = cForma.hidden = !pago.ler(); cVezes.hidden = !!l; cCaixa.hidden = !(pago.ler() && f && f.tipo === "Dinheiro" && D.caixaAberto()) || deOutroCaixa(); };
     forma.addEventListener("change", mudar);
     mudar();
     const r = await dialogo({
@@ -33,7 +34,7 @@
         if (!descricao.ler()) { cDesc.dizer("Diga do que é a conta.", "erro"); descricao.entrada.focus(); return undefined; }
         if (!(valor.ler() > 0)) { cValor.dizer("Informe o valor.", "erro"); valor.entrada.focus(); return undefined; }
         if (!vencimento.ler()) throw new Error("Informe o vencimento.");
-        const caixa = pago.ler() && !cCaixa.hidden && doCaixa.ler() ? D.caixaAberto().id : l && l.pago && l.forma === forma.ler() && cCaixa.hidden ? l.caixa : "";
+        const caixa = !pago.ler() ? "" : !cCaixa.hidden ? (doCaixa.ler() ? D.caixaAberto().id : "") : l && l.pago && l.forma === forma.ler() ? l.caixa : "";
         await D.lancar(Object.assign({}, l, { tipo, descricao: descricao.ler(), categoria: categoria.ler(), valor: valor.ler(), vencimento: vencimento.ler(), pago: pago.ler(), pagoEm: pago.ler() ? pagoEm.ler() || U.hoje() : "", forma: pago.ler() ? forma.ler() : "", obs: obs.ler(), caixa }), l ? 1 : Math.min(60, Math.max(1, Math.round(vezes.ler() || 1))));
         return "ok";
       } }].filter(Boolean),
@@ -101,5 +102,5 @@
     desenhar();
     return { atualizar: desenhar };
   }
-  P.telas.financeiro = { montar };
+  P.telas.financeiro = { montar, receberFiado };
 })((globalThis.Padaria = globalThis.Padaria || {}));

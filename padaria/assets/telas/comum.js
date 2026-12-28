@@ -83,14 +83,22 @@
   }
 
   async function cancelarVenda(v) {
-    const A = P.app;
+    const A = P.app, outro = A.D.caixaDeOutro(v);
+    if (outro) {
+      await dialogo({ titulo: "Cancele pelo outro aparelho", classe: "dialogo-pequeno", corpo: h("div", { class: "prosa" }, h("p", null, "Esta venda foi paga em dinheiro no caixa de “" + outro.aparelho + "”, que ainda está aberto. O dinheiro está naquela gaveta."), h("p", null, "Cancele por lá. Se aquele aparelho não está mais em uso, feche antes o caixa dele, na tela Caixa.")), acoes: [{ texto: "Entendi", principal: true }] });
+      return false;
+    }
     if (!(await A.autorizar("Cancelar a venda " + v.numero + " precisa da gerência."))) return false;
     const motivo = ui.sugestoes({ placeholder: "Escolha ou escreva" }, ["Erro no registro", "Cliente desistiu", "Produto com problema", "Pagamento não aprovado"]);
-    const devolver = v.pagamentos.filter((p) => p.tipo !== "Fiado" && p.valor > 0).map((p) => U.dinheiro(p.valor) + " em " + p.forma.toLowerCase());
+    /* o que o cliente já pagou, na hora ou depois, quando era fiado */
+    const fiado = Array.from(A.D.est.financeiro.values()).filter((l) => l.origem === "fiado:" + v.id && l.tipo === "Entrada"), pagou = new Map();
+    v.pagamentos.filter((p) => p.tipo !== "Fiado" && p.valor > 0).concat(fiado.filter((l) => l.pago)).forEach((p) => pagou.set(p.forma, U.r2((pagou.get(p.forma) || 0) + p.valor)));
+    const devolver = Array.from(pagou).map((x) => U.dinheiro(x[1]) + " em " + (x[0] || "dinheiro").toLowerCase()), deve = U.soma(fiado.filter((l) => !l.pago), (l) => l.valor);
     const ok = await dialogo({
       titulo: "Cancelar a venda " + v.numero + "?", classe: "dialogo-pequeno",
       corpo: h("div", { class: "prosa" }, h("p", null, "Os itens voltam para o estoque e a venda sai dos relatórios. O registro continua guardado como cancelado."),
-        devolver.length > 0 && h("p", { class: "recado recado-alerta" }, icone("coins"), h("span", null, "Devolva ao cliente " + U.juntar(devolver) + ". Cartão precisa de estorno na maquininha.")), campo("Motivo", motivo)),
+        devolver.length > 0 && h("p", { class: "recado recado-alerta" }, icone("coins"), h("span", null, "Devolva ao cliente " + U.juntar(devolver) + "." + (v.pagamentos.some((p) => p.tipo === "Cartão" || p.tipo === "Vale") ? " Cartão precisa de estorno na maquininha." : ""))),
+        deve > 0 && h("p", null, "O fiado de " + U.dinheiro(deve) + " deixa de ser cobrado."), campo("Motivo", motivo)),
       acoes: [{ texto: "Voltar", valor: false }, { texto: "Cancelar venda", tipo: "perigo", principal: true, ao: async () => { await A.D.cancelarVenda(v.id, { motivo: motivo.ler(), operador: A.operador() }); return true; } }],
     });
     if (ok) aviso("Venda " + v.numero + " cancelada. O estoque foi devolvido.");

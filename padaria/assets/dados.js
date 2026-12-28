@@ -186,12 +186,24 @@
       return ops[0].venda;
     };
 
+    /* O nome da forma pode mudar nos ajustes. Quem diz que é dinheiro vivo é o tipo. */
+    const emDinheiro = (nome) => nome === "Dinheiro" || D.est.formas.some((f) => f.nome === nome && f.tipo === "Dinheiro");
+
+    /* O dinheiro de uma venda está na gaveta em que ela foi feita. Devolver por outra, com
+       aquela ainda aberta, faria as duas fecharem erradas. */
+    D.caixaDeOutro = (v) => {
+      const c = v.caixa ? D.est.caixas.get(v.caixa) : null;
+      return c && !c.fechamento && c.aparelhoId !== D.aparelho.id && v.pagamentos.some((p) => p.tipo === "Dinheiro" && p.valor > 0) ? c : null;
+    };
+
     /* Cancelar devolve o estoque, tira o fiado em aberto e, quando o dinheiro saiu de um
        caixa que já fechou, registra a devolução na gaveta de agora. */
     D.cancelarVenda = (id, d) => D.executar(async () => {
       const v = await bd.um("vendas", id);
       if (!v) throw new Error("Não encontrei essa venda neste aparelho.");
       if (v.situacao === "cancelada") throw new Error("Essa venda já foi cancelada.");
+      const outro = D.caixaDeOutro(v);
+      if (outro) throw new Error("A venda foi paga em dinheiro no caixa de “" + outro.aparelho + "”, que está aberto. Cancele por lá, ou feche aquele caixa antes.");
       const quando = agora();
       const lista = [{ op: "cancelar", venda: v.id, itens: v.itens.map((i) => ({ p: i.p, qtd: i.qtd })), data: quando, motivo: (d && d.motivo) || "", operador: (d && d.operador) || "" }];
       const caixa = D.caixaAberto();
@@ -204,7 +216,7 @@
       tabela("financeiro").filter((l) => l.origem === "fiado:" + v.id && l.tipo === "Entrada").forEach((l) => {
         if (!l.pago) lista.push({ op: "lancamento.excluir", alvo: l.id });
         else lista.push({ op: "lancamento", lancamento: { id: U.novoId("f"), tipo: "Saída", categoria: l.categoria, descricao: "Devolução do fiado da venda " + v.numero, valor: l.valor,
-          vencimento: U.dia(quando), pago: true, pagoEm: U.dia(quando), forma: l.forma, obs: "", origem: l.origem, caixa: l.forma === "Dinheiro" && caixa ? caixa.id : "" } });
+          vencimento: U.dia(quando), pago: true, pagoEm: U.dia(quando), forma: l.forma, obs: "", origem: l.origem, caixa: caixa && (l.caixa || emDinheiro(l.forma)) ? caixa.id : "" } });
       });
       return lista;
     });
@@ -241,7 +253,7 @@
         linhas: d.linhas.map((l) => Object.assign({}, l, { id: U.novoId("m") })) }];
       const c = d.conta;
       if (c && c.valor > 0) {
-        const caixa = c.pago && c.doCaixa ? D.caixaAberto() : null;
+        const caixa = c.pago && c.doCaixa && emDinheiro(c.forma) ? D.caixaAberto() : null;
         lista.push({ op: "lancamento", lancamento: { id: U.novoId("f"), tipo: "Saída", categoria: "Fornecedores", descricao: "Compra" + (d.fornecedor ? " de " + d.fornecedor : ""), valor: r2(c.valor),
           vencimento: c.vencimento || U.dia(quando), pago: !!c.pago, pagoEm: c.pago ? U.dia(quando) : "", forma: c.pago ? c.forma || "" : "", obs: "", origem: "compra:" + lote, caixa: caixa ? caixa.id : "" } });
       }
@@ -254,17 +266,18 @@
       if (D.caixaAberto()) throw new Error("O caixa deste aparelho já está aberto.");
       return [{ op: "caixa", caixa: { id: U.novoId("c"), aparelho: D.aparelho.nome, aparelhoId: D.aparelho.id, operador: operador || "", abertura: agora(), fundo: r2(fundo), movs: [], fechamento: "" } }];
     });
+    const caixaVivo = (id) => { const c = D.est.caixas.get(id); if (!c || c.fechamento) throw new Error("Esse caixa já foi fechado."); return c; };
     D.mexerCaixa = (id, tipo, valor, motivo) => D.executar(() => {
-      const c = D.est.caixas.get(id);
+      const c = caixaVivo(id);
       if ((c.movs || []).length >= 200) throw new Error("Este caixa já tem 200 sangrias e suprimentos. Feche e abra outro.");
       return [{ op: "caixa", caixa: Object.assign({}, c, { movs: (c.movs || []).concat({ tipo, valor: r2(valor), data: agora(), motivo: String(motivo || "").slice(0, 100) }) }) }];
     });
     D.resumoCaixa = async (c) => R.resumoCaixa(c, await bd.periodo("vendas", c.abertura, hoje()), tabela("financeiro"));
     D.fecharCaixa = (id, contado, obs) => D.executar(async () => {
-      const c = D.est.caixas.get(id);
+      const c = caixaVivo(id);
       const r = await D.resumoCaixa(c);
       return [{ op: "caixa", caixa: Object.assign({}, c, { fechamento: agora(), contado: r2(contado), esperado: r.esperado, diferenca: r2(contado - r.esperado), obs: obs || "",
-        resumo: { n: r.n, total: r.total, formas: r.formas, dinheiro: r.dinheiro, suprimentos: r.suprimentos, sangrias: r.sangrias, recebidos: r.recebidos, pagos: r.pagos } }) }];
+        resumo: { n: r.n, total: r.total, formas: r.formas, dinheiro: r.dinheiro, suprimentos: r.suprimentos, sangrias: r.sangrias, recebidos: r.recebidos, pagos: r.pagos, contas: r.contas.slice(0, 100) } }) }];
     });
 
     /* "vezes" repete a conta nos meses seguintes: aluguel, salário, parcela */
@@ -272,12 +285,14 @@
       { categoria: "", descricao: "", forma: "", obs: "", origem: "", caixa: "" }, l,
       { id: l.id && !k ? l.id : U.novoId("f"), valor: r2(l.valor), vencimento: k ? U.somaMeses(l.vencimento, k) : l.vencimento, pago: k ? false : !!l.pago, pagoEm: k || !l.pago ? "" : l.pagoEm || l.vencimento }) })));
     D.quitar = (id, d) => D.executar(() => {
-      const l = D.est.financeiro.get(id), caixa = d.forma === "Dinheiro" && d.doCaixa ? D.caixaAberto() : null;
+      const l = D.est.financeiro.get(id), caixa = d.doCaixa && emDinheiro(d.forma) ? D.caixaAberto() : null;
+      if (!l) throw new Error("Essa conta não existe mais. Alguém deve ter excluído em outro aparelho.");
+      if (l.pago) throw new Error("Essa conta já foi quitada em " + U.dataBR(l.pagoEm) + ".");
       return [{ op: "lancamento", lancamento: Object.assign({}, l, { pago: true, pagoEm: d.pagoEm || hoje(), forma: d.forma || "", caixa: caixa ? caixa.id : "" }) }];
     });
     /* Fiado pago aos poucos: o valor quita as contas mais antigas e divide a última */
     D.receberFiado = (ids, valor, d) => D.executar(() => {
-      const caixa = d.forma === "Dinheiro" && d.doCaixa ? D.caixaAberto() : null;
+      const caixa = d.doCaixa && emDinheiro(d.forma) ? D.caixaAberto() : null;
       const pago = { pago: true, pagoEm: d.pagoEm || hoje(), forma: d.forma || "", caixa: caixa ? caixa.id : "" };
       const abertas = ids.map((id) => D.est.financeiro.get(id)).filter((l) => l && !l.pago).sort((a, b) => (a.vencimento < b.vencimento ? -1 : a.vencimento > b.vencimento ? 1 : 0));
       let resta = Math.round(r2(valor) * 100);

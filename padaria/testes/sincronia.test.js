@@ -251,6 +251,37 @@ test("desligar da planilha mantém a cópia e segue funcionando sozinho", async 
   igual.equal(await a.D.contar("vendas"), 2);
 });
 
+test("venda em dinheiro de um caixa aberto em outro aparelho não é cancelada pela gaveta errada", async () => {
+  const m = mundo();
+  const a = await m.novo("Balcão");
+  await a.D.salvarProduto(null, { nome: "Leite", preco: 6, custo: 5, controla: true }, 24);
+  await m.conectar(a);
+  const b = await m.novo("Celular");
+  await m.conectar(b);
+  await a.D.abrirCaixa(100); await b.D.abrirCaixa(50);
+  m.t += 5000;
+  const v = await vende(b, [item(produto(b, "Leite"), 2)], "Dinheiro");
+  m.t += 5000;
+  const pix = await vende(b, [item(produto(b, "Leite"), 1)], "Pix");
+  for (const x of [b, a, b]) await x.S.agora();
+  const gaveta = async (x) => (await x.D.resumoCaixa(x.D.caixaAberto())).esperado;
+  igual.equal(a.D.caixaDeOutro(await a.D.venda(v.id)).aparelho, "Celular");
+  await igual.rejects(a.D.cancelarVenda(v.id), /no caixa de “Celular”/);
+  igual.equal((await a.D.venda(v.id)).situacao, "ok");
+  igual.equal(produto(a, "Leite").estoque, 21);
+  await a.D.cancelarVenda(pix.id); // Pix não está em gaveta nenhuma
+  igual.equal(await gaveta(a), 100);
+  /* com aquele caixa fechado, o dinheiro sai da gaveta de quem devolve */
+  await b.D.fecharCaixa(b.D.caixaAberto().id, 62);
+  for (const x of [b, a]) await x.S.agora();
+  m.t += 5000;
+  await a.D.cancelarVenda(v.id);
+  igual.equal(await gaveta(a), 88);
+  for (const x of [a, b]) await x.S.agora();
+  igual.equal((await b.D.venda(v.id)).situacao, "cancelada");
+  igual.equal(produto(b, "Leite").estoque, 24);
+});
+
 /* ---------- sorteio ---------- */
 function sorteador(semente) { let s = semente; return () => { s = (s * 1664525 + 1013904223) % 4294967296; return s / 4294967296; }; }
 
@@ -276,7 +307,7 @@ async function sortear(semente, passos, comContagem) {
       verdade.vendas.set(v.id, true);
       itens.forEach((i) => mexe(i.p, -i.qtd));
     } else if (x < 0.42) {
-      const vs = (await D.ultimasVendas(15)).filter((v) => v.situacao !== "cancelada" && verdade.vendas.get(v.id));
+      const vs = (await D.ultimasVendas(15)).filter((v) => v.situacao !== "cancelada" && verdade.vendas.get(v.id) && !D.caixaDeOutro(v));
       if (vs.length) {
         const v = um(vs);
         await D.cancelarVenda(v.id, { motivo: "Sorteio" });

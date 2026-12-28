@@ -566,6 +566,7 @@
       canceladas: vendas.filter((v) => v.caixa === caixa.id && v.situacao === "cancelada").length,
       formas: Array.from(formas.values()).sort((a, b) => b.valor - a.valor),
       fundo: r2(caixa.fundo), dinheiro, suprimentos, sangrias, recebidos, pagos,
+      contas: ligados.map((l) => ({ tipo: l.tipo === "Entrada" ? "Entrada" : "Saída", descricao: String(l.descricao || l.categoria || "").slice(0, 60), valor: l.valor })),
       esperado: r2(caixa.fundo + dinheiro + suprimentos + recebidos - sangrias - pagos),
     };
   }

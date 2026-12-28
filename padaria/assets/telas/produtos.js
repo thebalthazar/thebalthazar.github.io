@@ -74,7 +74,7 @@
         await D.salvarProduto(id, {
           nome: nome.ler(), codigo: cod, descricao: descricao.value.trim(), barras: barras.ler(), categoria: categoria.ler(), tipo: tipo.ler(), unidade: unidade.ler(), preco: insumo ? (p ? p.preco : 0) : U.r2(preco.ler() || 0),
           custo: custo.ler() == null ? null : U.r4(custo.ler()), margemMinima: minima.ler(), controla: controla.ler(), minimo: U.r3(minimo.ler() || 0), ativo: ativo.ler(),
-        }, controla.ler() && (mexeuSaldo || !p || !p.controla) ? saldo.ler() || 0 : null);
+        }, !controla.ler() ? null : p && p.controla ? (mexeuSaldo ? saldo.ler() : null) : saldo.ler() || 0); // apagar o campo não zera o saldo
         return "ok";
       } }].filter(Boolean),
     });

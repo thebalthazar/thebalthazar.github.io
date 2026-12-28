@@ -112,6 +112,51 @@ test("venda de caixa já fechado, cancelada depois, sai da gaveta de agora", asy
   igual.equal(D.caixaAberto().movs[0].motivo, "Devolução da venda A-0001");
 });
 
+test("dinheiro com outro nome continua entrando e saindo da gaveta", async () => {
+  const { D, leite, item } = await comProdutos();
+  await D.trocarLista("formas", D.est.formas.map((f) => (f.tipo === "Dinheiro" ? Object.assign({}, f, { nome: "Espécie" }) : f)));
+  await D.abrirCaixa(100);
+  const na = async () => (await D.resumoCaixa(D.caixaAberto())).esperado;
+  const v = await D.vender({ itens: [item(leite, 2)], pagamentos: [paga("Fiado", 12, "João")] });
+  await D.quitar(financeiro(D)[0].id, { forma: "Espécie", doCaixa: true });
+  igual.equal(await na(), 112);
+  await D.cancelarVenda(v.id);
+  igual.equal(await na(), 100);
+  await D.vender({ itens: [item(leite, 1)], pagamentos: [paga("Fiado", 6, "Lia")] });
+  await D.receberFiado(financeiro(D).filter((l) => !l.pago).map((l) => l.id), 6, { forma: "Espécie", doCaixa: true });
+  igual.equal(await na(), 106);
+  await D.lancar({ tipo: "Saída", descricao: "Gás", valor: 30, vencimento: U.hoje(), pago: false });
+  await D.quitar(financeiro(D).find((l) => l.descricao === "Gás").id, { forma: "Pix", doCaixa: true });
+  igual.equal(await na(), 106); // Pix não passa pela gaveta
+});
+
+test("conta ou caixa que outro aparelho já resolveu não é mexido de novo", async () => {
+  const { D } = await comProdutos();
+  await igual.rejects(D.quitar("f-sumiu", { forma: "Pix" }), /não existe mais/);
+  igual.equal(financeiro(D).length, 0);
+  await D.abrirCaixa(50);
+  const c = D.caixaAberto().id;
+  await D.fecharCaixa(c, 50);
+  await igual.rejects(D.fecharCaixa(c, 40), /já foi fechado/);
+  await igual.rejects(D.mexerCaixa(c, "Sangria", 10), /já foi fechado/);
+  igual.equal(D.est.caixas.get(c).contado, 50);
+});
+
+test("despesa paga com o dinheiro da gaveta aparece no caixa, no fluxo e no resultado", async () => {
+  const { D } = await comProdutos();
+  await D.abrirCaixa(200);
+  const c = D.caixaAberto().id;
+  await D.lancar({ tipo: "Saída", categoria: "Outras despesas", descricao: "Gelo", valor: 35, vencimento: U.hoje(), pago: true, pagoEm: U.hoje(), forma: "Dinheiro", caixa: c });
+  const r = await D.resumoCaixa(D.caixaAberto());
+  igual.equal(r.esperado, 165);
+  igual.deepEqual(r.contas, [{ tipo: "Saída", descricao: "Gelo", valor: 35 }]);
+  await D.fecharCaixa(c, 165);
+  igual.deepEqual(D.est.caixas.get(c).resumo.contas, r.contas); // o fechamento guarda a relação
+  const base = { vendas: [], lancamentos: financeiro(D), de: U.hoje(), ate: U.hoje() };
+  igual.equal(R.fluxo(Object.assign({ saldoInicial: 0, hoje: U.hoje() }, base)).saidas, 35);
+  igual.equal(R.dre(Object.assign({ movimentos: [], categorias: D.est.categorias }, base)).resultado, -35);
+});
+
 test("compra: estoque, custo médio e conta a pagar juntos", async () => {
   const { D, leite } = await comProdutos();
   await D.movimentar({ tipo: "Compra", fornecedor: "Laticínio", linhas: [{ p: leite, qtd: 24, custo: 6 }], conta: { valor: 144, pago: false, vencimento: "2030-01-10" } });

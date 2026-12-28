@@ -53,8 +53,9 @@
     if (r.sangrias) l.push({ e: "Sangrias", d: "-" + U.valor(r.sangrias) });
     if (r.pagos) l.push({ e: "Contas pagas", d: "-" + U.valor(r.pagos) });
     vale("Esperado", c.fechamento ? c.esperado : r.esperado, { f: 1 });
-    if (c.fechamento) { vale("Contado", c.contado, { f: 1 }); vale(c.diferenca < 0 ? "Falta" : "Sobra", Math.abs(c.diferenca), { f: 1 }); }
-    (c.movs || []).forEach((m, k) => { if (!k) l.push(fio); l.push({ e: U.hora(m.data) + " " + m.tipo, d: U.valor(m.valor) }); if (m.motivo) l.push({ t: "  " + m.motivo }); });
+    if (c.fechamento) { vale("Contado", c.contado, { f: 1 }); vale(c.diferenca < 0 ? "Falta" : c.diferenca > 0 ? "Sobra" : "Diferença", Math.abs(c.diferenca), { f: 1 }); }
+    (c.movs || []).map((m) => [U.hora(m.data) + " " + m.tipo, m.valor, m.motivo]).concat((r.contas || []).map((x) => [x.tipo === "Entrada" ? "Conta recebida" : "Conta paga", x.valor, x.descricao]))
+      .forEach((m, k) => { if (!k) l.push(fio); l.push({ e: m[0], d: U.valor(m[1]) }); if (m[2]) l.push({ t: "  " + m[2] }); });
     if (c.obs) l.push(fio, { t: "Obs.: " + c.obs });
     l.push(fio, { t: "Impresso em " + U.dataHora(U.agora()), c: 1 });
     return l;
