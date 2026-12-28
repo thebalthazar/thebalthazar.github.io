@@ -135,7 +135,8 @@
       const v = desc ? desc.ler() : (antes && antes.v) || 0, modo = desc ? desc.modo() : (antes && antes.modo) || "R$";
       const d = Math.min(total, Math.max(0, modo === "%" ? r2((total * v) / 100) : v));
       trocar(resumo, h("div", { class: "conta" }, h("span", null, "Desconto"), h("span", null, U.dinheiro(-d))), h("div", { class: "conta forte" }, h("span", null, "Total com desconto"), h("strong", null, U.dinheiro(total - d))),
-        h("p", { class: ["campo-ajuda", d > maximo && "campo-alerta"] }, d > maximo ? "Passa do limite da margem mínima." + (A.adm() ? "" : " A venda vai pedir a senha de um administrador.") : maximo > 0 ? "Até " + U.dinheiro(maximo) + " (" + U.pct((maximo / total) * 100) + ") respeita a margem mínima." : "Qualquer desconto aqui passa do limite da margem mínima."));
+        h("p", { class: ["campo-ajuda", d > maximo && "campo-alerta"] }, !A.adm() ? (d > maximo ? "Passa do limite. A venda vai pedir a senha de um administrador." : maximo > 0 ? "Até " + U.dinheiro(maximo) + " (" + U.pct((maximo / total) * 100) + ") você pode dar sem autorização." : "Qualquer desconto aqui precisa de autorização.")
+          : d > maximo ? "Passa do limite da margem mínima." : maximo > 0 ? "Até " + U.dinheiro(maximo) + " (" + U.pct((maximo / total) * 100) + ") respeita a margem mínima." : "Qualquer desconto aqui passa do limite da margem mínima."));
     };
     let desc = null;
     desc = campoDesconto((antes && antes.modo) || "%", (antes && antes.v) || null, () => mostrar());

@@ -319,3 +319,11 @@ test("Pix: exemplo do manual do BR Code (Banco Central)", () => {
   igual.ok(p.includes("6009Sao Paulo"));
   igual.ok(p.includes("0505A0042"));
 });
+
+test("textos: lista resumida, dia da semana por extenso", () => {
+  igual.equal(U.resumir([], 2), "");
+  igual.equal(U.resumir(["Pão"], 2), "Pão");
+  igual.equal(U.resumir(["Pão", "Café"], 2), "Pão e Café");
+  igual.equal(U.resumir(["Pão", "Café", "Leite", "Bolo"], 2), "Pão, Café e mais\u00a02"); // o número não vai sozinho para a linha de baixo
+  igual.deepEqual(["2026-12-27", "2026-12-28", "2027-01-02"].map(U.diaExtenso), ["domingo", "segunda-feira", "sábado"]);
+});

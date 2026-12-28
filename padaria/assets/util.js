@@ -120,7 +120,7 @@
     .replace(/[–—−]/g, "-").replace(/\u00a0/g, " ").replace(/[“”]/g, '"').replace(/[‘’]/g, "'").replace(/[^\x20-\x7e\n]/g, "?");
   const plural = (n, um, varios) => num(n) + " " + (n === 1 ? um : varios);
   /* "a, b e mais 3": os primeiros por extenso, o resto contado */
-  const resumir = (lista, n) => (lista.length > n ? lista.slice(0, n).join(", ") + " e mais " + (lista.length - n) : juntar(lista));
+  const resumir = (lista, n) => (lista.length > n ? lista.slice(0, n).join(", ") + " e mais\u00a0" + (lista.length - n) : juntar(lista));
   function juntar(lista) {
     if (lista.length <= 1) return lista.join("");
     return lista.slice(0, -1).join(", ") + " e " + lista[lista.length - 1];
