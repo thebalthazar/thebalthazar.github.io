@@ -738,8 +738,8 @@ const ACESSO = (function () {
     const por = function (acao, tipo, alvo, sobre, mudou) { r.push({ acao: acao, tipo: tipo, alvo: alvo || '', sobre: String(sobre || '').slice(0, 120), mudou: mudou || [] }); };
     switch (op.op) {
       case 'venda': {
-        const v = op.venda || {}, acao = v.liberada ? 'Vendeu abaixo da margem' : liberou ? 'Vendeu' : ''; // venda comum não entra no histórico, só a que alguém precisou autorizar
-        if (acao) por(acao, 'Venda', v.id, v.numero, so([['Desconto', v.desconto ? reais(v.desconto) : ''], ['Total', reais(v.total)]]));
+        const v = op.venda || {}, acao = v.liberada || v.semAutorizacao ? 'Vendeu abaixo da margem' : liberou ? 'Vendeu' : ''; // venda comum não entra no histórico, só a que alguém precisou autorizar
+        if (acao) por(acao, 'Venda', v.id, v.numero, so([['Desconto', v.desconto ? reais(v.desconto) : ''], ['Total', reais(v.total)], ['Autorização', v.semAutorizacao ? 'não houve' : '']]));
         break;
       }
       case 'cancelar': {
@@ -827,7 +827,7 @@ const ACESSO = (function () {
         break;
       }
       case 'importar':
-        if ((op.produtos || []).length || (op.financeiro || []).length) por('Enviou', 'Dados', '', 'O que havia no aparelho', so([['Produtos', (op.produtos || []).length || ''], ['Contas', (op.financeiro || []).length || '']]));
+        if (op.config || (op.produtos || []).length || (op.financeiro || []).length) por('Enviou', 'Dados', '', 'O que havia no aparelho', so([['Produtos', (op.produtos || []).length || ''], ['Contas', (op.financeiro || []).length || '']]));
         break;
       default: break;
     }

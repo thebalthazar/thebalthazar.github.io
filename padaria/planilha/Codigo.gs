@@ -580,6 +580,7 @@ function contexto_(ss) {
   c.agora = hora(0);
   c.folga = hora(3); // senha trocada pela própria pessoa: a antiga ainda assina por três dias, em aparelho sem internet
   c.antigo = hora(-15); // registro de quem perdeu o acesso só é aceito se chegar em até quinze dias
+  c.ontem = hora(-1);
   return c;
 }
 
@@ -785,8 +786,8 @@ const ACESSO = (function () {
     const por = function (acao, tipo, alvo, sobre, mudou) { r.push({ acao: acao, tipo: tipo, alvo: alvo || '', sobre: String(sobre || '').slice(0, 120), mudou: mudou || [] }); };
     switch (op.op) {
       case 'venda': {
-        const v = op.venda || {}, acao = v.liberada ? 'Vendeu abaixo da margem' : liberou ? 'Vendeu' : ''; // venda comum não entra no histórico, só a que alguém precisou autorizar
-        if (acao) por(acao, 'Venda', v.id, v.numero, so([['Desconto', v.desconto ? reais(v.desconto) : ''], ['Total', reais(v.total)]]));
+        const v = op.venda || {}, acao = v.liberada || v.semAutorizacao ? 'Vendeu abaixo da margem' : liberou ? 'Vendeu' : ''; // venda comum não entra no histórico, só a que alguém precisou autorizar
+        if (acao) por(acao, 'Venda', v.id, v.numero, so([['Desconto', v.desconto ? reais(v.desconto) : ''], ['Total', reais(v.total)], ['Autorização', v.semAutorizacao ? 'não houve' : '']]));
         break;
       }
       case 'cancelar': {
@@ -874,7 +875,7 @@ const ACESSO = (function () {
         break;
       }
       case 'importar':
-        if ((op.produtos || []).length || (op.financeiro || []).length) por('Enviou', 'Dados', '', 'O que havia no aparelho', so([['Produtos', (op.produtos || []).length || ''], ['Contas', (op.financeiro || []).length || '']]));
+        if (op.config || (op.produtos || []).length || (op.financeiro || []).length) por('Enviou', 'Dados', '', 'O que havia no aparelho', so([['Produtos', (op.produtos || []).length || ''], ['Contas', (op.financeiro || []).length || '']]));
         break;
       default: break;
     }
@@ -936,16 +937,52 @@ function olhar_(c) {
 /* Confere quem assinou e se pode, aplica, e deixa no histórico quem mudou o quê */
 function atender_(c, item) {
   const x = abrir_(c, item), op = x.op, g = olhar_(c);
+  c.reenvio = !!item.reenvio || op.op === 'importar' || !(op.em > c.ontem);
+  if (jaFeita_(c, op)) return;
   const recusa = ACESSO.permitido(op, x.quem, x.liberou, g);
   if (recusa) throw new Error(recusa);
+  if (op.op === 'venda') conferirMargem_(c, op.venda, x.quem, x.liberou);
   const notas = ACESSO.notar(op, g, !!x.liberou);
-  c.reenvio = !!item.reenvio || op.op === 'importar';
   executar_(c, op, x.quem, x.liberou);
   const q = x.quem || c.usuarios.porId[op.quem];
   notas.forEach(function (n, k) {
     c.registros.push({ doc: Object.assign({ id: 'r-' + op.id + (k ? '-' + k : ''), data: instante_(op.em) ? op.em : instante_(op.data) ? op.data : c.agora, quem: q ? q.id : '', nome: q ? q.nome : '' }, n,
       { mudou: n.mudou.slice(0, 60), liberou: x.liberou ? x.liberou.nome : '', aparelho: c.aparelho }) });
   });
+}
+
+/* Um registro assinado vale uma vez só. A assinatura continua certa para sempre, e quem guardasse uma cópia
+   poderia mandar de novo meses depois: religar o acesso de quem saiu, voltar um preço. Tudo que muda cadastro,
+   estoque, conta ou caixa fica em Alterações com a identificação do registro, e é lá que se confere. */
+function jaFeita_(c, op) {
+  if (op.op === 'venda') return !!op.venda && !!op.venda.id && jaExiste_(c, 'vendas', op.venda.id);
+  if (op.op === 'usuario.chave' || !op.id) return false; // esta só repete a senha que já vale
+  const l = op.op === 'lancamento' && op.novo ? op.lancamento || {} : {};
+  if (/^fiado:/.test(l.origem || '') && !l.pago && c.financeiro.porId[l.id]) return true; // nasceu com a venda, e por isso não está em Alterações
+  return jaExiste_(c, 'alteracoes', 'r-' + op.id, true);
+}
+
+/* O aparelho pede a senha de um administrador quando o desconto passa da margem. Se alguém mexer nele para
+   que não peça, a planilha percebe: refaz a conta com o preço e o custo que ela tem. A venda já aconteceu,
+   por isso entra, mas fica no histórico. A folga de dois pontos é para o preço ou o custo que mudou enquanto
+   o aparelho estava sem internet. */
+function conferirMargem_(c, v, quem, liberou) {
+  conferirVenda_(v);
+  delete v.semAutorizacao;
+  if (!quem || quem.perfil === ACESSO.ADMIN || liberou) return;
+  const geral = Number(c.config.valores.margemMinima) || 0, parte = v.total / (v.itens.reduce(function (s, i) { return s + i.total; }, 0) || 1);
+  let tabela = 0, liquido = 0, custo = 0, minimo = 0;
+  v.itens.forEach(function (i) {
+    const p = c.produtos.porId[i.p];
+    if (!p || p.custo == null) return;
+    const cheio = p.preco * i.qtd;
+    tabela += cheio;
+    liquido += i.total * parte;
+    custo += p.custo * i.qtd;
+    minimo += (p.margemMinima == null ? geral : p.margemMinima) * cheio;
+  });
+  if (!(tabela > 0) || liquido > tabela - 0.05) return; // cobrou o preço do cadastro
+  if (!(liquido > 0) || ((liquido - custo) / liquido) * 100 < minimo / tabela - 2) v.semAutorizacao = true;
 }
 
 /**
@@ -955,6 +992,7 @@ function atender_(c, item) {
 function abrir_(c, item) {
   if (!item || !item.id) throw new Error('Registro sem identificação.');
   const op = typeof item.t === 'string' ? JSON.parse(item.t) : item;
+  if (op.id !== item.id) throw new Error('Registro com a identificação trocada.');
   if (!c.usuarios.lista.length) return { op: op, quem: null, liberou: null }; // primeiro acesso: ainda não há com quem conferir
   const liberou = item.a ? assinou_(c, item.a, item.t, op.em, false) : null;
   if (liberou && (liberou.perfil !== ACESSO.ADMIN || !liberou.ativo)) throw new Error(liberou.nome + ' não é mais administrador.');
@@ -1007,13 +1045,11 @@ function conferirTamanho_(doc, nome) {
 function conferirVenda_(v) {
   if (!v || !v.id || !instante_(v.data)) throw new Error('Venda sem identificação ou data.');
   if (!Array.isArray(v.itens) || !v.itens.length || v.itens.length > 300) throw new Error('Venda sem itens.');
-  if (!isFinite(v.total) || !v.itens.every(function (i) { return isFinite(i.qtd) && isFinite(i.preco) && isFinite(i.total); })) throw new Error('Venda com valor inválido.');
+  if (!isFinite(v.total) || !(v.total >= 0) || !v.itens.every(function (i) { return i.qtd > 0 && isFinite(i.qtd) && isFinite(i.preco) && i.total >= 0 && isFinite(i.total); })) throw new Error('Venda com valor inválido.');
   conferirTamanho_(v, 'Venda');
 }
 function venda_(c, op, quem, liberou) {
   const v = op.venda;
-  conferirVenda_(v);
-  if (jaExiste_(c, 'vendas', v.id)) return;
   if (quem) { v.quem = quem.id; v.operador = quem.nome; }
   if (v.liberada && (liberou || quem)) v.liberadaPor = (liberou || quem).nome;
   v.itens.forEach(function (i) { moverSaldo_(c, i.p, -i.qtd, v.data); });
@@ -1044,7 +1080,7 @@ function cancelar_(c, op, quem, liberou) {
 /* A mesma conta de regras.js (aplicarEstoque), agora sobre o saldo que vale: o da planilha */
 function estoque_(c, op, quem) {
   const linhas = op.linhas || [];
-  if (!linhas.length || !instante_(op.data) || !linhas.every(function (l) { return l.id && l.p && isFinite(op.tipo === 'Contagem' || op.tipo === 'Saldo inicial' ? l.contado : l.qtd); })) {
+  if (!linhas.length || !instante_(op.data) || !linhas.every(function (l) { return l.id && l.p && (op.tipo === 'Contagem' || op.tipo === 'Saldo inicial' ? isFinite(l.contado) : l.qtd > 0 && isFinite(l.qtd)); })) {
     throw new Error('Movimento de estoque incompleto.');
   }
   if (linhas.map(function (l) { return jaExiste_(c, 'movimentos', l.id); }).some(Boolean)) return;
@@ -1119,6 +1155,7 @@ function lancamento_(c, l) {
 }
 function caixa_(c, x, quem) {
   if (!x || !x.id || !instante_(x.abertura) || (x.fechamento && !instante_(x.fechamento))) throw new Error('Caixa sem abertura.');
+  if (!(x.fundo >= 0) || (x.fechamento && !(x.contado >= 0)) || !(x.movs || []).every(function (m) { return (m.tipo === 'Sangria' || m.tipo === 'Suprimento') && m.valor > 0 && isFinite(m.valor); })) throw new Error('Caixa com valor inválido.');
   conferirTamanho_(x, 'Caixa');
   const atual = c.caixas.porId[x.id];
   if (quem) {
@@ -1186,16 +1223,17 @@ function importar_(c, op) {
   if (op.config) config_(c, op.config);
 }
 
-/* Segunda barreira contra venda repetida: a primeira é a lista do que o aparelho já entregou */
-function jaExiste_(c, aba, id) {
+/* Segunda barreira contra registro repetido: a primeira é a lista do que o aparelho já entregou. O que acabou
+   de ser feito está no fim da aba, e olhar só o fim basta. Reenvio e registro antigo pedem a aba inteira. */
+function jaExiste_(c, aba, id, inteira) {
   if (!c.gravados[aba]) {
     const t = cabecalho_(c.ss, aba);
-    const n = Math.min(300, Math.max(0, t.ultima - 1));
+    const n = Math.min(2000, Math.max(0, t.ultima - 1));
     c.gravados[aba] = { t: t, tudo: n === t.ultima - 1, ids: {} };
     if (n) t.sh.getRange(t.ultima - n + 1, t.pos._id + 1, n, 1).getValues().forEach(function (l) { c.gravados[aba].ids[l[0]] = true; });
   }
   const v = c.gravados[aba];
-  if (c.reenvio && !v.tudo) {
+  if ((c.reenvio || inteira) && !v.tudo) {
     coluna_(v.t, '_id').forEach(function (x) { v.ids[x] = true; });
     v.tudo = true;
   }

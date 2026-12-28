@@ -425,5 +425,29 @@ test("o que foi feito antes de haver equipe vai para a planilha na frente do pri
   a.rede = "boa";
   await a.S.agora();
   igual.deepEqual(a.D.problemas, []);
-  igual.deepEqual(m.historico().map((x) => x.slice(0, 5)), [["", "Criou", "Produto", "Pão", "Preço: R$ 1,00"], ["Carlos", "Criou", "Usuário", "Carlos", "Usuário: carlos; Perfil: Administrador"], ["Carlos", "Mudou", "Produto", "Pão", "Preço: R$ 1,00 → R$ 2,00"]]);
+  igual.deepEqual(m.historico().map((x) => x.slice(0, 5)), [["", "Enviou", "Dados", "O que havia no aparelho", ""], ["", "Criou", "Produto", "Pão", "Preço: R$ 1,00"], ["Carlos", "Criou", "Usuário", "Carlos", "Usuário: carlos; Perfil: Administrador"], ["Carlos", "Mudou", "Produto", "Pão", "Preço: R$ 1,00 → R$ 2,00"]]);
+});
+
+test("salvar sem mudar nada não gera registro nem aparece no histórico", async () => {
+  const m = mundo(), a = await m.novo("Balcão");
+  await a.C.criarPrimeiro({ padaria: "Padaria da Praça", nome: "Carlos", login: "carlos", senha: "forno-quente" });
+  await m.conectar(a);
+  await a.D.salvarProduto(null, { nome: "Pão", preco: 1 });
+  await a.S.agora();
+  const antes = m.historico().length, pao = produto(a, "Pão"), e = a.D.est;
+  a.rede = "fora";
+  await a.D.configurar({ nome: "Padaria da Praça", margemMinima: 30, endereco: "" });
+  await a.D.trocarLista("formas", JSON.parse(JSON.stringify(e.formas)));
+  await a.D.trocarLista("categorias", JSON.parse(JSON.stringify(e.categorias)));
+  await a.D.salvarProduto(pao.id, { nome: "Pão", preco: 1 });
+  await a.C.mudarUsuario(a.D.sessao.id, { nome: "Carlos", login: "carlos" });
+  igual.equal(a.D.fila.length, 0);
+  /* e do que mudou, só vai o que mudou */
+  await a.D.configurar({ nome: "Padaria da Praça", margemMinima: 35, endereco: "" });
+  igual.deepEqual(a.D.fila.map((f) => f.op.campos), [{ margemMinima: 35 }]);
+  a.rede = "boa";
+  await a.S.agora();
+  igual.deepEqual(m.historico().slice(antes).map((x) => x.slice(0, 5)), [["Carlos", "Mudou", "Ajustes", "", "Margem mínima: 30% → 35%"]]);
+  /* todo ajuste tem nome no histórico: o que ficasse de fora mudaria sem deixar rastro, e nem sairia do aparelho */
+  igual.deepEqual(Object.keys(R.CONFIG_PADRAO).sort(), R.ACESSO.CAMPOS.config.map((c) => c[0]).sort());
 });

@@ -245,6 +245,67 @@ test("resposta perdida: o reenvio não desfaz o que outra pessoa mudou nesse mei
   igual.deepEqual(m.historico().slice(-2).map((l) => l[4]), ["Preço: R$ 1,00 → R$ 2,00", "Preço: R$ 2,00 → R$ 3,00"]);
 });
 
+test("registro assinado vale uma vez só: cópia reenviada depois não refaz nada", async () => {
+  const m = await equipe(), outro = { aparelho: { id: "a9", nome: "Emprestado" } };
+  const usuario = (ativo) => assinada(m.carlos, { op: "usuario", alvo: "u2", campos: { ativo }, de: { nome: "Ana", ativo: !ativo } });
+  const preco = (v, de) => assinada(m.carlos, produto("p1", { preco: v }, { de: { nome: "Pão", preco: de } }));
+  const compra = assinada(m.carlos, { op: "estoque", tipo: "Compra", data: AGORA, linhas: [{ id: "c1", p: "p1", qtd: 10, custo: 0.4 }] });
+  const fiado = assinada(m.carlos, { op: "lancamento", novo: true, lancamento: { id: "f1", tipo: "Entrada", valor: 50, descricao: "Fiado de Rui", origem: "fiado:v1", vencimento: "2026-12-20", pago: false } });
+  const volta = usuario(true), barato = preco(0.5, 1), feitos = [usuario(false), volta, barato, compra, fiado];
+  igual.deepEqual(m.pedir(feitos).recusadas, []);
+  /* depois disso Ana sai, o preço sobe, o fiado é recebido e o movimento continua, com muito mais registros do que a planilha guarda por aparelho */
+  igual.deepEqual(m.pedir([usuario(false), preco(3, 0.5), assinada(m.carlos, { op: "lancamento", lancamento: { id: "f1", tipo: "Entrada", valor: 50, descricao: "Fiado de Rui", origem: "fiado:v1", vencimento: "2026-12-20", pago: true, pagoEm: "2026-12-10" } })]).recusadas, []);
+  igual.deepEqual(m.pedir(Array.from({ length: 350 }, (_, k) => assinada(m.carlos, { op: "estoque", tipo: "Produção", data: AGORA, linhas: [{ id: "x" + k, p: "p1", qtd: 1 }] }))).recusadas, []);
+  const estado = () => [m.usuario("u2").ativo, m.s.linhas("Produtos")[0]["Preço"], m.s.linhas("Produtos")[0].Estoque, m.s.linhas("Financeiro")[0]["Situação"], m.historico().length], antes = estado();
+  igual.deepEqual(antes.slice(0, 4), [false, 3, 360, "Pago"]);
+  feitos.slice(1).forEach((x) => {
+    igual.deepEqual(m.pedir([x], outro).feitas, [x.id]); // para quem só perdeu a resposta, conta como entregue
+    igual.deepEqual(estado(), antes, "reenvio de " + x.t);
+    igual.match(m.pedir([Object.assign({}, x, { id: "disfarce" + x.id })], outro).recusadas[0].motivo, /identificação/);
+    igual.deepEqual(estado(), antes, "reenvio disfarçado de " + x.t);
+  });
+});
+
+test("venda antiga reenviada não entra de novo, mesmo longe do fim da aba", async () => {
+  const m = await equipe(), dia = (k) => "2026-12-0" + (1 + (k % 9)) + "T10:00:00";
+  const velha = assinada(m.ana, { op: "venda", venda: venda("v1", { data: "2026-12-08T10:00:00" }), em: "2026-12-08T10:00:00" });
+  igual.deepEqual(m.pedir([velha]).recusadas, []);
+  igual.deepEqual(m.pedir([assinada(m.carlos, { op: "importar", vendas: Array.from({ length: 2300 }, (_, k) => venda("i" + k, { data: dia(k) })) })]).recusadas, []);
+  igual.equal(m.s.linhas("Vendas").length, 2301);
+  igual.deepEqual(m.pedir([velha], { aparelho: { id: "a9", nome: "Emprestado" } }).feitas, [velha.id]);
+  igual.equal(m.s.linhas("Vendas").length, 2301);
+});
+
+test("desconto abaixo da margem que o aparelho não avisou: a planilha refaz a conta e deixa no histórico", async () => {
+  const m = await equipe(), p2 = [{ p: "p2", nome: "Leite", un: "un", preco: 5, custo: 4.5, qtd: 2 }];
+  igual.deepEqual(m.pedir([assinada(m.carlos, produto("p2", { codigo: "2", nome: "Leite", preco: 5, custo: 4.5 }, { novo: true }))]).recusadas, []);
+  const vende = (id, extra, quem, lib) => assinada(quem || m.ana, { op: "venda", venda: venda(id, extra) }, lib), pix = (v) => [{ forma: "Pix", tipo: "Pix", valor: v, taxa: 0, recebe: "2026-12-10" }], antes = m.historico().length;
+  const mudas = [vende("v1", { desconto: 1.9, pagamentos: pix(1.1) }), // calou o aviso
+    vende("v2", { itens: [{ p: "p1", nome: "Pão", un: "un", preco: 0.3, custo: 0.01, qtd: 3 }], pagamentos: pix(0.9) })]; // inventou preço e custo
+  const certas = [vende("v3", { desconto: 0.5, pagamentos: pix(2.5) }), // desconto dentro da margem
+    vende("v4", { itens: p2, pagamentos: pix(10) }), // preço do cadastro já abaixo do mínimo: é escolha de quem administra
+    vende("v5", { desconto: 1.9, pagamentos: pix(1.1), liberada: true }, m.ana, m.carlos), vende("v6", { desconto: 1.9, pagamentos: pix(1.1), liberada: true }, m.carlos)];
+  igual.deepEqual(m.pedir(mudas.concat(certas)).recusadas, []);
+  igual.deepEqual(m.pedir(mudas.map((x) => Object.assign({ reenvio: true }, x)), { aparelho: { id: "a9", nome: "Outro" } }).recusadas, []); // reenvio não repete o registro
+  igual.deepEqual(m.historico().slice(antes), [["Ana", "Vendeu abaixo da margem", "Venda", "A-v1", "Desconto: R$ 1,90; Total: R$ 1,10; Autorização: não houve", ""], ["Ana", "Vendeu abaixo da margem", "Venda", "A-v2", "Total: R$ 0,90; Autorização: não houve", ""],
+    ["Ana", "Vendeu abaixo da margem", "Venda", "A-v5", "Desconto: R$ 1,90; Total: R$ 1,10", "Carlos"], ["Carlos", "Vendeu abaixo da margem", "Venda", "A-v6", "Desconto: R$ 1,90; Total: R$ 1,10", ""]]);
+  igual.deepEqual(m.pedir().vendas.filter((v) => v.semAutorizacao).map((v) => v.id), ["v1", "v2"]);
+});
+
+test("quantidade e valor negativos não passam: seriam estorno ou acerto de estoque sem autorização", async () => {
+  const m = await equipe(), nega = (op) => igual.match(m.pedir([assinada(m.ana, op)]).recusadas[0].motivo, /inválido|incompleto/, JSON.stringify(op).slice(0, 120));
+  nega({ op: "estoque", tipo: "Perda", data: AGORA, linhas: [{ id: "m1", p: "p1", qtd: -5 }] });
+  nega({ op: "estoque", tipo: "Produção", data: AGORA, linhas: [{ id: "m2", p: "p1", qtd: 0 }] });
+  const v = venda("v1");
+  nega({ op: "venda", venda: Object.assign({}, v, { itens: [Object.assign({}, v.itens[0], { qtd: -3, total: -3 })], total: -3 }) });
+  const caixa = (extra) => ({ op: "caixa", faz: "abrir", caixa: Object.assign({ id: "cx1", abertura: AGORA, fundo: 100, aparelhoId: "a1", aparelho: "Balcão", movs: [] }, extra) });
+  nega(caixa({ fundo: -1 }));
+  nega(caixa({ movs: [{ tipo: "Sangria", valor: -50, data: AGORA }] }));
+  nega(caixa({ movs: [{ tipo: "Ajuste", valor: 50, data: AGORA }] }));
+  igual.deepEqual(m.pedir([assinada(m.ana, caixa({ movs: [{ tipo: "Sangria", valor: 50, data: AGORA }] }))]).recusadas, []);
+  igual.deepEqual([m.s.linhas("Vendas").length, m.s.linhas("Movimentos").length], [0, 0]);
+});
+
 test("queda do Google em qualquer ponto: nada se perde nem se repete no histórico", async () => {
   const roteiro = async (falha) => {
     const m = await equipe();

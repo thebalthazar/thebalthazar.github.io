@@ -421,8 +421,14 @@
       return lista;
     });
     D.excluirLancamento = (id) => D.executar([{ op: "lancamento.excluir", alvo: id }]);
-    D.configurar = (campos) => D.executar([{ op: "config", campos }]);
-    D.trocarLista = (qual, lista) => D.executar([{ op: qual, lista }]);
+    /* Aqui também só vai o que mudou. Registro que não muda nada não sai daqui: ele não apareceria no
+       histórico, e é pelo histórico que a planilha sabe o que já foi feito. */
+    D.configurar = (campos) => D.executar(() => {
+      const muda = {};
+      Object.keys(campos).forEach((k) => { if (campos[k] !== D.est.config[k]) muda[k] = campos[k]; });
+      return Object.keys(muda).length ? [{ op: "config", campos: muda }] : [];
+    });
+    D.trocarLista = (qual, lista) => D.executar(() => (ACESSO.compararListas(ACESSO.fotoLista(qual, D.est[qual]), ACESSO.fotoLista(qual, lista)).length ? [{ op: qual, lista }] : []));
 
     /* ---------------- conversa com a planilha ---------------- */
 

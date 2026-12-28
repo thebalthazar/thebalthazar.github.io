@@ -75,7 +75,7 @@ Cada produto tem a própria unidade de venda: `un`, `kg` ou outra. Para vender p
 
 Cada aparelho guarda uma cópia completa dos dados e registra tudo como uma lista de operações (venda, cancelamento, movimento de estoque, conta). Com internet, a lista vai para o script da planilha (`planilha/Codigo.gs`), que aplica cada operação uma única vez e devolve o que os outros fizeram. Sem internet, a lista espera. O script roda na conta Google dona da planilha, dentro do limite gratuito.
 
-Depois que existe um administrador, cada operação vai assinada por quem fez. O script confere a assinatura e o perfil, e recusa o que a pessoa não pode fazer, mesmo que o aparelho tenha sido adulterado. Senhas nunca vão para a planilha: ela guarda só o necessário para conferir a assinatura.
+Depois que existe um administrador, cada operação vai assinada por quem fez. O script confere a assinatura e o perfil, e recusa o que a pessoa não pode fazer, mesmo que o aparelho tenha sido adulterado. Cada registro vale uma vez só: uma cópia reenviada depois não muda nada. O único caso em que a planilha aceita e marca, em vez de recusar, é o desconto abaixo da margem que o aparelho não avisou: a venda já aconteceu, então entra, e o histórico mostra que não houve autorização. Senhas nunca vão para a planilha: ela guarda só o necessário para conferir a assinatura.
 
 Cada aparelho tem o próprio caixa e uma letra na numeração das vendas (A-0001, B-0001), por isso dois podem vender ao mesmo tempo sem repetir número.
 

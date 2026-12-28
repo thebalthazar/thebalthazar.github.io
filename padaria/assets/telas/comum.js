@@ -75,6 +75,7 @@
           v.pagamentos.map((p) => linha(p.forma + (p.cliente ? " de " + p.cliente : ""), U.dinheiro(p.valor))),
           v.troco > 0 && linha("Troco para " + U.dinheiro(v.recebido), U.dinheiro(v.troco)),
           A.adm() && v.total > v.semCusto && linha("Lucro bruto", U.dinheiro(U.r2(v.total - v.semCusto - v.custo)) + " (" + U.pct(R.margem(v.total - v.semCusto, v.custo)) + ")", "fraco"),
+          v.semAutorizacao && linha("Abaixo da margem", "sem autorização", "negativo"),
           v.liberada && linha("Abaixo da margem", "autorizada" + (v.liberadaPor ? " por " + v.liberadaPor : ""), "fraco"))),
       acoes: [!cancelada && { texto: "Cancelar venda", icone: "undo-2", valor: "cancelar" }, { texto: "Imprimir", icone: "printer", valor: "imprimir" }, { texto: "Fechar", principal: true, valor: "" }].filter(Boolean),
     });
