@@ -198,7 +198,7 @@ const ABAS = {
       col_('ativa', 'Ativa', 80, 'texto', { lista: SIM_NAO }),
     ],
     inicial: [['Dinheiro', 'Dinheiro', 0, 0, 'Sim'], ['Pix', 'Pix', 0, 0, 'Sim'], ['Débito', 'Cartão', 0, 1, 'Sim'], ['Crédito', 'Cartão', 0, 30, 'Sim'],
-      ['Vale-refeição', 'Vale', 0, 30, 'Sim'], ['Fiado', 'Fiado', 0, 0, 'Sim']],
+      ['Vale-refeição', 'Vale', 0, 30, 'Sim'], ['Fiado', 'Fiado', 0, 30, 'Sim']],
   },
   categorias: {
     nome: 'Categorias', cor: '#c4620e',

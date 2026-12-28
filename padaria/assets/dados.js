@@ -273,6 +273,25 @@
       const l = D.est.financeiro.get(id), caixa = d.forma === "Dinheiro" && d.doCaixa ? D.caixaAberto() : null;
       return [{ op: "lancamento", lancamento: Object.assign({}, l, { pago: true, pagoEm: d.pagoEm || hoje(), forma: d.forma || "", caixa: caixa ? caixa.id : "" }) }];
     });
+    /* Fiado pago aos poucos: o valor quita as contas mais antigas e divide a última */
+    D.receberFiado = (ids, valor, d) => D.executar(() => {
+      const caixa = d.forma === "Dinheiro" && d.doCaixa ? D.caixaAberto() : null;
+      const pago = { pago: true, pagoEm: d.pagoEm || hoje(), forma: d.forma || "", caixa: caixa ? caixa.id : "" };
+      const abertas = ids.map((id) => D.est.financeiro.get(id)).filter((l) => l && !l.pago).sort((a, b) => (a.vencimento < b.vencimento ? -1 : a.vencimento > b.vencimento ? 1 : 0));
+      let resta = Math.round(r2(valor) * 100);
+      if (!(resta > 0)) throw new Error("Informe o valor recebido.");
+      const lista = [];
+      abertas.forEach((l) => {
+        if (resta <= 0) return;
+        const total = Math.round(l.valor * 100), parte = Math.min(resta, total);
+        resta -= parte;
+        if (parte === total) { lista.push({ op: "lancamento", lancamento: Object.assign({}, l, pago) }); return; }
+        lista.push({ op: "lancamento", lancamento: Object.assign({}, l, pago, { id: U.novoId("f"), valor: parte / 100, obs: "Parte de " + U.dinheiro(l.valor) }) },
+          { op: "lancamento", lancamento: Object.assign({}, l, { valor: (total - parte) / 100 }) });
+      });
+      if (resta > 0) throw new Error("O valor é maior que o fiado em aberto.");
+      return lista;
+    });
     D.excluirLancamento = (id) => D.executar([{ op: "lancamento.excluir", alvo: id }]);
     D.configurar = (campos) => D.executar([{ op: "config", campos }]);
     D.trocarLista = (qual, lista) => D.executar([{ op: qual, lista }]);

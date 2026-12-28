@@ -77,6 +77,26 @@ test("fiado já recebido: cancelar registra a devolução, e o caixa fecha certo
   igual.equal(d.resultado, 0);
 });
 
+test("fiado pago aos poucos: quita o mais antigo, divide o seguinte e o cancelamento devolve só o que entrou", async () => {
+  const { D, leite, item } = await comProdutos();
+  await D.abrirCaixa(0);
+  const v1 = await D.vender({ itens: [item(leite, 2)], pagamentos: [paga("Fiado", 12, "Zé")] });
+  const v2 = await D.vender({ itens: [item(leite, 5)], pagamentos: [paga("Fiado", 30, "Zé")] });
+  const de = (v) => financeiro(D).filter((l) => l.origem === "fiado:" + v.id);
+  await D.lancar(Object.assign({}, de(v2)[0], { vencimento: U.somaDias(U.hoje(), 40) }));
+  const ids = financeiro(D).map((l) => l.id);
+  await igual.rejects(D.receberFiado(ids, 42.01, { forma: "Pix" }), /maior que o fiado/);
+  await igual.rejects(D.receberFiado(ids, 0, { forma: "Pix" }), /Informe/);
+  await D.receberFiado(ids, 20.1, { forma: "Dinheiro", doCaixa: true });
+  igual.deepEqual(de(v1).map((l) => [l.valor, l.pago]), [[12, true]]);
+  igual.deepEqual(de(v2).map((l) => [l.valor, l.pago]).sort(), [[21.9, false], [8.1, true]].sort());
+  igual.equal((await D.resumoCaixa(D.caixaAberto())).esperado, 20.1);
+  await D.cancelarVenda(v2.id);
+  igual.equal((await D.resumoCaixa(D.caixaAberto())).esperado, 12);
+  igual.equal(U.r2(U.soma(financeiro(D).filter((l) => l.pago), (l) => (l.tipo === "Entrada" ? l.valor : -l.valor))), 12);
+  igual.equal(financeiro(D).filter((l) => !l.pago).length, 0);
+});
+
 test("venda de caixa já fechado, cancelada depois, sai da gaveta de agora", async () => {
   const { D, leite, item } = await comProdutos();
   await D.abrirCaixa(50);

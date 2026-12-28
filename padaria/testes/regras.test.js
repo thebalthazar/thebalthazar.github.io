@@ -40,6 +40,17 @@ test("números digitados no padrão brasileiro", () => {
   igual.equal(U.lerNumero(""), null);
 });
 
+test("peso digitado: gramas sem vírgula, quilos com vírgula", () => {
+  igual.equal(U.lerPeso("512"), 0.512);
+  igual.equal(U.lerPeso("1250"), 1.25);
+  igual.equal(U.lerPeso("0,512"), 0.512);
+  igual.equal(U.lerPeso("1.250"), 1.25);
+  igual.equal(U.lerPeso("50"), 0.05);
+  igual.equal(U.lerPeso("2"), 2);
+  igual.equal(U.lerPeso("2,"), 2);
+  igual.equal(U.lerPeso(""), null);
+});
+
 test("datas: virada de mês, ano bissexto e horário de verão não deslocam o dia", () => {
   igual.equal(U.somaDias("2026-12-31", 1), "2027-01-01");
   igual.equal(U.somaDias("2028-02-28", 1), "2028-02-29");

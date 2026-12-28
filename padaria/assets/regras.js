@@ -16,7 +16,7 @@
     { nome: "Débito", tipo: "Cartão", taxa: 0, prazo: 1, ativa: true },
     { nome: "Crédito", tipo: "Cartão", taxa: 0, prazo: 30, ativa: true },
     { nome: "Vale-refeição", tipo: "Vale", taxa: 0, prazo: 30, ativa: true },
-    { nome: "Fiado", tipo: "Fiado", taxa: 0, prazo: 0, ativa: true },
+    { nome: "Fiado", tipo: "Fiado", taxa: 0, prazo: 30, ativa: true },
   ];
 
   /* "resultado" diz se a categoria entra no lucro. Compra de mercadoria não entra,

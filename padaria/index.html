@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://script.google.com https://script.googleusercontent.com; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Padaria</title>
+<meta name="description" content="Registro de vendas, estoque, margem e caixa para padaria. Funciona sem internet, no Windows e no Android, com os dados em uma planilha do Google Drive.">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#2a1a12">
+<link rel="icon" href="assets/icones/icone.svg" type="image/svg+xml">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="assets/icones/icone-192.png">
+<link rel="stylesheet" href="assets/fontes.css">
+<link rel="stylesheet" href="assets/estilo.css">
+</head>
+<body class="sem-menu">
+<div id="app">
+  <nav id="trilho" class="trilho" aria-label="Menu"></nav>
+  <div id="faixa" class="faixa" role="status" hidden></div>
+  <main id="tela" tabindex="-1"></main>
+</div>
+<div id="impressao" aria-hidden="true"></div>
+<noscript><p>A Padaria precisa de JavaScript ativado no navegador.</p></noscript>
+
+<script src="assets/util.js"></script>
+<script src="assets/regras.js"></script>
+<script src="assets/banco.js"></script>
+<script src="assets/dados.js"></script>
+<script src="assets/sincronia.js"></script>
+<script src="assets/icones.js"></script>
+<script src="assets/ui.js"></script>
+<script src="assets/graficos.js"></script>
+<script src="assets/qrcode.js"></script>
+<script src="assets/impressao.js"></script>
+<script src="assets/exemplo.js"></script>
+<script src="assets/telas/comum.js"></script>
+<script src="assets/telas/vender.js"></script>
+<script src="assets/telas/caixa.js"></script>
+<script src="assets/telas/produtos.js"></script>
+<script src="assets/telas/estoque.js"></script>
+<script src="assets/telas/financeiro.js"></script>
+<script src="assets/telas/relatorios.js"></script>
+<script src="assets/telas/ajustes.js"></script>
+<script src="assets/app.js"></script>
+</body>
+</html>

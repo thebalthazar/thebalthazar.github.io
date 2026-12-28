@@ -27,8 +27,9 @@
   const num = (v, casas) => formato(casas || 0, casas || 0).format(arred(v, casas || 0));
   const valor = (v) => num(v, 2);
   const dinheiro = (v) => (r2(v) < 0 ? "−" : "") + "R$\u00a0" + num(Math.abs(r2(v)), 2);
-  const custoTxt = (v) => (v == null ? "sem custo" : "R$\u00a0" + formato(2, 4).format(r4(v)));
-  const pct = (v, casas) => (v == null || !isFinite(v) ? "–" : num(v, casas == null ? 1 : casas) + "%");
+  /* Custo de centavos aparece com até 4 casas; de R$ 1 para cima, as casas a mais só atrapalham */
+  const custoTxt = (v) => (v == null ? "sem custo" : "R$\u00a0" + formato(2, v < 1 ? 4 : 2).format(r4(v)));
+  const pct = (v, casas) => (v == null || !isFinite(v) ? "–" : num(v, casas == null ? 1 : casas).replace("-", "−") + "%");
   /* Valor curto para eixos e cartões: R$ 12,4 mil */
   function curto(v) {
     const a = Math.abs(v);
@@ -40,10 +41,14 @@
 
   const FRACIONADAS = ["kg", "g", "l", "ml", "m"];
   const fracionada = (un) => FRACIONADAS.indexOf(String(un || "").toLowerCase()) >= 0;
+  const unidade = (v, un) => (/^\p{L}{4,}[aeiou]$/iu.test(un) && Math.abs(v) !== 1 ? un + "s" : un); // 1 fatia, 2 fatias
+  /* Peso com as três casas da balança */
   function qtd(v, un) {
-    const kg = String(un || "").toLowerCase() === "kg" || String(un || "").toLowerCase() === "l";
-    return (kg ? formato(3, 3) : formato(0, 3)).format(r3(v)) + (un ? "\u00a0" + un : "");
+    const kg = /^(kg|l)$/i.test(un || "");
+    return (kg ? formato(3, 3) : formato(0, 3)).format(r3(v)) + (un ? "\u00a0" + unidade(v, un) : "");
   }
+  /* Para saldo e listas: 28 kg em vez de 28,000 kg */
+  const saldo = (v, un) => formato(0, 3).format(r3(v)) + (un ? "\u00a0" + unidade(v, un) : "");
 
   /* Lê o que a pessoa digitou: "R$ 1.234,56", "12,5", "12.5".
      Com { peso: true }, um ponto sozinho é sempre decimal ("1.250" kg é 1,250). */
@@ -55,6 +60,14 @@
     else if (!(op && op.peso) && /^-?[1-9]\d{0,2}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, "");
     const v = Number(s);
     return isFinite(v) ? v : null;
+  }
+
+  /* Peso digitado no teclado: "0,512" e "1.250" são quilos; "512" sem vírgula são gramas,
+     porque é assim que se fala no balcão. Até 49 sem vírgula ainda são quilos. */
+  function lerPeso(txt) {
+    const v = lerNumero(txt, { peso: true });
+    if (v == null) return null;
+    return /[.,]/.test(String(txt)) || v < 50 ? v : v / 1000;
   }
 
   /* ---------------- datas (sempre texto local, sem fuso) ---------------- */
@@ -146,7 +159,7 @@
   }
 
   P.util = {
-    arred, r2, r3, r4, soma, num, valor, dinheiro, custoTxt, pct, curto, qtd, fracionada, lerNumero,
+    arred, r2, r3, r4, soma, num, valor, dinheiro, custoTxt, pct, curto, unidade, qtd, saldo, fracionada, lerNumero, lerPeso,
     agora, hoje, dia, objData, somaDias, somaMeses, diasEntre, semana, inicioMes, fimMes, dataBR, dataCurta, hora, dataHora,
     DIAS, DIAS_PL, MESES, mesExtenso, normalizar, semAcento, plural, juntar, aleatorio, novoId, csv, embaralhar,
   };
