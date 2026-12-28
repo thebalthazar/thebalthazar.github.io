@@ -148,9 +148,10 @@ function criarPlanilha(op) {
     return s;
   }
 
+  const ident = op.ident || "planilha-1";
   const pasta = {
     abas: [new Aba("Página1")], local: op.localidade || "en_US",
-    getId: () => "planilha-1", getName: () => "Padaria (teste)", getUrl: () => "https://docs.google.com/spreadsheets/d/planilha-1/edit",
+    getId: () => ident, getName: () => "Padaria (teste)", getUrl: () => "https://docs.google.com/spreadsheets/d/" + ident + "/edit",
     getSpreadsheetTimeZone: () => sim.fuso, setSpreadsheetTimeZone(f) { sim.fuso = f; }, getSpreadsheetLocale() { return this.local; }, setSpreadsheetLocale(l) { this.local = l; },
     getSheets() { return this.abas.slice(); }, getSheetByName(n) { return this.abas.find((a) => a.nome === n) || null; },
     insertSheet(n, k) { if (this.getSheetByName(n)) throw new Error("Já existe a aba " + n); const a = new Aba(n); this.abas.splice(k === undefined ? this.abas.length : k, 0, a); return a; },
@@ -158,29 +159,34 @@ function criarPlanilha(op) {
     toast(m) { sim.avisos.push(m); },
   };
 
-  const ctx = {
-    Date: Data, JSON, Math, Object, Array, String, Number, isFinite, isNaN, Error, console, Utilities,
-    SpreadsheetApp: {
-      getActiveSpreadsheet: () => pasta, openById: (id) => { if (id !== "planilha-1") throw new Error("id"); return pasta; }, flush() {},
-      newDataValidation: () => ({ requireValueInList(l) { if (!l.length) throw new Error("lista"); return this; }, setAllowInvalid() { return this; }, build() { return {}; } }),
-      getUi: () => ({ ButtonSet: { OK: 1 }, createMenu: () => ({ addItem() { return this; }, addToUi() {} }), alert: (t, m) => { sim.avisos.push(m); } }),
-    },
-    PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => (k in sim.propriedades ? sim.propriedades[k] : null), getProperties: () => Object.assign({}, sim.propriedades), deleteProperty(k) { passo(); delete sim.propriedades[k]; return this; }, setProperty(k, v) { passo(); if (typeof v !== "string") throw new Error("propriedade " + k); if (v.length > 9216) throw new Error("Propriedade grande demais: " + k); sim.propriedades[k] = v; return this; } }) },
-    LockService: { getScriptLock: () => ({ tryLock: () => !sim.ocupada, releaseLock() {} }) },
-    ScriptApp: { getService: () => ({ getUrl: () => (sim.publicada ? "https://script.google.com/macros/s/TESTE/exec" : null) }) },
-    ContentService: { MimeType: { JSON: "json" }, createTextOutput: (t) => ({ t, setMimeType() { return this; }, getContent() { return this.t; } }) },
-  };
-  vm.createContext(ctx);
-  let codigo = op.codigo || fs.readFileSync(path.join(__dirname, "../planilha/Codigo.gs"), "utf8");
-  if (op.chave !== null && !op.codigo) codigo = codigo.replace("const CHAVE = 'TROQUE-ESTA-CHAVE'", "const CHAVE = '" + (op.chave || "chave-de-teste") + "'");
-  vm.runInContext(codigo, ctx, { filename: "Codigo.gs" });
+  let ctx;
+  /* Publicar de novo troca o código e mantém as abas e as propriedades, como no Google */
+  sim.publicar = (codigo) => {
+    ctx = {
+      Date: Data, JSON, Math, Object, Array, String, Number, isFinite, isNaN, Error, console, Utilities,
+      SpreadsheetApp: {
+        getActiveSpreadsheet: () => pasta, openById: (id) => { if (id !== ident) throw new Error("id"); return pasta; }, flush() {},
+        newDataValidation: () => ({ requireValueInList(l) { if (!l.length) throw new Error("lista"); return this; }, setAllowInvalid() { return this; }, build() { return {}; } }),
+        getUi: () => ({ ButtonSet: { OK: 1 }, createMenu: () => ({ addItem() { return this; }, addToUi() {} }), alert: (t, m) => { sim.avisos.push(m); } }),
+      },
+      PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => (k in sim.propriedades ? sim.propriedades[k] : null), getProperties: () => Object.assign({}, sim.propriedades), deleteProperty(k) { passo(); delete sim.propriedades[k]; return this; }, setProperty(k, v) { passo(); if (typeof v !== "string") throw new Error("propriedade " + k); if (v.length > 9216) throw new Error("Propriedade grande demais: " + k); sim.propriedades[k] = v; return this; } }) },
+      LockService: { getScriptLock: () => ({ tryLock: () => !sim.ocupada, releaseLock() {} }) },
+      ScriptApp: { getService: () => ({ getUrl: () => (sim.publicada ? "https://script.google.com/macros/s/TESTE/exec" : null) }) },
+      ContentService: { MimeType: { JSON: "json" }, createTextOutput: (t) => ({ t, setMimeType() { return this; }, getContent() { return this.t; } }) },
+    };
+    vm.createContext(ctx);
+    vm.runInContext(codigo, ctx, { filename: "Codigo.gs" });
 
-  /* gancho: o que a pessoa faz na planilha entre a leitura e a gravação do script */
-  const gravar = ctx.gravar_;
-  ctx.gravar_ = function () { const f = sim.entre; sim.entre = null; if (f) f(); return gravar.apply(null, arguments); };
+    /* gancho: o que a pessoa faz na planilha entre a leitura e a gravação do script */
+    const gravar = ctx.gravar_;
+    ctx.gravar_ = function () { const f = sim.entre; sim.entre = null; if (f) f(); return gravar.apply(null, arguments); };
+    sim.script = ctx;
+  };
+  const original = fs.readFileSync(path.join(__dirname, "../planilha/Codigo.gs"), "utf8");
+  sim.comChave = (chave) => original.replace("const CHAVE = 'TROQUE-ESTA-CHAVE'", "const CHAVE = '" + chave + "'");
+  sim.publicar(op.codigo || (op.chave === null ? original : sim.comChave(op.chave || "chave-de-teste")));
 
   sim.pasta = pasta;
-  sim.script = ctx;
   sim.instalar = () => ctx.instalar();
   sim.copia = () => JSON.stringify({ abas: pasta.abas.map((a) => [a.nome, a.dados.slice(0, a.getLastRow()).map((l) => Array.from(l, (v) => (v === undefined ? "" : v)))]), p: sim.propriedades });
   /* como na rede: texto vai, texto volta */

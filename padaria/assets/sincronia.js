@@ -49,7 +49,7 @@
       try { j = JSON.parse(txt); } catch (e) {
         throw falha("resposta", /accounts\.google|ServiceLogin/.test(txt) ? "O Google pediu login. Na implantação, “Quem pode acessar” precisa estar como “Qualquer pessoa”." : "O endereço respondeu, mas não é o da planilha da padaria. Confira se o código foi colado e publicado.");
       }
-      if (!j.ok) throw falha(j.erro || "falha", j.erro === "chave" ? "A chave não confere com a da planilha. Copie o código de novo ou use Padaria > Ver dados de conexão, na planilha." : j.mensagem || "A planilha respondeu com erro.");
+      if (!j.ok) throw falha(j.erro || "falha", j.erro === "chave" ? "A chave não confere com a da planilha. Veja a atual na planilha, em Padaria > Ver dados de conexão." : j.mensagem || "A planilha respondeu com erro.");
       if (j.versao > VERSAO) throw falha("versao", "A planilha tem um código mais novo que este aplicativo. Feche e abra o aplicativo para atualizar.");
       return j;
     }
@@ -86,7 +86,7 @@
         falhas += 1;
         /* o Google às vezes falha uma vez e volta: só vira alarme se insistir, ou se depender de alguém */
         const passa = falhas < 3 && D.conexao && D.conexao.ultima && ["chave", "versao", "abas"].indexOf(e.codigo) < 0;
-        mudar(e.codigo === "rede" || passa ? "offline" : "erro", e.message, e.codigo);
+        mudar(e.codigo === "rede" || passa ? "offline" : "erro", e.codigo === "chave" && D.conexao && D.conexao.ultima ? "A chave da planilha foi trocada. Abra neste aparelho o QR code novo, que aparece em Ajustes > Planilha de um aparelho já atualizado." : e.message, e.codigo);
         return false;
       }).then((ok) => {
         rodando = null;
@@ -123,7 +123,18 @@
       const con = { url: conferir(url), chave: String(chave || "").trim() };
       const r = await chamar(con, { ops: [], cursor: 0, limite: 50 });
       const p = r.tabelas.produtos.dados;
-      return { con, nome: r.planilha.nome, produtos: p.length, vendas: r.vendas.length + (r.restam || 0), vazia: !p.length && !r.vendas.length && !r.tabelas.financeiro.dados.length };
+      return { con, nome: r.planilha.nome, url: r.planilha.url, produtos: p.length, vendas: r.vendas.length + (r.restam || 0), vazia: !p.length && !r.vendas.length && !r.tabelas.financeiro.dados.length };
+    };
+    /* Chave trocada ou código publicado em outro endereço: atualiza a ligação sem mexer na fila.
+       Devolve false, sem mudar nada, quando o endereço é de outra planilha. */
+    const qual = (u) => (/\/d\/([\w-]+)/.exec(u || "") || [])[1];
+    S.renovar = async (url, chave) => {
+      const r = await S.sondar(url, chave);
+      if (!D.conexao || !D.conexao.planilha || !qual(r.url) || qual(D.conexao.planilha.url) !== qual(r.url)) return false;
+      await D.renovar(r.con);
+      falhas = 0;
+      await S.agora();
+      return true;
     };
     S.conectar = async (con, enviar) => {
       await D.ligar({ url: con.url, chave: con.chave }, enviar);

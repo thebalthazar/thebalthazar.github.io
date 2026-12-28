@@ -366,3 +366,45 @@ test("relógio errado no aparelho é percebido na conversa com a planilha", asyn
   await b.S.desconectar();
   igual.equal(b.D.desvio, 0);
 });
+
+test("chave trocada: a venda na fila espera a chave nova e chega, sem recomeçar o histórico", async () => {
+  const m = mundo();
+  const a = await m.novo("Balcão"), b = await m.novo("Celular");
+  await a.D.salvarProduto(null, { nome: "Leite", preco: 6, custo: 5, controla: true }, 24);
+  await m.conectar(a);
+  await m.conectar(b);
+  m.planilha.publicar(m.planilha.comChave("chave-nova"));
+  m.t += 60000;
+  await vende(b, [item(produto(b, "Leite"), 3)]);
+  igual.equal(await b.S.agora(), false);
+  igual.equal(b.S.codigo, "chave");
+  igual.match(b.S.mensagem, /QR code novo/);
+  igual.equal(b.D.fila.length, 1);
+  await igual.rejects(b.S.renovar("https://x/exec", "errada"), /chave não confere/);
+  igual.equal(b.D.conexao.chave, CHAVE);
+  const cursor = b.D.cursor;
+  igual.equal(await b.S.renovar("https://y/exec", "chave-nova"), true);
+  igual.equal(b.D.conexao.url, "https://y/exec");
+  igual.equal(b.D.fila.length, 0);
+  igual.ok(b.D.cursor > cursor);
+  await b.ligar(); // a ligação nova sobrevive a fechar e abrir
+  igual.equal(b.D.conexao.chave, "chave-nova");
+  igual.equal(await a.S.renovar("https://x/exec", "chave-nova"), true);
+  igual.deepEqual(await retrato(a), await retrato(b));
+  igual.equal(produto(a, "Leite").estoque, 21);
+  igual.equal(m.planilha.linhas("Vendas").length, 1);
+});
+
+test("endereço de outra planilha não passa por renovação da ligação", async () => {
+  const m = mundo();
+  const a = await m.novo("Balcão");
+  await a.D.salvarProduto(null, { nome: "Leite", preco: 6, custo: 5, controla: true }, 24);
+  await m.conectar(a);
+  const certa = m.planilha;
+  m.planilha = criarPlanilha({ relogio: () => m.t, ident: "outra" });
+  m.planilha.instalar();
+  igual.equal(await a.S.renovar("https://x/exec", CHAVE), false);
+  m.planilha = certa;
+  igual.equal(await a.S.agora(), true);
+  igual.equal(m.planilha.linhas("Produtos").length, 1);
+});

@@ -247,7 +247,7 @@
           h("div", { class: "prosa" }, h("p", null, "Uma planilha no seu Google Drive vira a base da padaria. Os aparelhos ligados a ela ficam iguais, e preços e produtos podem ser mudados aqui ou direto nela. Leva uns 10 minutos, uma vez só, e fica melhor no computador."), h("p", { class: "nota" }, "Sem internet, a venda continua: cada aparelho guarda tudo e envia depois."), D.exemplo && recado("", "info", "Você está no exemplo. Ao ligar, os dados inventados saem deste aparelho e não vão para a planilha.")),
           h("ol", { class: "passo-a-passo" },
             h("li", null, h("p", null, h("strong", null, "Crie a planilha."), " Entre com a conta Google da padaria e dê um nome a ela."), h("a", { class: "botao", href: "https://docs.google.com/spreadsheets/create", target: "_blank", rel: "noopener noreferrer" }, icone("external-link"), h("span", null, "Abrir planilha nova"))),
-            h("li", null, h("p", null, h("strong", null, "Cole o código."), " Na planilha, abra Extensões > Apps Script. Apague o que estiver escrito, cole o código e salve com Ctrl + S."), botao("Copiar código", { icone: "copy", ao: acao(async () => { if (await ui.copiar(await codigoDaPlanilha(senha.ler() || chave))) aviso("Código copiado, já com a sua chave."); else throw new Error("O navegador não deixou copiar. Tente de novo."); }) })),
+            h("li", null, h("p", null, h("strong", null, "Cole o código."), " Na planilha, abra Extensões > Apps Script. Apague o que estiver escrito, cole o código e salve com Ctrl + S."), botao("Copiar código", { icone: "copy", ao: acao(() => copiarCodigo(senha.ler() || chave, "Código copiado, já com a sua chave.")) })),
             h("li", null, h("p", null, h("strong", null, "Crie as abas."), " No alto do editor, com a função “instalar” escolhida, clique em Executar. O Google pede autorização: escolha a conta, clique em Avançado e em Acessar (aparece “não seguro”), marque todas as permissões e confirme."), h("p", { class: "nota" }, "O aviso de “app não verificado” vem porque o código é seu, e não de uma empresa cadastrada no Google. A permissão é para planilhas, e ele só mexe nesta.")),
             h("li", null, h("p", null, h("strong", null, "Publique."), " Clique em Implantar > Nova implantação. Na engrenagem, escolha App da Web. Em “Executar como”, deixe Eu. Em “Quem pode acessar”, escolha Qualquer pessoa, e não a opção que fala em Conta do Google. Clique em Implantar e copie o endereço que termina em /exec."), h("p", { class: "nota" }, "“Qualquer pessoa” só deixa o aplicativo chegar até o código. Ele não responde a quem não tem a chave.")),
             h("li", null, h("p", null, h("strong", null, "Ligue.")), h("div", { class: "prosa largo" }, cUrl, cSenha, h("div", { class: "acoes-form" }, botao("Ligar planilha", { tipo: "principal", icone: "link", ao: tentar }))))),
@@ -256,11 +256,40 @@
       ];
     }
 
+    async function copiarCodigo(chave, feito) {
+      if (!(await ui.copiar(await codigoDaPlanilha(chave)))) throw new Error("O navegador não deixou copiar. Tente de novo.");
+      aviso(feito);
+    }
+    /* A fila e o histórico ficam: só muda a porta de entrada da mesma planilha */
+    async function trocarLigacao() {
+      const url = ui.texto({ value: D.conexao.url, type: "url", inputmode: "url" }), senha = ui.texto({ value: D.conexao.chave, spellcheck: "false" });
+      const cUrl = campo("Endereço do App da Web", url), cSenha = campo("Chave", senha);
+      const ok = await dialogo({ titulo: "Trocar chave ou endereço", sub: "O que ainda não foi enviado continua guardado.", foco: ".passo-a-passo .botao",
+        corpo: h("ol", { class: "passo-a-passo" },
+          h("li", null, h("p", null, h("strong", null, "Copie o código."), " Ele leva uma chave nova, que já entra no campo do passo 3."), botao("Copiar código com chave nova", { icone: "copy", ao: acao(async () => { const nova = await chaveNova(); await copiarCodigo(nova, "Código copiado, com a chave nova."); senha.value = nova; }) })),
+          h("li", null, h("p", null, h("strong", null, "Publique."), " No Apps Script, cole no lugar do antigo e salve. Em Implantar > Gerenciar implantações, clique no lápis, escolha Nova versão e Implantar. Assim o endereço continua o mesmo.")),
+          h("li", null, h("p", null, h("strong", null, "Confirme.")), h("div", { class: "prosa largo" }, cUrl, cSenha))),
+        acoes: [{ texto: "Voltar", valor: false }, { texto: "Trocar", principal: true, ao: async () => {
+          cUrl.dizer(""); cSenha.dizer("");
+          try {
+            if (!(await S.renovar(url.ler(), senha.ler()))) { cUrl.dizer("Esse endereço é de outra planilha. Para mudar de planilha, desligue desta primeiro.", "erro"); return undefined; }
+          } catch (e) { (e.codigo === "chave" ? cSenha : cUrl).dizer(e.codigo === "chave" ? "A planilha não aceita essa chave. Confira se publicou como Nova versão." : e.message, "erro"); return undefined; }
+          await D.guardarPref("chaveNova", null);
+          return true;
+        } }] });
+      if (!ok) return;
+      montado = null;
+      desenhar();
+      aviso("Ligação atualizada. Nos outros aparelhos, abra o QR code novo.");
+    }
+
     function ligada() {
+      codigoDaPlanilha(D.conexao.chave).catch(() => {}); // deixa pronto para o botão de copiar
       const convite = S.convite(location.origin + location.pathname);
       return [estado,
         ui.cartao("Ligar outro aparelho", publicado() || location.hostname === "127.0.0.1" ? h("div", { class: "convite" }, h("div", { class: "convite-qr" }, P.qr(convite)), h("div", { class: "prosa" }, h("p", null, "Aponte a câmera do outro celular, tablet ou computador para o código. A Padaria abre ligada à mesma planilha."), h("p", null, "Quem tem este código ou o link consegue ver e mudar os dados. Mostre só para quem trabalha na padaria."), h("div", { class: "acoes-form" }, botao("Copiar link", { icone: "copy", ao: acao(async () => { if (await ui.copiar(convite)) aviso("Link copiado. Mande só para quem é da padaria."); }) }))))
           : h("p", null, "Abra a Padaria pelo endereço da internet para gerar o convite. Do jeito que está, aberta de uma pasta, ela só funciona neste computador.")),
+        ui.cartao("Código e chave", h("div", { class: "prosa" }, h("p", null, "Troque a chave se o link vazou ou se alguém saiu da equipe: quem não receber a nova deixa de ver e mudar os dados."), h("div", { class: "acoes-form" }, botao("Copiar código", { icone: "copy", ao: acao(() => copiarCodigo(D.conexao.chave, "Código copiado, com a chave atual.")) }), botao("Trocar chave ou endereço", { icone: "lock", ao: acao(trocarLigacao) })))),
         ui.cartao("Desligar", h("div", { class: "prosa" }, h("p", null, "Este aparelho continua com a cópia dos dados que tem hoje e para de conversar com a planilha. A planilha e os outros aparelhos seguem como estão."), h("div", null, botao("Desligar da planilha", { icone: "unlink", ao: acao(desligar) }))))];
     }
     async function desligar() {
@@ -341,7 +370,7 @@
         ui.cartao("Este aparelho", [h("form", { class: "campos", novalidate: true, onsubmit: (e) => { e.preventDefault(); acao(async () => { if (!nome.ler()) throw new Error("Dê um nome ao aparelho."); await D.nomear(nome.ler()); aviso("Nome salvo."); })({ currentTarget: e.submitter }); } }, campo("Nome", nome, { classe: "campo-6 campo-tudo", ajuda: "Aparece no caixa e nos relatórios, como “Balcão” ou “Celular da gerente”." }), h("div", { class: "campo acoes-form" }, botao("Salvar nome", { enviar: true })))]),
         ui.cartao("Instalar como aplicativo", h("div", { class: "prosa" }, A.instalado() ? h("p", null, icone("circle-check"), " Já está instalado e abre em janela própria, mesmo sem internet.")
           : A.instalar ? [h("p", null, "Abre em janela própria, com ícone, e funciona sem internet."), h("div", null, botao("Instalar", { tipo: "principal", icone: "download", ao: acao(async () => { const e = A.instalar; A.instalar = null; await e.prompt(); desenhar(); }) }))]
-          : h("p", null, android ? "No Chrome, toque nos três pontos e em “Adicionar à tela inicial” ou “Instalar aplicativo”." : "No Chrome ou no Edge, clique no ícone de instalar no fim da barra de endereço, ou no menu, em “Instalar”."))),
+          : h("p", null, location.protocol === "file:" ? "Aberto direto de uma pasta, o aplicativo funciona, mas não se instala nem se atualiza sozinho. Para isso, abra pelo endereço na internet." : android ? "No Chrome, toque nos três pontos e em “Adicionar à tela inicial” ou “Instalar aplicativo”." : "No Chrome ou no Edge, clique no ícone de instalar no fim da barra de endereço, ou no menu, em “Instalar”."))),
         ui.cartao(D.exemplo ? "Sair do exemplo" : "Recomeçar", h("div", { class: "prosa" }, h("p", null, D.exemplo ? "Tira os dados inventados e abre a tela inicial, para começar a sua padaria." : "Apaga os dados deste aparelho e volta para a tela inicial."), h("div", null, botao(D.exemplo ? "Sair do exemplo" : "Apagar os dados deste aparelho", { icone: D.exemplo ? "undo-2" : "trash-2", ao: acao(recomecar) })))));
     };
     desenhar();
@@ -352,6 +381,7 @@
   async function receberConvite(con) {
     const A = P.app, D = A.D;
     if (D.conexao && D.conexao.url === con.url && D.conexao.chave === con.chave) { aviso("Este aparelho já está ligado a essa planilha."); return; }
+    if (D.conexao && (await A.S.renovar(con.url, con.chave))) { aviso("Ligação atualizada. Nada se perdeu."); return; }
     if (D.iniciado && !D.exemplo && !(await A.autorizar("Ligar o aparelho a uma planilha precisa da gerência."))) return;
     const nome = ui.texto({ value: D.aparelho.nome, maxlength: 30 });
     const r = await dialogo({ titulo: "Ligar este aparelho à planilha?", sub: "Você abriu um convite da Padaria.", classe: "dialogo-pequeno", foco: nome,

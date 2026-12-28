@@ -396,6 +396,11 @@
       montar();
       return gravar({ kv: { conexao, marcas: {}, cursor: 0 }, limpar: ["fila"], por: { fila } }, { tudo: true });
     });
+    /* A mesma planilha com endereço ou chave novos: a fila e o histórico continuam */
+    D.renovar = (con) => emFila(() => {
+      D.conexao = Object.assign({}, D.conexao, { url: con.url, chave: con.chave });
+      return gravar({ kv: { conexao: D.conexao } }, { tudo: true });
+    });
     /* Desliga e continua com a cópia que está aqui */
     D.desligar = () => emFila(async () => {
       const kv = { conexao: undefined, marcas: undefined, cursor: undefined, aparelhos: undefined };
