@@ -17,13 +17,14 @@ test("nenhum campo de cadastro fica fora do histórico", () => {
 const pao = Object.assign(R.produtoVazio("p1"), { nome: "Pão francês", codigo: "1", preco: 0.8, custo: 0.35, estoque: 120 });
 const conta = { id: "f1", tipo: "Saída", categoria: "Aluguel", descricao: "Aluguel de dezembro", valor: 2500, vencimento: "2026-12-10", pago: false, pagoEm: "", forma: "", obs: "", origem: "", caixa: "" };
 const fiado = { id: "f2", tipo: "Entrada", categoria: "Fiado recebido", descricao: "Fiado de Zé, venda A-0009", valor: 30, vencimento: "2026-12-30", pago: false, pagoEm: "", forma: "", obs: "", origem: "fiado:v9", caixa: "" };
+const quitado = Object.assign({}, fiado, { id: "f3", pago: true, pagoEm: "2026-12-05", forma: "Pix", origem: "fiado:v7" });
 const caixa = { id: "c1", aparelho: "Balcão", aparelhoId: "a1", operador: "Ana", abertura: "2026-12-10T06:00:00", fundo: 100, movs: [{ tipo: "Sangria", valor: 50, data: "2026-12-10T09:00:00", motivo: "Troco" }], fechamento: "" };
 const fechado = Object.assign({}, caixa, { id: "c2", fechamento: "2026-12-09T20:00:00", contado: 90, esperado: 100, diferenca: -10 });
 const carlos = { id: "u1", nome: "Carlos", login: "carlos", perfil: "Administrador", ativo: true }, ana = { id: "u2", nome: "Ana", login: "ana", perfil: "Usuário", ativo: true };
 const venda = { id: "v9", numero: "A-0009", total: 30, operador: "Rafael", situacao: "ok", itens: [] };
 const mundo = (op) => {
   const achar = (l) => (id) => l.find((x) => x.id === id);
-  return Object.assign({ produto: achar([pao]), conta: achar([conta, fiado]), caixa: achar([caixa, fechado]), venda: achar([venda]), usuario: achar([carlos, ana]), config: Object.assign({}, R.CONFIG_PADRAO, { nome: "Padaria do Zé" }),
+  return Object.assign({ produto: achar([pao]), conta: achar([conta, fiado, quitado]), caixa: achar([caixa, fechado]), venda: achar([venda]), usuario: achar([carlos, ana]), config: Object.assign({}, R.CONFIG_PADRAO, { nome: "Padaria do Zé" }),
     formas: R.FORMAS_PADRAO, categorias: R.CATEGORIAS_PADRAO, aparelho: "a1", administradores: () => 1 }, op);
 };
 const pode = (op, u, liberou, g) => ACESSO.permitido(op, u, liberou, g || mundo()) === "";
@@ -55,7 +56,8 @@ test("usuário atende o balcão e nada além disso; administrador faz tudo", () 
     "lançar conta": novo({}),
     "pagar conta da casa": muda(conta, { pago: true, caixa: "c1" }),
     "aumentar fiado": muda(fiado, { valor: 31 }),
-    "reabrir fiado pago": { op: "lancamento", lancamento: Object.assign({}, conta, { tipo: "Entrada", origem: "fiado:v9" }) },
+    "reabrir fiado pago": muda(quitado, { pago: false, pagoEm: "", forma: "" }),
+    "trocar uma conta por fiado": { op: "lancamento", lancamento: Object.assign({}, conta, { tipo: "Entrada", origem: "fiado:v9" }) },
     "trocar uma conta por fiado dizendo que é nova": { op: "lancamento", novo: true, lancamento: Object.assign({}, conta, { tipo: "Entrada", origem: "fiado:v1", valor: 1 }) },
     "excluir conta": { op: "lancamento.excluir", alvo: "f1" },
     "caixa de outro aparelho": { op: "caixa", caixa: { id: "c9", aparelhoId: "a2", movs: [] } },
