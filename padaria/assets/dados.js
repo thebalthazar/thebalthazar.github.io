@@ -33,6 +33,7 @@
     let base = {};
     const D = {
       est: R.estadoVazio(), aparelho: null, conexao: null, fila: [], problemas: [], marcas: {}, cursor: 0, aparelhos: [], exemplo: false, iniciado: false, temporario: !!bd.temporario,
+      desvio: 0, // minutos que o relógio daqui está adiante (+) ou atrás (-) do da planilha
       HISTORICO,
     };
 
@@ -342,6 +343,7 @@
       const contador = maiorNumero(nova ? (await bd.todos("vendas")).concat(r.vendas) : r.vendas, letra, nova ? 0 : D.aparelho.contador);
       if (nova || contador !== D.aparelho.contador) lote.kv.aparelho = D.aparelho = Object.assign({}, D.aparelho, { letra, contador });
       D.aparelhos = lote.kv.aparelhos = r.aparelhos || [];
+      if (r.agora) D.desvio = Math.round((Date.parse(U.agora(relogio()) + "Z") - Date.parse(r.agora + "Z")) / 60000);
       D.conexao = lote.kv.conexao = Object.assign({}, D.conexao, { planilha: r.planilha, ultima: U.agora(relogio()) });
       montar();
       await gravar(lote, { remoto: true, vendas: r.vendas, movimentos: r.movimentos, tabelas: Object.keys(r.tabelas) });
@@ -350,7 +352,7 @@
     /* Recomeça do zero, mantendo a identidade do aparelho */
     function limpo(kv) {
       base = {};
-      Object.assign(D, { conexao: null, fila: [], problemas: [], marcas: {}, cursor: 0, aparelhos: [], exemplo: false });
+      Object.assign(D, { conexao: null, fila: [], problemas: [], marcas: {}, cursor: 0, aparelhos: [], exemplo: false, desvio: 0 });
       const lote = { limpar: ["vendas", "movimentos", "fila"], kv: { conexao: undefined, problemas: undefined, marcas: undefined, cursor: undefined, aparelhos: undefined, exemplo: undefined } };
       TABELAS.forEach((k) => { lote.kv[k] = undefined; });
       Object.assign(lote.kv, kv);
@@ -398,7 +400,7 @@
     D.desligar = () => emFila(async () => {
       const kv = { conexao: undefined, marcas: undefined, cursor: undefined, aparelhos: undefined };
       TABELAS.forEach((k) => { kv[k] = base[k] = tabela(k); });
-      Object.assign(D, { conexao: null, fila: [], marcas: {}, cursor: 0, aparelhos: [] });
+      Object.assign(D, { conexao: null, fila: [], marcas: {}, cursor: 0, aparelhos: [], desvio: 0 });
       await gravar({ kv, limpar: ["fila"] }, { tudo: true });
     });
     D.resolverProblema = (k, repetir) => emFila(async () => {

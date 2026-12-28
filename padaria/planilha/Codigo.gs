@@ -5,7 +5,7 @@
  * conversa com o aplicativo. Não há servidor para manter: quem executa é a própria
  * conta Google dona da planilha, sem custo.
  *
- * Para instalar, siga Ajustes > Planilha do Google no aplicativo. O botão "Copiar
+ * Para instalar, siga Ajustes > Planilha no aplicativo. O botão "Copiar
  * código" de lá já preenche a chave abaixo.
  *
  * O que pode ser editado à mão: Produtos, Financeiro, Formas de pagamento, Categorias
@@ -53,7 +53,7 @@ function instalar() {
 function mostrarConexao() {
   const url = ScriptApp.getService().getUrl();
   SpreadsheetApp.getUi().alert('Conexão com o aplicativo',
-    url ? 'No aplicativo, em Ajustes > Planilha do Google, use:\n\nEndereço:\n' + url + '\n\nChave:\n' + chave_()
+    url ? 'No aplicativo, em Ajustes > Planilha, use:\n\nEndereço:\n' + url + '\n\nChave:\n' + chave_()
       : 'O script ainda não foi publicado. No Apps Script, use Implantar > Nova implantação > App da Web.',
     SpreadsheetApp.getUi().ButtonSet.OK);
 }
@@ -84,7 +84,7 @@ function onEdit(e) {
 }
 
 function doGet() {
-  return ContentService.createTextOutput('Planilha da padaria publicada. Copie o endereço desta página e cole no aplicativo, em Ajustes > Planilha do Google.');
+  return ContentService.createTextOutput('Planilha da padaria publicada. Copie o endereço desta página e cole no aplicativo, em Ajustes > Planilha.');
 }
 
 /** @param {GoogleAppsScript.Events.DoPost} e */

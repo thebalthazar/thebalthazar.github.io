@@ -87,12 +87,12 @@
 
   async function historico(p) {
     const D = P.app.D, movs = (await D.movimentosDe(p.p)).sort((a, b) => (a.data < b.data ? 1 : -1));
-    const r = await dialogo({ titulo: p.nome, sub: "Saldo: " + U.saldo(p.estoque, p.un) + (p.dias != null ? ". No ritmo atual, dura " + dura(p.dias) + "." : ""), classe: "dialogo-largo", foco: ".botao-icone",
+    const r = await dialogo({ titulo: p.nome, sub: "Saldo: " + U.saldo(p.estoque, p.un) + (p.dias > 0 ? ". No ritmo atual, dura " + dura(p.dias) + "." : ""), classe: "dialogo-largo", foco: ".botao-icone",
       corpo: h("div", { class: "prosa" }, h("p", { class: "nota" }, "As vendas baixam o estoque sozinhas e não aparecem nesta lista."), tabelaMovimentos(movs, false)),
       acoes: [P.app.gerencia() && { texto: "Abrir cadastro", valor: "ficha" }, { texto: "Fechar", principal: true, valor: "" }].filter(Boolean) });
     if (r === "ficha") await P.telas.produtos.ficha(p.p);
   }
-  const dura = (d) => (d < 1 ? "menos de 1 dia" : d > 99 ? "mais de 99 dias" : U.plural(Math.floor(d), "dia", "dias"));
+  const dura = (d) => (d <= 0 ? "acabou" : d < 1 ? "menos de 1 dia" : d > 99 ? "mais de 99 dias" : U.plural(Math.floor(d), "dia", "dias"));
 
   function tabelaMovimentos(lista, comNome) {
     return ui.tabela({ legenda: "Movimentos de estoque", linhas: lista, limite: 60, vazio: "Nenhum movimento ainda.", colunas: [

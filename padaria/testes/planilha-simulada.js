@@ -171,8 +171,8 @@ function criarPlanilha(op) {
     ContentService: { MimeType: { JSON: "json" }, createTextOutput: (t) => ({ t, setMimeType() { return this; }, getContent() { return this.t; } }) },
   };
   vm.createContext(ctx);
-  let codigo = fs.readFileSync(path.join(__dirname, "../planilha/Codigo.gs"), "utf8");
-  if (op.chave !== null) codigo = codigo.replace("const CHAVE = 'TROQUE-ESTA-CHAVE'", "const CHAVE = '" + (op.chave || "chave-de-teste") + "'");
+  let codigo = op.codigo || fs.readFileSync(path.join(__dirname, "../planilha/Codigo.gs"), "utf8");
+  if (op.chave !== null && !op.codigo) codigo = codigo.replace("const CHAVE = 'TROQUE-ESTA-CHAVE'", "const CHAVE = '" + (op.chave || "chave-de-teste") + "'");
   vm.runInContext(codigo, ctx, { filename: "Codigo.gs" });
 
   /* gancho: o que a pessoa faz na planilha entre a leitura e a gravação do script */

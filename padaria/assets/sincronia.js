@@ -84,7 +84,9 @@
         return true;
       }, (e) => {
         falhas += 1;
-        mudar(e.codigo === "rede" ? "offline" : "erro", e.message, e.codigo);
+        /* o Google às vezes falha uma vez e volta: só vira alarme se insistir, ou se depender de alguém */
+        const passa = falhas < 3 && D.conexao && D.conexao.ultima && ["chave", "versao", "abas"].indexOf(e.codigo) < 0;
+        mudar(e.codigo === "rede" || passa ? "offline" : "erro", e.message, e.codigo);
         return false;
       }).then((ok) => {
         rodando = null;

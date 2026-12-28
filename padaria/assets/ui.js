@@ -118,7 +118,12 @@
     const ler = op.peso ? U.lerPeso : (t) => U.lerNumero(t, op);
     const e = h("input", { type: "text", inputmode: op.semTeclado ? "none" : "decimal", autocomplete: "off", value: mostrar(op.valor), placeholder: op.dica, id: op.id, "aria-label": op.rotulo });
     const caixa = h("span", { class: "entrada" }, op.prefixo && h("span", { class: "afixo" }, op.prefixo), e, op.sufixo && h("span", { class: "afixo" }, op.sufixo));
-    e.addEventListener("focus", () => setTimeout(() => e.select(), 0));
+    /* Ao entrar, o valor fica selecionado e a tecla seguinte o substitui. É na hora, para não engolir quem digita rápido;
+       o clique do mouse desfaz a seleção, por isso ela é refeita nele */
+    let entrou = false;
+    e.addEventListener("focus", () => { e.select(); entrou = true; });
+    e.addEventListener("keydown", () => { entrou = false; });
+    e.addEventListener("click", () => { if (entrou && e.selectionStart === e.selectionEnd) e.select(); entrou = false; });
     e.addEventListener("blur", () => { const v = ler(e.value); e.value = mostrar(v); });
     e.addEventListener("input", () => op.aoMudar && op.aoMudar(ler(e.value)));
     caixa.entrada = e;

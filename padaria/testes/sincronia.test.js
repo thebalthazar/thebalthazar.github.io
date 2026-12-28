@@ -352,3 +352,17 @@ test("sorteio: 3 aparelhos, quedas e planilha mexida; o saldo bate com a soma ex
 test("sorteio com contagem de estoque nos dois lados: todos convergem", async () => {
   for (let s = 101; s <= 125; s++) { const { m, verdade } = await sortear(s, 220, true); await conferir(m, verdade, true, "semente " + s); }
 });
+
+test("relógio errado no aparelho é percebido na conversa com a planilha", async () => {
+  const m = mundo(), certo = m.relogio;
+  const a = await m.novo("Balcão");
+  await m.conectar(a);
+  igual.equal(a.D.desvio, 0);
+  m.relogio = () => new Date(m.t + 12 * 60000);
+  const b = await m.novo("Celular adiantado");
+  m.relogio = certo;
+  await m.conectar(b);
+  igual.equal(b.D.desvio, 12);
+  await b.S.desconectar();
+  igual.equal(b.D.desvio, 0);
+});

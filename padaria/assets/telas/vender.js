@@ -196,7 +196,7 @@
     }
     function formulario(f) {
       const devido = falta(), partes = [];
-      let entrada, valor = devido;
+      let entrada, quem = null, valor = devido;
       const topo = h("p", { class: "pagar-forma-topo" }, botaoIcone("chevron-left", "Escolher outra forma", () => { atual = null; desenhar(); }), f.nome);
       const ok = botao("", { tipo: "principal", enviar: true, classe: "cobrar" });
       const rotulo = (t) => ok.replaceChildren(h("span", null, t));
@@ -224,7 +224,6 @@
           trocar(qr, P.qr(copia), botao("Copiar código Pix", { icone: "copy", classe: "botao-pequeno", ao: acao(async () => { if (await ui.copiar(copia)) aviso("Código Pix copiado."); }) }));
         };
         entrada = ui.dinheiro({ valor: devido, rotulo: "Valor em " + f.nome, aoMudar: mostrar });
-        let quem = null;
         if (f.tipo === "Fiado") {
           const deve = h("p", { class: "campo-ajuda", hidden: true });
           quem = ui.sugestoes({ placeholder: "Nome do cliente" }, C.clientesFiado());
@@ -241,10 +240,9 @@
           if (quem && !quem.ler()) { quem.entrada.focus(); throw new Error("Diga quem está levando fiado."); }
           receber(f, v, quem ? quem.ler() : "");
         };
-        if (quem) entrada = quem;
       }
       trocar(centro, topo, h("div", { class: "pagar-forma" }, partes), ok);
-      if (!toque || f.tipo === "Fiado") setTimeout(() => entrada.entrada.focus(), 0);
+      if (!toque || quem) (quem || entrada).entrada.focus();
     }
     function pronto() {
       confirmarForma = registrar;
@@ -259,7 +257,7 @@
       trocar(corpo, h("div", { class: "feito" }, icone("circle-check"),
         troco ? [h("div", { class: "feito-troco" }, h("p", null, "Troco"), h("p", { class: "feito-valor" }, U.dinheiro(troco))), h("p", { class: "fraco" }, "Recebido " + U.dinheiro(vendida.recebido) + " por " + U.dinheiro(vendida.total))]
           : [h("p", { class: "feito-valor" }, U.dinheiro(vendida.total)), h("p", { class: "fraco" }, C.comoPagou(vendida))]),
-        h("div", { class: "prosa" }, botao("Imprimir cupom", { icone: "printer", ao: acao(() => P.impressao.venda(vendida)) }), b));
+        h("div", { class: "prosa" }, botao("Imprimir cupom", { icone: "printer", ao: acao(async () => { try { await P.impressao.venda(vendida); } finally { b.focus(); } }) }), b)); // o Enter seguinte é da próxima venda, não de outro cupom
       b.focus();
     }
     return dialogo({
@@ -354,9 +352,10 @@
     }
     async function escolher(p, qtd) {
       if (!(p.preco > 0)) { aviso("“" + p.nome + "” está sem preço.", { tipo: "alerta", acao: { texto: "Cadastrar", ao: () => A.ir("produtos/" + p.id) } }); return; }
+      const procurado = busca.value;
       if (qtd == null && U.fracionada(p.unidade)) { qtd = await pesar(p); if (qtd == null) return; }
       incluir(p, qtd == null ? 1 : qtd);
-      if (busca.value) { busca.value = ""; vitrinar(); }
+      if (procurado) { busca.value = busca.value.indexOf(procurado) === 0 ? busca.value.slice(procurado.length) : ""; vitrinar(); } // o que veio depois já é o próximo item
     }
     const porEnter = acao(async () => {
       const { qtd, termo } = interpretar(busca.value);

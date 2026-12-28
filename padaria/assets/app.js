@@ -17,7 +17,7 @@
   ];
   const SITUACAO = {
     local: ["monitor-smartphone", "Só neste aparelho"], ok: ["cloud-check", "Planilha em dia"], enviando: ["refresh-cw", "Sincronizando"],
-    offline: ["cloud-off", "Sem internet"], erro: ["cloud-alert", "Ver problema"],
+    offline: ["cloud-off", "Sem conexão"], erro: ["cloud-alert", "Ver problema"],
   };
 
   const A = (P.app = { D: null, S: null, prefs: {}, instalar: null });
@@ -57,6 +57,7 @@
   A.ir = (rota) => { if (location.hash === "#" + rota) navegar(); else location.hash = rota; };
   A.trocarRota = (rota) => { history.replaceState(null, "", "#" + rota); };
   const lerRota = () => { const p = decodeURIComponent(location.hash.slice(1)).split("/"); return { def: TELAS.find((t) => t.v === p[0]) || TELAS[0], partes: p.slice(1) }; };
+  let destino = "", perguntando = false;
   async function navegar(primeira) {
     const convite = P.lerConvite(location.hash);
     if (convite) { history.replaceState(null, "", "#" + (telaAtual || "vender")); P.telas.ajustes.receberConvite(convite).catch(ui.erro); if (atual) return; }
@@ -65,7 +66,12 @@
     if (def.g && !A.gerencia()) {
       if (!telaAtual) abrirTela(TELAS[0], [], primeira);
       history.replaceState(null, "", "#" + telaAtual);
-      if (await entrarGerencia()) A.ir([def.v].concat(partes).join("/"));
+      destino = [def.v].concat(partes).join("/");
+      if (perguntando) return; // uma pergunta de PIN por vez, para o último lugar pedido
+      perguntando = true;
+      let abriu = false;
+      try { abriu = await entrarGerencia(); } finally { perguntando = false; }
+      if (abriu) A.ir(destino);
       return;
     }
     abrirTela(def, partes, primeira);
@@ -89,7 +95,7 @@
     const elo = (t) => h("a", { href: "#" + t.v, class: t.extra && "nav-extra", "aria-current": t.v === telaAtual ? "page" : null, onclick: (e) => { if (t.v === telaAtual && location.hash === "#" + t.v) { e.preventDefault(); navegar(); } } },
       h("span", { class: "nav-ico" }, icone(t.i), t.g && trancado && h("span", { class: "nav-cadeado" }, icone("lock", { rotulo: "pede o PIN" }))), h("span", null, t.t));
     const s = SITUACAO[S.situacao], fila = D.fila.length;
-    const texto = S.situacao === "offline" && fila ? "Sem internet, " + U.num(fila) + " na fila" : S.situacao === "enviando" && S.restam ? "Recebendo, faltam " + U.num(S.restam) : s[1];
+    const texto = S.situacao === "offline" && fila ? "Sem conexão, " + U.num(fila) + " na fila" : S.situacao === "enviando" && S.restam ? "Recebendo, faltam " + U.num(S.restam) : s[1];
     const maisAtual = TELAS.some((t) => t.extra && t.v === telaAtual);
     trocar($("trilho"), TELAS.map(elo),
       h("button", { type: "button", class: ["nav-mais", maisAtual && "atual"], onclick: acao(mais) }, h("span", { class: "nav-ico" }, icone(S.situacao === "erro" || S.situacao === "offline" ? s[0] : "menu")), h("span", null, "Mais")),
@@ -127,6 +133,7 @@
     else if (D.temporario) por("erro", "triangle-alert", "Este navegador não está guardando dados. Tudo se perde ao fechar. Saia da janela anônima ou use o Chrome ou o Edge.");
     else if (S.situacao === "erro") por("erro", "cloud-alert", "A planilha não está recebendo as vendas. Elas continuam guardadas aqui.", "Ver", verSituacao);
     else if (D.problemas.length) por("erro", "circle-alert", U.plural(D.problemas.length, "registro foi recusado", "registros foram recusados") + " pela planilha.", "Resolver", () => A.ir("ajustes/planilha"));
+    else if (Math.abs(D.desvio) >= 5) por("", "clock", "O relógio deste aparelho está " + (Math.abs(D.desvio) < 90 ? U.plural(Math.abs(D.desvio), "minuto", "minutos") : U.plural(Math.round(Math.abs(D.desvio) / 60), "hora", "horas")) + (D.desvio > 0 ? " adiantado" : " atrasado") + ". Acerte a hora dele, para vendas e estoque ficarem na ordem certa.");
     else if (novaVersao) por("", "download", "Há uma versão nova do aplicativo.", "Atualizar", atualizarApp);
     else if (D.exemplo) por("", "info", "Dados de exemplo, inventados. Mexa à vontade.", "Começar o meu", () => P.telas.ajustes.sairDoExemplo());
     else if (copiaVelha && !D.conexao) por("", "save", "Os dados existem só neste aparelho e a última cópia tem mais de 7 dias.", "Fazer cópia", async () => { await P.telas.ajustes.fazerCopia(); });
@@ -210,7 +217,7 @@
     document.addEventListener("visibilitychange", () => { if (!document.hidden) A.verCopia().catch(() => {}); });
 
     if (D.iniciado) document.body.classList.remove("sem-menu");
-    await navegar(true);
+    navegar(true).catch(ui.erro); // sem esperar: a pergunta do PIN não pode segurar a sincronização
     A.verCopia().catch(() => {});
     S.iniciar();
     servico();
