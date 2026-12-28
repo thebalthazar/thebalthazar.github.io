@@ -430,3 +430,72 @@ test("planilha ocupada pede para tentar de novo", () => {
   s.ocupada = true;
   igual.equal(pedir(s).erro, "ocupada");
 });
+
+for (const porcento of ["muda", "fica"]) {
+  test("porcentagem digitada com ou sem o sinal vale o mesmo (formato da célula " + porcento + ")", () => {
+    const s = pronta({ porcento });
+    pedir(s, ["Sonho", "Torta", "Bolo"].map((nome, k) => op({ op: "produto", alvo: "p" + k, campos: { nome, preco: 10, custo: 4 } })));
+    s.digitar("Produtos", 2, { "Margem mínima %": "40%" });
+    s.digitar("Produtos", 3, { "Margem mínima %": "35,5" });
+    s.digitar("Produtos", 4, { "Margem mínima %": "7,5%" });
+    s.digitar("Formas de pagamento", 3, { "Taxa %": "0,99%" });
+    s.digitar("Formas de pagamento", 4, { "Taxa %": "0,99" });
+    s.digitar("Formas de pagamento", 5, { "Taxa %": "4,98%" });
+    s.digitar("Configurações", 7, { Valor: "42%" });
+    for (let k = 0; k < 2; k++) { // na segunda leitura já está escrito por extenso
+      const t = pedir(s).tabelas;
+      igual.deepEqual(t.produtos.dados.map((p) => p.margemMinima), [40, 35.5, 7.5]);
+      igual.deepEqual(t.formas.dados.slice(1, 4).map((f) => f.taxa), [0.99, 0.99, 4.98]);
+      igual.equal(t.config.dados.margemMinima, 42);
+    }
+    igual.deepEqual(s.linhas("Produtos").map((p) => p["Margem mínima %"]), [40, 35.5, 7.5]);
+    igual.deepEqual(s.linhas("Formas de pagamento").slice(1, 4).map((f) => f["Taxa %"]), [0.99, 0.99, 4.98]);
+    const f = (aba, l, titulo) => s.pasta.getSheetByName(aba).getRange(l, s.titulos(aba).indexOf(titulo) + 1).getNumberFormat();
+    igual.equal(f("Produtos", 2, "Margem mínima %"), '0.0"%"');
+    igual.equal(f("Formas de pagamento", 5, "Taxa %"), '0.00"%"');
+    /* a margem calculada não herda o formato de quem digitou por cima dela */
+    s.digitar("Produtos", 2, { "Margem %": "60%" });
+    s.digitar("Produtos", 2, { "Preço": "8" });
+    pedir(s);
+    igual.equal(s.linhas("Produtos")[0]["Margem %"], 50);
+    igual.equal(f("Produtos", 2, "Margem %"), '0.0"%"');
+    /* lista trocada pelo aplicativo também volta ao formato da aba */
+    s.digitar("Formas de pagamento", 6, { "Taxa %": "8%" });
+    pedir(s, [op({ op: "formas", lista: [{ nome: "Pix", tipo: "Pix", taxa: 1.5, prazo: 0, ativa: true }, { nome: "Vale", tipo: "Vale", taxa: 6, prazo: 30, ativa: true }] })]);
+    igual.deepEqual(pedir(s).tabelas.formas.dados.map((x) => x.taxa), [1.5, 6]);
+    igual.equal(f("Formas de pagamento", 3, "Taxa %"), '0.00"%"');
+  });
+}
+
+test("unidade escrita por extenso vira a do aplicativo, que pede o peso em quilo", () => {
+  const s = pronta();
+  ["Quilo", "Kg.", "LITROS", "und", "Dúzia", "bandeja", ""].forEach((u, k) => s.digitar("Produtos", k + 2, { Produto: "Item " + k, "Preço": "10", Unidade: u }));
+  const certas = ["kg", "kg", "L", "un", "dz", "bandeja", "un"];
+  igual.deepEqual(pedir(s).tabelas.produtos.dados.map((p) => p.unidade), certas);
+  igual.deepEqual(s.linhas("Produtos").map((p) => p.Unidade), certas);
+});
+
+test("o menu da planilha mostra o endereço que o aplicativo usa de verdade", () => {
+  const s = pronta(), certo = "https://script.google.com/macros/s/AKfycb_1-x/exec";
+  s.script.mostrarConexao();
+  igual.match(s.avisos.at(-1), /Gerenciar implantações/);
+  igual.ok(!s.avisos.at(-1).includes("ERRADO"));
+  pedir(s, [], { endereco: "https://exemplo.com/exec" });
+  igual.equal(s.propriedades.endereco, undefined);
+  pedir(s, [], { endereco: certo });
+  s.script.mostrarConexao();
+  igual.ok(s.avisos.at(-1).includes(certo) && s.avisos.at(-1).includes(CHAVE));
+});
+
+test("registro que não cabe em uma célula é recusado sozinho, e o resto passa", () => {
+  const s = pronta();
+  const itens = Array.from({ length: 299 }, (_, k) => ({ p: "p" + k, nome: "Produto de nome bem comprido, com recheio e cobertura " + k, un: "un", preco: 2, custo: 1, qtd: 1, codigo: String(k), cat: "Confeitaria" }));
+  const grande = op({ op: "venda", venda: venda(itens, "2026-12-01T10:00:00") }), normal = op({ op: "venda", venda: venda(itens.slice(0, 3), "2026-12-01T10:01:00") });
+  const caixa = op({ op: "caixa", caixa: { id: "c1", abertura: "2026-12-01T06:00:00", aparelho: "Balcão", fundo: 0, movs: Array.from({ length: 900 }, () => ({ tipo: "Sangria", valor: 1, data: "2026-12-01T07:00:00", motivo: "Troco" })) } });
+  const r = pedir(s, [grande, caixa, normal]);
+  igual.equal(r.ok, true);
+  igual.deepEqual(r.feitas, [normal.id]);
+  igual.deepEqual(r.recusadas.map((x) => x.id), [grande.id, caixa.id]);
+  igual.match(r.recusadas[0].motivo, /não cabe/);
+  igual.equal(s.linhas("Vendas").length, 1);
+});

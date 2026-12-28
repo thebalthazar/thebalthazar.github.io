@@ -5,8 +5,8 @@ Registro de vendas, estoque, margem e caixa para padaria. Roda no navegador do W
 ## Começar
 
 1. **Abrir.** Entre em `https://baltha.com.br/padaria/` com o Chrome ou o Edge. A opção "Ver com dados de exemplo" mostra tudo funcionando com uma padaria inventada.
-2. **Instalar.** No Windows, use o ícone de instalar no fim da barra de endereço. No Android, menu do Chrome > Instalar aplicativo.
-3. **Ligar a planilha.** Em Ajustes > Planilha, o passo a passo leva uns 10 minutos, uma vez só, e fica melhor no computador: criar a planilha, colar o código, executar `instalar`, publicar como App da Web e colar o endereço.
+2. **Instalar.** No Windows, use o ícone de instalar no fim da barra de endereço. No Android, toque nos três pontos do Chrome e em Adicionar à tela inicial ou Instalar aplicativo.
+3. **Ligar a planilha.** Em Ajustes > Planilha, o passo a passo é feito uma vez só, de preferência no computador: criar a planilha, colar o código, executar `instalar`, publicar como App da Web e colar o endereço.
 4. **Ligar os outros aparelhos.** Aponte a câmera para o QR code que aparece em Ajustes > Planilha.
 5. **Conferir antes da primeira venda.** Custo de cada produto, margem mínima, taxas da maquininha, saldo de partida do fluxo de caixa e PIN da gerência.
 
@@ -19,7 +19,7 @@ Também funciona aberto direto da pasta (`index.html`), em um computador só, se
 | Vender | Busca por nome, código ou código de barras, etiqueta de balança, venda por peso, desconto com aviso de margem, pagamento em várias formas, Pix com QR code, fiado, cupom |
 | Produtos | Preço, descrição, custo, margem calculada, preço sugerido, margem mínima própria, estoque mínimo |
 | Estoque | Posição, entrada de compra com custo médio, produção, perda, contagem, lista de compras |
-| Caixa | Abertura, sangria, suprimento, conferência no fechamento |
+| Caixa | Abertura, sangria, suprimento, conferência no fechamento, aviso quando ficou aberto de um dia para o outro |
 | Financeiro | Contas a pagar e a receber, repetição mensal, fiado por cliente |
 | Relatórios | Resultado, fluxo de caixa com previsão, mais vendidos, estoque e vendas, para imprimir, salvar em PDF ou exportar |
 | Ajustes | Dados da casa, margem, pagamentos, impressora, planilha, PIN, cópia de segurança |
@@ -32,6 +32,7 @@ Também funciona aberto direto da pasta (`index.html`), em um computador só, se
 | Vendas, Itens vendidos, Movimentos, Caixa | Só o aplicativo. Consulte e filtre à vontade, mas não edite |
 
 - Para cadastrar pela planilha, preencha uma linha nova em Produtos. Código e identificação são criados na próxima sincronização.
+- Porcentagem pode ser escrita como 40 ou 40%, e unidade como kg ou quilo. O aplicativo entende e padroniza.
 - Mudar a coluna Estoque acerta o saldo, e a diferença fica registrada em Movimentos.
 - Colunas podem mudar de lugar e outras podem ser acrescentadas. As que começam com `_` são do sistema e ficam ocultas.
 - Mudanças feitas à mão chegam aos aparelhos em até três minutos, ou na hora pelo botão Sincronizar, em Ajustes > Planilha.
@@ -67,6 +68,7 @@ Cupom em bobina de 80 ou 58 mm. Relatórios em A4. O cupom não é documento fis
 - O Pix aparece com o valor, mas o sistema não consulta o banco. Confira o recebimento antes de entregar.
 - Cada aparelho recebe os últimos 400 dias de vendas ao ser ligado. O histórico completo fica na planilha.
 - Clientes do fiado são identificados pelo nome digitado.
+- Em conta de empresa (Google Workspace), a administração pode bloquear a opção "Qualquer pessoa" na publicação. Nesse caso, crie a planilha em uma conta comum.
 
 ## Mexer no código
 

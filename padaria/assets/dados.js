@@ -256,7 +256,8 @@
     });
     D.mexerCaixa = (id, tipo, valor, motivo) => D.executar(() => {
       const c = D.est.caixas.get(id);
-      return [{ op: "caixa", caixa: Object.assign({}, c, { movs: (c.movs || []).concat({ tipo, valor: r2(valor), data: agora(), motivo: motivo || "" }) }) }];
+      if ((c.movs || []).length >= 200) throw new Error("Este caixa já tem 200 sangrias e suprimentos. Feche e abra outro.");
+      return [{ op: "caixa", caixa: Object.assign({}, c, { movs: (c.movs || []).concat({ tipo, valor: r2(valor), data: agora(), motivo: String(motivo || "").slice(0, 100) }) }) }];
     });
     D.resumoCaixa = async (c) => R.resumoCaixa(c, await bd.periodo("vendas", c.abertura, hoje()), tabela("financeiro"));
     D.fecharCaixa = (id, contado, obs) => D.executar(async () => {

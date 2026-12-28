@@ -125,6 +125,11 @@
     if (r === "situacao") await verSituacao(); else if (r === "trancar") { A.trancar(); aviso("Gerência trancada."); } else if (r) A.ir(r);
   }
 
+  /* Caixa de outro dia ainda aberto. A folga de 12 horas é para quem trabalha de madrugada. */
+  function esquecido() {
+    const c = A.D.caixaAberto();
+    return !!c && U.dia(c.abertura) < U.hoje() && new Date(U.agora()) - new Date(c.abertura) > 12 * 36e5;
+  }
   /* Um aviso por vez, o mais importante primeiro */
   function faixas() {
     const D = A.D, S = A.S, f = $("faixa");
@@ -136,6 +141,7 @@
     else if (Math.abs(D.desvio) >= 5) por("", "clock", "O relógio deste aparelho está " + (Math.abs(D.desvio) < 90 ? U.plural(Math.abs(D.desvio), "minuto", "minutos") : U.plural(Math.round(Math.abs(D.desvio) / 60), "hora", "horas")) + (D.desvio > 0 ? " adiantado" : " atrasado") + ". Acerte a hora dele, para vendas e estoque ficarem na ordem certa.");
     else if (novaVersao) por("", "download", "Há uma versão nova do aplicativo.", "Atualizar", atualizarApp);
     else if (D.exemplo) por("", "info", "Dados de exemplo, inventados. Mexa à vontade.", "Começar o meu", () => P.telas.ajustes.sairDoExemplo());
+    else if (esquecido()) por("", "clock", "Caixa aberto desde " + U.dataBR(D.caixaAberto().abertura).slice(0, 5) + " às " + U.hora(D.caixaAberto().abertura) + ". Feche, confira e abra o de hoje.", "Ver caixa", () => A.ir("caixa"));
     else if (copiaVelha && !D.conexao) por("", "save", "Os dados existem só neste aparelho e a última cópia tem mais de 7 dias.", "Fazer cópia", async () => { await P.telas.ajustes.fazerCopia(); });
     else f.hidden = true;
   }

@@ -60,7 +60,7 @@
         const ops = await D.prepararEnvio(LOTE);
         const con = D.conexao;
         if (!con) return;
-        const r = await chamar(con, { aparelho: { id: D.aparelho.id, nome: D.aparelho.nome }, ops, cursor: D.cursor, desde: con.desde, marcas: D.marcas, limite: PAGINA });
+        const r = await chamar(con, { aparelho: { id: D.aparelho.id, nome: D.aparelho.nome }, ops, cursor: D.cursor, desde: con.desde, marcas: D.marcas, limite: PAGINA, endereco: con.url });
         await D.receber(r, con);
         if (!D.conexao) return;
         falhas = 0;

@@ -1,7 +1,7 @@
 /* Planilha do Google em memória, para testar planilha/Codigo.gs sem conta Google.
    Imita o que costuma quebrar script de verdade: grade com limite, dimensões exatas no
-   setValues, texto que vira número ou data, "=" que vira fórmula, célula de 50 mil
-   caracteres e fuso da planilha diferente do fuso do computador. */
+   setValues, texto que vira número ou data, "40%" que vira 0,4, "=" que vira fórmula, célula
+   de 50 mil caracteres e fuso da planilha diferente do fuso do computador. */
 "use strict";
 const fs = require("node:fs");
 const path = require("node:path");
@@ -86,7 +86,17 @@ function criarPlanilha(op) {
     }
     setValue(v) { return this.setValues(Array.from({ length: this.nl }, () => new Array(this.nc).fill(v))); }
     clearContent() { passo(); for (let i = 0; i < this.nl; i++) { const o = this.sh.dados[this.l - 1 + i]; if (o) for (let j = 0; j < this.nc; j++) o[this.c - 1 + j] = ""; } return this; }
-    setNumberFormat(f) { for (let j = 0; j < this.nc; j++) { if (this.l === 1 && this.nl === 1) this.sh.fmtCab[this.c - 1 + j] = f; else this.sh.fmt[this.c - 1 + j] = f; } return this; }
+    setNumberFormat(f) {
+      if (typeof f !== "string" || !f) throw new Error("formato");
+      const inteira = this.l === 2 && this.nl === this.sh.maxL - 1;
+      for (let j = this.c - 1; j < this.c - 1 + this.nc; j++) {
+        if (this.l === 1 && this.nl === 1) this.sh.fmtCab[j] = f;
+        else if (inteira) { this.sh.fmt[j] = f; Object.keys(this.sh.fmtCel).forEach((k) => { if (k.endsWith("," + j)) delete this.sh.fmtCel[k]; }); }
+        else for (let i = 0; i < this.nl; i++) this.sh.fmtCel[this.l - 1 + i + "," + j] = f;
+      }
+      return this;
+    }
+    getNumberFormat() { sim.chamadas++; return this.sh.formato(this.l - 1, this.c - 1) || "0.###############"; }
     setFontWeight() { return this; }
     setFontColor() { return this; }
     setBackground() { return this; }
@@ -103,14 +113,19 @@ function criarPlanilha(op) {
   }
 
   class Aba {
-    constructor(nome) { Object.assign(this, { nome, maxL: 1000, maxC: 26, dados: [], fmt: [], fmtCab: [], ocultas: new Set(), protegida: false }); }
+    constructor(nome) { Object.assign(this, { nome, maxL: 1000, maxC: 26, dados: [], fmt: [], fmtCab: [], fmtCel: {}, ocultas: new Set(), protegida: false }); }
+    formato(i, j) { return i === 0 ? this.fmtCab[j] : this.fmtCel[i + "," + j] || this.fmt[j]; }
     gravar(i, j, v) {
       if (v === null || v === undefined) v = "";
       if (typeof v === "number" && !isFinite(v)) throw new Error("Número inválido na célula");
       if (typeof v === "string") {
         if (v.length > 50000) throw new Error("A entrada contém mais do que o máximo de 50000 caracteres em uma única célula.");
-        const fmt = i === 0 ? this.fmtCab[j] : this.fmt[j];
+        const fmt = this.formato(i, j), pct = /^(-?[\d.,]+)\s*%$/.exec(v);
         if (v[0] === "=") { sim.formulas++; v = "#ERROR!"; }
+        else if (fmt !== "@" && pct && typeof interpretar(pct[1]) === "number") {
+          v = Number((interpretar(pct[1]) / 100).toPrecision(12));
+          if (op.porcento !== "fica") this.fmtCel[i + "," + j] = /[.,]/.test(pct[1]) ? "0.00%" : "0%"; // o Google troca o formato da célula; "fica" cobre o caso de não trocar
+        }
         else if (fmt !== "@") v = interpretar(v);
       } else if (!(v instanceof Date) && typeof v !== "number" && typeof v !== "boolean") throw new Error("Valor não aceito na célula: " + JSON.stringify(v));
       while (this.dados.length <= i) this.dados.push([]);
@@ -171,7 +186,7 @@ function criarPlanilha(op) {
       },
       PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => (k in sim.propriedades ? sim.propriedades[k] : null), getProperties: () => Object.assign({}, sim.propriedades), deleteProperty(k) { passo(); delete sim.propriedades[k]; return this; }, setProperty(k, v) { passo(); if (typeof v !== "string") throw new Error("propriedade " + k); if (v.length > 9216) throw new Error("Propriedade grande demais: " + k); sim.propriedades[k] = v; return this; } }) },
       LockService: { getScriptLock: () => ({ tryLock: () => !sim.ocupada, releaseLock() {} }) },
-      ScriptApp: { getService: () => ({ getUrl: () => (sim.publicada ? "https://script.google.com/macros/s/TESTE/exec" : null) }) },
+      ScriptApp: { getService: () => ({ getUrl: () => (sim.publicada ? "https://script.google.com/macros/s/ERRADO/dev" : null) }) },
       ContentService: { MimeType: { JSON: "json" }, createTextOutput: (t) => ({ t, setMimeType() { return this; }, getContent() { return this.t; } }) },
     };
     vm.createContext(ctx);

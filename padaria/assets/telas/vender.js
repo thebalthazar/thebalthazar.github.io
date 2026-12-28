@@ -6,6 +6,7 @@
   const { h, trocar, icone, botao, botaoIcone, aviso, acao, dialogo, campo } = ui;
 
   /* O cupom em andamento vive fora da tela: trocar de tela ou fechar o aplicativo não o perde */
+  const LINHAS = 150; // por cupom: uma venda precisa caber em uma célula da planilha
   const novo = () => ({ itens: [], desc: null, liberada: "" });
   let c = novo(), espera = [];
   let ordem = new Map(), ordemDe = "";
@@ -344,6 +345,7 @@
     const itemDe = (p, qtd) => ({ p: p.id, codigo: p.codigo, nome: p.nome, un: p.unidade, cat: p.categoria, qtd, preco: p.preco, custo: p.custo, min: p.margemMinima, desc: 0 });
     function incluir(p, qtd) {
       const inteiro = !U.fracionada(p.unidade), igual = inteiro && c.itens.find((i) => i.p === p.id && !i.dv && i.preco === p.preco);
+      if (!igual && c.itens.length >= LINHAS) throw new Error("Este cupom chegou a " + LINHAS + " linhas. Receba esta parte e continue em outra venda.");
       if (igual) igual.qtd = r3(igual.qtd + qtd); else c.itens.push(itemDe(p, qtd));
       const i = igual || c.itens[c.itens.length - 1];
       visor = { nome: (inteiro ? U.num(qtd, qtd % 1 ? 3 : 0) + " " : U.qtd(qtd, p.unidade) + " ") + p.nome, valor: r2(qtd * p.preco) };

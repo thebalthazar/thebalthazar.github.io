@@ -53,11 +53,11 @@ function instalar() {
 
 /** Mostra o endereço e a chave, para conectar outro aparelho sem o primeiro por perto. */
 function mostrarConexao() {
-  const url = ScriptApp.getService().getUrl();
-  SpreadsheetApp.getUi().alert('Conexão com o aplicativo',
-    url ? 'No aplicativo, em Ajustes > Planilha, use:\n\nEndereço:\n' + url + '\n\nChave:\n' + chave_()
-      : 'O script ainda não foi publicado. No Apps Script, use Implantar > Nova implantação > App da Web.',
-    SpreadsheetApp.getUi().ButtonSet.OK);
+  /* o endereço que os aparelhos usam: o que o Google informa ao script nem sempre é o publicado */
+  const url = PropertiesService.getScriptProperties().getProperty('endereco');
+  SpreadsheetApp.getUi().alert('Conexão com o aplicativo', 'No aplicativo, em Ajustes > Planilha, use:\n\nEndereço:\n'
+    + (url || 'nenhum aparelho se ligou ainda. Copie em Extensões > Apps Script, no botão Implantar > Gerenciar implantações. Ele termina em /exec.')
+    + '\n\nChave:\n' + chave_(), SpreadsheetApp.getUi().ButtonSet.OK);
 }
 
 function onOpen() {
@@ -82,7 +82,7 @@ function onEdit(e) {
   const l1 = Math.max(2, e.range.getRow()), n = e.range.getLastRow() - l1 + 1;
   const precos = sh.getRange(l1, t.pos.preco + 1, n, 1).getValues();
   const custos = sh.getRange(l1, t.pos.custo + 1, n, 1).getValues();
-  sh.getRange(l1, t.pos.margem + 1, n, 1).setValues(precos.map(function (p, k) { return [margem_(numero_(p[0]), numero_(custos[k][0]))]; }));
+  sh.getRange(l1, t.pos.margem + 1, n, 1).setNumberFormat(FORMATOS.pct).setValues(precos.map(function (p, k) { return [margem_(numero_(p[0]), numero_(custos[k][0]))]; }));
 }
 
 function doGet() {
@@ -349,7 +349,7 @@ function gravarMudancas_(t) {
   const atual = n > 0 ? t.sh.getRange(2, 1, n, t.largura).getValues() : [];
   const onde = localizar_(t, atual);
   ids.forEach(function (id) {
-    const col = t.pos[id], m = t.mudancas[id], novo = {};
+    const col = t.pos[id], m = t.mudancas[id], novo = {}, tipo = t.def.colunas.filter(function (c) { return c.id === id; })[0].tipo;
     Object.keys(m).forEach(function (l) {
       const de = Number(l) - 2, para = onde(de);
       if (para >= 0 && mesmo_(atual[para][col], t.linhas[de][col])) novo[para] = m[l];
@@ -359,7 +359,9 @@ function gravarMudancas_(t) {
     for (let i = 0; i < linhas.length;) {
       let j = i;
       while (j + 1 < linhas.length && linhas[j + 1] === linhas[j] + 1) j++;
-      t.sh.getRange(linhas[i] + 2, col + 1, j - i + 1, 1).setValues(linhas.slice(i, j + 1).map(function (k) { return [novo[k]]; }));
+      const faixa = t.sh.getRange(linhas[i] + 2, col + 1, j - i + 1, 1);
+      if (tipo === 'pct' || tipo === 'pct2') faixa.setNumberFormat(FORMATOS[tipo]); // quem digita "40%" troca o formato da célula
+      faixa.setValues(linhas.slice(i, j + 1).map(function (k) { return [novo[k]]; }));
       i = j + 1;
     }
   });
@@ -498,6 +500,8 @@ function sincronizar_(pedido) {
   const props = PropertiesService.getScriptProperties(), p = props.getProperties();
   const ss = planilha_(p.planilha);
   desfazer_(ss, props, p);
+  const endereco = texto_(pedido.endereco, 300);
+  if (endereco !== p.endereco && /^https:\/\/script\.google\.com\/\S+\/exec$/.test(endereco)) props.setProperty('endereco', endereco);
   const c = {
     ss: ss, fuso: ss.getSpreadsheetTimeZone(), aparelho: texto_((pedido.aparelho || {}).nome, 40),
     vendas: [], alteradas: [], movimentos: [], importadas: { vendas: [], movimentos: [] }, vistos: {},
@@ -627,10 +631,15 @@ function executar_(c, op) {
   }
 }
 
+/* O Google aceita até 50 mil letras por célula. Passou disso, só este registro é recusado. */
+function conferirTamanho_(doc, nome) {
+  if (JSON.stringify(doc).length > 49000) throw new Error(nome + ' com registros demais: não cabe na planilha.');
+}
 function conferirVenda_(v) {
   if (!v || !v.id || !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d$/.test(v.data)) throw new Error('Venda sem identificação ou data.');
   if (!Array.isArray(v.itens) || !v.itens.length || v.itens.length > 300) throw new Error('Venda sem itens.');
   if (!isFinite(v.total) || !v.itens.every(function (i) { return isFinite(i.qtd) && isFinite(i.preco) && isFinite(i.total); })) throw new Error('Venda com valor inválido.');
+  conferirTamanho_(v, 'Venda');
 }
 function venda_(c, op) {
   const v = op.venda;
@@ -732,6 +741,7 @@ function lancamento_(c, l) {
 }
 function caixa_(c, x) {
   if (!x || !x.id || !x.abertura) throw new Error('Caixa sem abertura.');
+  conferirTamanho_(x, 'Caixa');
   const atual = c.caixas.porId[x.id];
   if (atual) { atual.doc = x; atual.mudou = true; return; }
   const novo = { id: x.id, doc: x };
@@ -832,8 +842,8 @@ function lerProdutos_(c) {
     const linha = k + 2;
     const p = {
       id: texto_(v('_id'), 60), codigo: texto_(v('codigo'), 30), nome: nome, descricao: texto_(v('descricao'), 500), categoria: texto_(v('categoria'), 60),
-      tipo: tipoProduto_(v('tipo')), unidade: texto_(v('unidade'), 12) || 'un', preco: arred_(numero_(v('preco')) || 0, 2), custo: nulo_(numero_(v('custo')), 4),
-      margemMinima: nulo_(numero_(v('margemMinima')), 2), minimo: arred_(numero_(v('minimo')) || 0, 3), barras: texto_(v('barras'), 40), ativo: sim_(v('ativo'), true),
+      tipo: tipoProduto_(v('tipo')), unidade: unidade_(v('unidade')), preco: arred_(numero_(v('preco')) || 0, 2), custo: nulo_(numero_(v('custo')), 4),
+      margemMinima: nulo_(porcento_(t, linha, 'margemMinima', 1), 2), minimo: arred_(numero_(v('minimo')) || 0, 3), barras: texto_(v('barras'), 40), ativo: sim_(v('ativo'), true),
       contado: texto_(v('_contado'), 19), linha: linha,
     };
     const digitado = numero_(v('estoque')), gravado = numero_(v('_estoque'));
@@ -844,7 +854,7 @@ function lerProdutos_(c) {
       p.id = 'p-' + Utilities.getUuid().replace(/-/g, '').slice(0, 16);
       mudar_(t, linha, '_id', p.id);
     }
-    if (!texto_(v('unidade'), 12)) mudar_(t, linha, 'unidade', p.unidade);
+    if (texto_(v('unidade'), 12) !== p.unidade) mudar_(t, linha, 'unidade', p.unidade);
     if (texto_(v('tipo'), 30) !== p.tipo) mudar_(t, linha, 'tipo', p.tipo);
     if (!texto_(v('ativo'), 10)) mudar_(t, linha, 'ativo', 'Sim');
     if (!texto_(v('controla'), 10) || sim_(v('controla'), false) !== p.controla) mudar_(t, linha, 'controla', p.controla ? 'Sim' : 'Não');
@@ -870,6 +880,32 @@ function lerProdutos_(c) {
     mudar_(t, p.linha, 'codigo', p.codigo);
   });
   return r;
+}
+/* É a unidade que faz o caixa pedir o peso, então "Quilo" e "Kg." precisam valer como kg */
+const UNIDADES = {
+  kg: 'kg', kgs: 'kg', quilo: 'kg', quilos: 'kg', kilo: 'kg', kilos: 'kg', quilograma: 'kg', g: 'g', gr: 'g', grama: 'g', gramas: 'g', l: 'L', lt: 'L', litro: 'L', litros: 'L', ml: 'ml',
+  un: 'un', und: 'un', uni: 'un', unid: 'un', unidade: 'un', unidades: 'un', dz: 'dz', duzia: 'dz', 'dúzia': 'dz', pct: 'pct', pacote: 'pct', cx: 'cx', caixa: 'cx', fatia: 'fatia', fatias: 'fatia',
+};
+function unidade_(v) {
+  const s = texto_(v, 12);
+  return UNIDADES[s.toLowerCase().replace(/\.$/, '')] || s || 'un';
+}
+/**
+ * "40" digitado fica 40, mas "40%" o Google guarda como 0,4. O formato da célula diz qual dos dois foi;
+ * abaixo do piso, um valor tão pequeno não faria sentido. Volta escrito por extenso, para a pessoa ver.
+ * @param {Tabela} t
+ * @param {number} linha
+ * @param {string} id
+ * @param {number} piso
+ */
+function porcento_(t, linha, id, piso) {
+  const n = numero_(t.linhas[linha - 2][t.pos[id]]);
+  if (n == null || !(n > 0 && n <= 1)) return n;
+  const formato = t.sh.getRange(linha, t.pos[id] + 1).getNumberFormat().replace(/"[^"]*"|\\./g, '');
+  if (n >= piso && formato.indexOf('%') < 0) return n;
+  const certo = arred_(n * 100, 2);
+  mudar_(t, linha, id, certo);
+  return certo;
 }
 function tipoProduto_(v) {
   const s = texto_(v, 30).toLowerCase();
@@ -940,11 +976,11 @@ function lerCaixas_(c) {
 function lerLista_(ss, chave) {
   const t = tabela_(ss, chave);
   const lista = [];
-  t.linhas.forEach(function (l) {
+  t.linhas.forEach(function (l, k) {
     const v = function (id) { return l[t.pos[id]]; };
     const nome = texto_(v('nome'), 60);
     if (!nome) return;
-    if (chave === 'formas') lista.push({ nome: nome, tipo: texto_(v('tipo'), 20) || 'Outro', taxa: numero_(v('taxa')) || 0, prazo: Math.max(0, Math.round(numero_(v('prazo')) || 0)), ativa: sim_(v('ativa'), true) });
+    if (chave === 'formas') lista.push({ nome: nome, tipo: texto_(v('tipo'), 20) || 'Outro', taxa: porcento_(t, k + 2, 'taxa', 0.1) || 0, prazo: Math.max(0, Math.round(numero_(v('prazo')) || 0)), ativa: sim_(v('ativa'), true) });
     else lista.push({ nome: nome, tipo: /^ent/i.test(texto_(v('tipo'), 10)) ? 'Entrada' : 'Saída', resultado: sim_(v('resultado'), true) });
   });
   return { t: t, lista: lista };
@@ -960,7 +996,7 @@ function lerConfig_(c) {
     if (!chave) return;
     const bruto = l[t.pos.valor];
     r.linhas[chave] = k + 2;
-    r.valores[chave] = CONFIG_NUMERO[chave] ? numero_(bruto) || 0 : chave === 'saldoData' ? data_(bruto, c.fuso) : texto_(bruto, 300);
+    r.valores[chave] = chave === 'margemMinima' ? porcento_(t, k + 2, 'valor', 1) || 0 : CONFIG_NUMERO[chave] ? numero_(bruto) || 0 : chave === 'saldoData' ? data_(bruto, c.fuso) : texto_(bruto, 300);
   });
   /* linha de configuração apagada volta com o valor padrão */
   const faltam = ABAS.config.inicial.filter(function (l) { return !(l[2] in r.linhas); });
@@ -1042,9 +1078,11 @@ function gravar_(c, vendas, movs) {
   [[c.formas, function (f) { return { nome: f.nome, tipo: f.tipo, taxa: f.taxa, prazo: f.prazo, ativa: f.ativa ? 'Sim' : 'Não' }; }],
     [c.categorias, function (g) { return { nome: g.nome, tipo: g.tipo, resultado: g.resultado ? 'Sim' : 'Não' }; }]].forEach(function (par) {
     const tab = par[0];
-    if (!tab.trocada) return;
-    const t = /** @type {Tabela} */ (tab.t), n = tab.lista.length, sobra = t.sh.getLastRow() - 1 - n;
+    const t = /** @type {Tabela} */ (tab.t), n = tab.lista.length;
+    if (!tab.trocada) { gravarMudancas_(t); return; }
+    const sobra = t.sh.getLastRow() - 1 - n;
     acrescentar_(t, tab.lista.map(par[1]), 2);
+    if ('taxa' in t.pos) t.sh.getRange(2, t.pos.taxa + 1, n, 1).setNumberFormat(FORMATOS.pct2);
     if (sobra > 0) t.sh.getRange(n + 2, 1, sobra, t.largura).clearContent();
   });
 
@@ -1096,7 +1134,7 @@ function registrarAparelho_(props, gravados, ap, agora) {
     if (a.nome !== nome || String(a.visto).slice(0, 15) !== agora.slice(0, 15)) { // a cada 10 minutos basta
       a.nome = nome;
       a.visto = agora;
-      if (lista.length > 60) lista = lista.slice(-60);
+      if (lista.length > 40) lista = lista.slice(-40); // tudo em uma propriedade, de até 9 KB
       props.setProperty('aparelhos', JSON.stringify(lista));
     }
   }
