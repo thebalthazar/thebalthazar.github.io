@@ -46,3 +46,11 @@ test("o código da planilha tem as linhas que o botão Copiar código preenche",
   ["CHAVE", "FUSO", "APLICATIVO"].forEach((k) => assert.match(gs, new RegExp("^const " + k + " = '[^'\\n]*';$", "m")));
   assert.match(gs, /^const CHAVE = 'TROQUE-ESTA-CHAVE';$/m); // nenhuma chave de verdade no repositório
 });
+
+/* Desenhar dentro do aviso de mudança de tamanho muda o tamanho outra vez. O navegador acusa um laço, que no
+   iPhone aparece na tela só como "Script error.". O desenho espera o quadro seguinte. */
+test("quem observa o tamanho de uma caixa só desenha no quadro seguinte", () => {
+  let achou = 0;
+  scripts.forEach((a) => ler(a).split("\n").filter((l) => /new ResizeObserver\(/.test(l)).forEach((l) => { achou += 1; assert.match(l, /requestAnimationFrame\(/, a + ": " + l.trim().slice(0, 80)); }));
+  assert.ok(achou > 0);
+});

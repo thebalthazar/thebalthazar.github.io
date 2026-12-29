@@ -28,7 +28,9 @@
       dica.style.left = Math.max(0, Math.min(ultima - w, x - w / 2)) + "px";
     };
     if (op.largura) fazer(op.largura);
-    else new ResizeObserver((e) => fazer(Math.floor(e[0].contentRect.width))).observe(caixa);
+    /* O desenho muda a altura da caixa. Feito dentro do próprio aviso de tamanho, o navegador acusa um laço, que
+       no iPhone aparece como "Script error."; por isso fica para o quadro seguinte. */
+    else new ResizeObserver((e) => { const w = Math.floor(e[0].contentRect.width); requestAnimationFrame(() => fazer(w)); }).observe(caixa);
     return caixa;
   }
 
