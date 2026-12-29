@@ -152,6 +152,7 @@
     else if (Math.abs(D.desvio) >= 5) por("", "clock", "O relógio deste aparelho está " + (Math.abs(D.desvio) < 90 ? U.plural(Math.abs(D.desvio), "minuto", "minutos") : U.plural(Math.round(Math.abs(D.desvio) / 60), "hora", "horas")) + (D.desvio > 0 ? " adiantado" : " atrasado") + ". Acerte a hora dele, para vendas e estoque ficarem na ordem certa.");
     else if (novaVersao) por("", "download", "Há uma versão nova do aplicativo.", "Atualizar", atualizarApp);
     else if (D.exemplo) por("", "info", "Dados de exemplo, inventados. Mexa à vontade.", "Começar o meu", () => P.telas.ajustes.sairDoExemplo());
+    else if (P.instalacao.iphone() && P.instalacao.falta()) por("", "monitor-smartphone", "No Safari, os dados somem depois de 7 dias sem uso. Instale na Tela de Início.", "Como instalar", P.instalacao.abrir);
     else if (dentro && esquecido()) por("", "clock", "Caixa aberto desde " + U.dataBR(D.caixaAberto().abertura).slice(0, 5) + " às " + U.hora(D.caixaAberto().abertura) + ". Feche, confira e abra o de hoje.", "Ver caixa", () => A.ir("caixa"));
     else if (dentro && copiaVelha && !D.conexao && A.adm()) por("", "save", "Os dados existem só neste aparelho e a última cópia tem mais de 7 dias.", "Fazer cópia", async () => { await P.telas.ajustes.fazerCopia(); });
     else f.hidden = true;
@@ -201,17 +202,15 @@
     novaVersao.postMessage("trocar");
   }
   addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); A.instalar = e; if (telaAtual === "ajustes" && atual.atualizar) atual.atualizar({}); });
-  addEventListener("appinstalled", () => { A.instalar = null; });
-  A.instalado = () => matchMedia("(display-mode: standalone), (display-mode: window-controls-overlay)").matches;
+  addEventListener("appinstalled", () => { A.instalar = null; aviso("Instalado. Abra pelo ícone novo."); });
 
   /* ---------------- início ---------------- */
-  const nomeDoAparelho = () => (/Android/i.test(navigator.userAgent) ? (/Mobile/i.test(navigator.userAgent) ? "Celular" : "Tablet") : "Computador");
 
   async function iniciar() {
     const canal = globalThis.BroadcastChannel ? new BroadcastChannel("padaria") : null, travas = navigator.locks;
     const recomecar = () => { if (performance.now() > 5000) location.reload(); }; // sem a base nada mais seria gravado; o tempo evita recarregar sem parar
     const D = (A.D = P.criarDados(await P.banco.abrir("padaria", recomecar), {
-      nomeAparelho: nomeDoAparelho(), trava: travas ? (f) => travas.request("padaria", f) : undefined, canal: canal ? (v) => canal.postMessage(v) : undefined,
+      nomeAparelho: P.instalacao.nome(), trava: travas ? (f) => travas.request("padaria", f) : undefined, canal: canal ? (v) => canal.postMessage(v) : undefined,
     }));
     await D.abrir();
     A.prefs = (await D.pref("aparelho")) || {};

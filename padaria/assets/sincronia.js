@@ -153,9 +153,10 @@
     S.desconectar = async () => { S.parar(); await D.desligar(); mudar("local"); };
 
     /* Convite para outro aparelho: a conexão vai depois do #, que o navegador não envia a servidor nenhum */
-    S.convite = (pagina) => pagina.split("#")[0] + "#conectar=" + btoa(JSON.stringify([D.conexao.url, D.conexao.chave])).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+    S.convite = (pagina) => P.fazerConvite(pagina, D.conexao);
     return S;
   };
+  P.fazerConvite = (pagina, con) => pagina.split("#")[0] + "#conectar=" + btoa(JSON.stringify([con.url, con.chave])).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
   P.lerConvite = (hash) => {
     const m = /#conectar=([\w-]+)/.exec(hash || "");
     if (!m) return null;

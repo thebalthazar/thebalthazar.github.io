@@ -151,7 +151,9 @@
           opcao("play", "Ver com dados de exemplo", "Uma padaria inventada, com dois meses de vendas. Bom para conhecer.", A.usarExemplo),
           opcao("croissant", "Começar a minha padaria", "Crie o seu acesso e cadastre os produtos. A planilha pode ser ligada depois.", primeiro),
           opcao("sheet", "Já tenho a planilha", "Ligar este aparelho à planilha da padaria.", ligar)),
-        h("p", { class: "nota" }, "Trocou de aparelho e não usa a planilha? ", h("button", { type: "button", class: "elo", onclick: acao(() => P.telas.ajustes.restaurarCopia()) }, "Restaurar uma cópia"), "."));
+        h("p", { class: "nota" }, "Trocou de aparelho e não usa a planilha? ", h("button", { type: "button", class: "elo", onclick: acao(() => P.telas.ajustes.restaurarCopia()) }, "Restaurar uma cópia"), "."), P.instalacao.chamada());
+      /* no iPhone, o que for feito no Safari não passa para o aplicativo instalado */
+      if (P.instalacao.iphone() && P.instalacao.falta()) el.querySelector(".opcoes").before(h("div", { class: "recado recado-alerta" }, icone("monitor-smartphone"), h("div", null, h("p", null, h("strong", null, "Instale antes de começar."), " No Safari, os dados somem depois de 7 dias sem uso."), h("button", { type: "button", class: "elo", onclick: acao(P.instalacao.abrir) }, "Como instalar"))));
     }
 
     /* quem cria a padaria é o primeiro administrador */
@@ -173,17 +175,36 @@
       (cfg.nome ? nome : casa).focus();
     }
 
+    /* O convite resolve com uma colagem só. Endereço e chave ficam para quem não tem outro aparelho por perto. */
     function ligar() {
-      const url = ui.texto({ type: "url", inputmode: "url", placeholder: "https://script.google.com/macros/s/.../exec", spellcheck: "false" }), chave = ui.texto({ spellcheck: "false", autocapitalize: "none" });
-      const cUrl = campo("Endereço do App da Web", url), cChave = campo("Chave", chave);
+      const convite = ui.texto({ type: "url", inputmode: "url", placeholder: "https://...#conectar=...", spellcheck: "false", autocapitalize: "none", autocomplete: "off" }), cConvite = campo("Convite", convite);
+      const url = ui.texto({ type: "url", inputmode: "url", placeholder: "https://script.google.com/macros/s/.../exec", spellcheck: "false" }), chave = ui.texto({ spellcheck: "false", autocapitalize: "none" }), cUrl = campo("Endereço do App da Web", url), cChave = campo("Chave", chave);
+      /* com o campo vazio, o botão cola e liga: quem acabou de copiar o convite não precisa de mais nada */
+      const ok = botao("", { tipo: "principal", enviar: true, classe: "botao-largo" }), rotular = () => trocar(ok, convite.ler() ? h("span", null, "Ligar") : [icone("clipboard-paste"), h("span", null, "Colar convite")]);
+      const comConvite = acao(async () => {
+        if (!convite.ler()) {
+          try { convite.value = (await navigator.clipboard.readText()).trim(); } catch (e) { convite.focus(); cConvite.dizer("Toque no campo e escolha Colar.", "alerta"); return; }
+          rotular();
+        }
+        const con = P.lerConvite(convite.ler());
+        cConvite.dizer(con ? "" : convite.ler() ? "Isso não é um convite da Padaria. Ele começa com https e tem “#conectar=” no meio." : "Não há nada copiado. Copie o convite e volte aqui.", con ? "" : "erro");
+        if (con) await P.telas.ajustes.receberConvite(con); else convite.focus();
+      });
+      convite.addEventListener("input", rotular);
+      rotular();
       const tentarLigar = acao(async () => {
         cUrl.dizer(""); cChave.dizer("");
+        if (P.lerConvite(url.ler())) { await P.telas.ajustes.receberConvite(P.lerConvite(url.ler())); return; } // colou o convite no campo de baixo
         if (!url.ler()) { cUrl.dizer("Cole o endereço que termina em /exec.", "erro"); url.focus(); return; }
         try { await P.telas.ajustes.ligar(url.ler(), chave.ler()); } catch (e) { (e.codigo === "chave" ? cChave : cUrl).dizer(e.message, "erro"); }
       });
-      simples(topo("Ligar à planilha da padaria"), h("p", { class: "recado" }, icone("qr-code"), h("span", null, "O jeito mais fácil é pelo QR code: em um aparelho já ligado, abra Ajustes > Planilha e aponte a câmera deste para o código.")),
-        h("p", null, "Sem outro aparelho por perto: na planilha, abra o menu Padaria > Ver dados de conexão e copie os dois para cá."), formulario([cUrl, cChave], "Ligar", tentarLigar), h("p", { class: "nota" }, "Ainda não tem a planilha? Volte e escolha “Começar a minha padaria”. O passo a passo dela está em Ajustes > Planilha."), voltar(inicio));
-      url.focus();
+      const semConvite = h("details", { class: "abre-fecha" }, h("summary", null, "Tenho só o endereço e a chave"), h("p", { class: "nota" }, "Os dois estão na planilha, no menu Padaria > Ver dados de conexão."), formulario([cUrl, cChave], "Ligar", tentarLigar));
+      const onde = "O convite está em um aparelho já ligado, em Ajustes > Planilha. ";
+      simples(topo("Ligar à planilha da padaria"),
+        h("p", { class: "recado" }, icone("qr-code"), h("span", null, onde + (P.instalacao.iphone() ? "Aponte a câmera deste para o QR code de lá e toque em Copiar convite. Depois, volte aqui e cole." : "Aponte a câmera deste para o QR code de lá, ou copie o link e cole aqui."))),
+        h("form", { class: "prosa", novalidate: true, onsubmit: (e) => { e.preventDefault(); comConvite({ currentTarget: e.submitter }); } }, cConvite, h("div", { class: "acoes-form" }, ok)), semConvite,
+        h("p", { class: "nota" }, "Ainda não tem a planilha? Volte e escolha “Começar a minha padaria”. O passo a passo dela está em Ajustes > Planilha."), voltar(inicio));
+      if (!ui.toque()) convite.focus();
     }
 
     /* ligado, mas a planilha ainda não disse quem são os usuários */
@@ -238,7 +259,7 @@
       function formulas() {
         trocar(lado, h("div", null, h("h2", null, "Entrar"), caixaChips, formulario([cUsuario, cSenha], "Entrar", abrir,
           h("div", null, h("button", { type: "button", class: "elo", onclick: acao(() => recuperar(usuario.ler())) }, "Esqueci a senha"))),
-        D.exemplo && h("p", { class: "recado" }, icone("info"), h("span", null, "No exemplo, a senha de todos é “" + SENHA_EXEMPLO + "”.")), pe));
+        D.exemplo && h("p", { class: "recado" }, icone("info"), h("span", null, "No exemplo, a senha de todos é “" + SENHA_EXEMPLO + "”.")), pe, !D.exemplo && P.instalacao.chamada()));
       }
       parar();
       parar = r.parar;

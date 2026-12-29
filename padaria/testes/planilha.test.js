@@ -5,6 +5,7 @@ const igual = require("node:assert/strict");
 const { criarPlanilha } = require("./planilha-simulada.js");
 require("../assets/util.js");
 require("../assets/regras.js");
+require("../assets/sincronia.js");
 const R = globalThis.Padaria.regras;
 
 const CHAVE = "chave-de-teste";
@@ -494,7 +495,17 @@ test("o menu da planilha mostra o endereço que o aplicativo usa de verdade", ()
   igual.equal(s.propriedades.endereco, undefined);
   pedir(s, [], { endereco: certo });
   s.script.mostrarConexao();
-  igual.ok([certo, CHAVE, "https://baltha.com.br/padaria/"].every((x) => s.avisos.at(-1).includes(x)));
+  igual.ok([certo, CHAVE, "Já tenho a planilha"].every((x) => s.avisos.at(-1).includes(x)));
+  igual.ok(!s.avisos.at(-1).includes("#conectar=")); // código colado à mão, sem o endereço do aplicativo: não há como montar o convite
+});
+
+test("com o endereço do aplicativo no código, o menu dá o convite que o aplicativo entende", () => {
+  const s = pronta({ aplicativo: "https://padaria-do-ze.netlify.app/" }), certo = "https://script.google.com/macros/s/AKfycb_1-x/exec";
+  pedir(s, [], { endereco: certo });
+  s.script.mostrarConexao();
+  const convite = /https:\/\/padaria-do-ze\.netlify\.app\/#conectar=[\w-]+/.exec(s.avisos.at(-1));
+  igual.ok(convite, s.avisos.at(-1));
+  igual.deepEqual(globalThis.Padaria.lerConvite(convite[0]), { url: certo, chave: CHAVE });
 });
 
 test("registro que não cabe em uma célula é recusado sozinho, e o resto passa", () => {

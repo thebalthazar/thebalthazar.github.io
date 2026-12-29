@@ -40,6 +40,7 @@ function criarPlanilha(op) {
       return comSinal(crypto.createHmac("sha256", chave).update(valor, "utf8").digest());
     },
     base64Encode: (b) => Buffer.from(b.map((x) => (x + 256) % 256)).toString("base64"),
+    base64EncodeWebSafe: (txt) => Buffer.from(txt, "utf8").toString("base64").replace(/\+/g, "-").replace(/\//g, "_"),
     formatDate(d, fuso, fmt) {
       if (!(d instanceof Date)) throw new Error("formatDate: não é data");
       const p = partes(d, fuso);
@@ -221,7 +222,7 @@ function criarPlanilha(op) {
   };
   const original = fs.readFileSync(path.join(__dirname, "../planilha/Codigo.gs"), "utf8");
   sim.comChave = (chave) => original.replace("const CHAVE = 'TROQUE-ESTA-CHAVE'", "const CHAVE = '" + chave + "'");
-  sim.publicar(op.codigo || (op.chave === null ? original : sim.comChave(op.chave || "chave-de-teste")));
+  sim.publicar(op.codigo || (op.chave === null ? original : sim.comChave(op.chave || "chave-de-teste").replace("const APLICATIVO = ''", "const APLICATIVO = '" + (op.aplicativo || "") + "'")));
 
   sim.pasta = pasta;
   sim.instalar = () => ctx.instalar();

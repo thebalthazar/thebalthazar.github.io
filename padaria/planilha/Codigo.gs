@@ -16,7 +16,7 @@
 
 const SEM_CHAVE = 'TROQUE-ESTA-CHAVE';
 const CHAVE = 'TROQUE-ESTA-CHAVE';
-const APLICATIVO = 'https://baltha.com.br/padaria/';
+const APLICATIVO = '';
 const FUSO = 'America/Sao_Paulo';
 const VERSAO = 3;
 
@@ -52,12 +52,15 @@ function instalar() {
   ss.toast('Abas prontas. Agora publique em Implantar > Nova implantação > App da Web.', 'Padaria', 15);
 }
 
-/** Mostra o endereço e a chave, para conectar outro aparelho sem o primeiro por perto. */
+/** Mostra o convite, o endereço e a chave, para ligar outro aparelho sem o primeiro por perto. */
 function mostrarConexao() {
   /* o endereço que os aparelhos usam: o que o Google informa ao script nem sempre é o publicado */
   const url = PropertiesService.getScriptProperties().getProperty('endereco');
-  SpreadsheetApp.getUi().alert('Conexão com o aplicativo', 'No outro aparelho, abra ' + APLICATIVO + '\ne, em Ajustes > Planilha, use:\n\nEndereço:\n'
-    + (url || 'nenhum aparelho se ligou ainda. Copie em Extensões > Apps Script, no botão Implantar > Gerenciar implantações. Ele termina em /exec.')
+  const convite = url && APLICATIVO ? APLICATIVO + '#conectar=' + Utilities.base64EncodeWebSafe(JSON.stringify([url, chave_()])).replace(/=+$/, '') : '';
+  SpreadsheetApp.getUi().alert('Ligar outro aparelho',
+    (convite ? 'Abra este convite no outro aparelho:\n\n' + convite + '\n\nSe a Padaria já estiver instalada nele, toque em Já tenho a planilha e cole o convite. Mostre só para quem é da padaria.\n\n'
+      : 'No outro aparelho, abra a Padaria, toque em Já tenho a planilha e use o endereço e a chave.\n\n')
+    + 'Endereço:\n' + (url || 'nenhum aparelho se ligou ainda. Copie em Extensões > Apps Script, no botão Implantar > Gerenciar implantações. Ele termina em /exec.')
     + '\n\nChave:\n' + chave_(), SpreadsheetApp.getUi().ButtonSet.OK);
 }
 

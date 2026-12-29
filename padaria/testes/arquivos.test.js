@@ -1,7 +1,7 @@
 /* O aplicativo não tem etapa de montagem: estes testes pegam o que um compilador pegaria. */
 "use strict";
 const test = require("node:test"), assert = require("node:assert/strict"), fs = require("node:fs"), path = require("node:path");
-const { RAIZ, novo, listar } = require("./versao.js");
+const { RAIZ, arquivos, novo, listar } = require("./versao.js");
 const ler = (a) => fs.readFileSync(path.join(RAIZ, a), "utf8");
 const scripts = listar("assets").filter((a) => /\.js$/.test(a));
 
@@ -53,4 +53,20 @@ test("quem observa o tamanho de uma caixa só desenha no quadro seguinte", () =>
   let achou = 0;
   scripts.forEach((a) => ler(a).split("\n").filter((l) => /new ResizeObserver\(/.test(l)).forEach((l) => { achou += 1; assert.match(l, /requestAnimationFrame\(/, a + ": " + l.trim().slice(0, 80)); }));
   assert.ok(achou > 0);
+});
+
+test("pacote para publicar: leva o aplicativo inteiro, sem testes nem README, e o zip abre", () => {
+  const { conteudo, zipar } = require("./pacote.js"), zlib = require("node:zlib"), lista = conteudo();
+  arquivos().concat("index.html", "sw.js", "assets/LICENCA-Lucide.txt").forEach((a) => assert.ok(lista.includes(a), a));
+  assert.deepEqual(lista.filter((a) => /^testes|README/.test(a)), []);
+  const itens = [["a.txt", Buffer.from("pão ".repeat(200))], ["pasta/ç.bin", Buffer.from([1, 2, 3])]], z = zipar(itens), pe = z.length - 22;
+  assert.equal(z.readUInt32LE(pe), 0x06054b50);
+  let k = z.readUInt32LE(pe + 16);
+  const lidos = Array.from({ length: z.readUInt16LE(pe + 10) }, () => { // o índice, como faz quem descompacta
+    const n = z.readUInt16LE(k + 28), nome = z.toString("utf8", k + 46, k + 46 + n), onde = z.readUInt32LE(k + 42), tam = z.readUInt32LE(k + 20), ini = onde + 30 + z.readUInt16LE(onde + 26), corpo = z.subarray(ini, ini + tam), dados = z.readUInt16LE(k + 10) ? zlib.inflateRawSync(corpo) : corpo;
+    assert.equal(zlib.crc32(dados), z.readUInt32LE(k + 16));
+    k += 46 + n;
+    return [nome, dados];
+  });
+  assert.deepEqual(lidos.map((x) => [x[0], x[1].toString("hex")]), itens.map((x) => [x[0], x[1].toString("hex")]));
 });

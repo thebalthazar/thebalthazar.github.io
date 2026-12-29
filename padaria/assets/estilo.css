@@ -129,6 +129,7 @@ kbd { font-family: var(--sans); font-size: 0.6875rem; font-weight: 600; border: 
 .botao-icone:hover { background: rgba(42, 26, 18, 0.07); color: var(--tinta); }
 .elo { border: 0; background: none; color: inherit; padding: 0.2rem 0; font-weight: 600; text-decoration: underline; text-decoration-color: var(--fio-forte); text-underline-offset: 3px; text-align: left; }
 .elo:hover { text-decoration-color: currentColor; }
+.elo-icone { display: inline-flex; align-items: center; gap: 0.45rem; } .elo-icone .icone { width: 1.1rem; height: 1.1rem; }
 a:not([class]) { color: inherit; text-underline-offset: 3px; }
 
 /* ---------- campos ---------- */
@@ -469,6 +470,7 @@ input:focus-visible, select:focus-visible, textarea:focus-visible, .entrada:focu
 .passo-a-passo > li { counter-increment: p; position: relative; padding-left: 2.6rem; display: grid; gap: 0.5rem; justify-items: start; }
 .passo-a-passo > li::before { content: counter(p); position: absolute; left: 0; top: -0.1rem; width: 1.75rem; height: 1.75rem; border-radius: 50%; background: var(--cafe); color: #fff; display: grid; place-items: center; font-weight: 700; font-size: 0.875rem; }
 .prosa + .passo-a-passo { margin-top: 1.25rem; }
+.abre-fecha { border-top: 1px solid var(--fio); padding-top: 0.9rem; } .abre-fecha > summary { cursor: pointer; font-weight: 600; padding: 0.3rem 0; } .abre-fecha[open] > summary { margin-bottom: 0.4rem; } .abre-fecha > form { margin-top: 0.75rem; }
 .codigo { font-family: Consolas, "Roboto Mono", monospace; font-size: 0.8125rem; background: var(--fundo); padding: 0.1rem 0.35rem; border-radius: 4px; overflow-wrap: anywhere; }
 .promover .entrada { width: 8.5rem; flex: none; } .promover .alerta { color: var(--alerta); font-weight: 600; } .promover .negativo { color: var(--critico); font-weight: 600; } .curto { width: 6.5rem; }
 .lista-linhas > li { display: flex; align-items: center; gap: 0.75rem; padding: 0.6rem 0; border-top: 1px solid var(--fio); } .lista-linhas > li:first-child { border-top: 0; } .lista-linhas > li > div { flex: 1; min-width: 0; } .lista-linhas > li > .passos { flex: none; } .lista-linhas > li > .entrada { width: 8rem; flex: none; } .lista-linhas small { display: block; color: var(--tinta-2); font-size: 0.8125rem; }
