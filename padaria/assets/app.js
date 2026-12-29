@@ -4,14 +4,16 @@
   const U = P.util, ui = P.ui, { ACESSO } = P.regras;
   const { h, trocar, icone, botao, aviso, acao, dialogo } = ui;
 
-  /* g: só para administrador. extra: no celular fica em "Mais" */
+  /* g: só para administrador. extra: no celular fica em "Mais"; "adm", só para quem administra */
   const TELAS = [
     { v: "vender", t: "Vender", i: "shopping-basket" },
     { v: "produtos", t: "Produtos", i: "tag", g: true, extra: true },
+    { v: "etiquetas", t: "Etiquetas", i: "tags", extra: true },
     { v: "estoque", t: "Estoque", i: "package" },
     { v: "caixa", t: "Caixa", i: "banknote" },
     { v: "financeiro", t: "Financeiro", i: "hand-coins", g: true, extra: true },
     { v: "relatorios", t: "Relatórios", i: "chart-column", g: true },
+    { v: "usuarios", t: "Usuários", i: "users", g: true, extra: true },
     { v: "ajustes", t: "Ajustes", i: "settings", g: true, extra: true },
   ];
   const SITUACAO = {
@@ -45,7 +47,7 @@
   A.ir = (rota) => { if (location.hash === "#" + rota) navegar(); else location.hash = rota; };
   /* muda o endereço sem criar um passo no botão Voltar. Visualizador que mostra o arquivo dentro de outra página não deixa: aí vai pelo caminho comum */
   A.trocarRota = (rota) => { try { history.replaceState(null, "", rota ? "#" + rota : location.pathname + location.search); } catch (e) { location.hash = rota; } };
-  const lerRota = () => { const p = decodeURIComponent(location.hash.slice(1)).split("/"); return { def: TELAS.find((t) => t.v === p[0]) || TELAS[0], partes: p.slice(1) }; };
+  const lerRota = () => { const p = decodeURIComponent(location.hash.slice(1)).replace(/^(ajustes\/)?equipe$/, "usuarios").split("/"); return { def: TELAS.find((t) => t.v === p[0]) || TELAS[0], partes: p.slice(1) }; };
 
   /* O que precisa acontecer antes de usar. Vazio: pode entrar. */
   const porta = () => { const D = A.D; return !D.iniciado ? "inicio" : D.esperando() ? "esperando" : !D.est.usuarios.size ? "primeiro" : !D.sessao ? "entrar" : ""; };
@@ -94,15 +96,16 @@
   /* ---------------- moldura ---------------- */
 
   const visiveis = () => TELAS.filter((t) => !t.g || A.adm());
+  const noMais = (t) => t.extra === true || (t.extra === "adm" && A.adm()); // cinco lugares na barra do celular: quem administra tem mais telas
   function moldar() {
     const D = A.D, S = A.S;
     faixas();
     if (naPorta) return;
-    const elo = (t) => h("a", { href: "#" + t.v, class: t.extra && "nav-extra", "aria-current": t.v === telaAtual ? "page" : null, onclick: (e) => { if (t.v === telaAtual && location.hash === "#" + t.v) { e.preventDefault(); navegar(); } } },
+    const elo = (t) => h("a", { href: "#" + t.v, class: noMais(t) && "nav-extra", "aria-current": t.v === telaAtual ? "page" : null, onclick: (e) => { if (t.v === telaAtual && location.hash === "#" + t.v) { e.preventDefault(); navegar(); } } },
       h("span", { class: "nav-ico" }, icone(t.i)), h("span", null, t.t));
     const s = SITUACAO[S.situacao], fila = D.fila.length, eu = D.sessao;
     const texto = S.situacao === "offline" && fila ? "Sem conexão, " + U.num(fila) + " na fila" : S.situacao === "enviando" && S.restam ? "Recebendo, faltam " + U.num(S.restam) : s[1];
-    const maisAtual = TELAS.some((t) => t.extra && t.v === telaAtual);
+    const maisAtual = TELAS.some((t) => noMais(t) && t.v === telaAtual);
     trocar($("trilho"), visiveis().map(elo),
       h("button", { type: "button", class: ["nav-mais", maisAtual && "atual"], onclick: acao(mais) }, h("span", { class: "nav-ico" }, S.situacao === "erro" || S.situacao === "offline" ? icone(s[0]) : eu ? P.entrada.rosto(eu.nome) : icone("menu")), h("span", null, "Mais")),
       h("div", { class: "trilho-pe" },
@@ -124,7 +127,7 @@
   }
   async function mais() {
     const opcao = (valor, figura, titulo, texto) => ({ fechar }) => h("button", { type: "button", class: "opcao", onclick: () => fechar(valor) }, figura, h("strong", null, titulo), icone("chevron-right"), h("span", null, texto));
-    const eu = A.D.sessao, s = SITUACAO[A.S.situacao], opcoes = visiveis().filter((t) => t.extra).map((t) => opcao(t.v, icone(t.i), t.t, { produtos: "Preços, custos e cadastro", financeiro: "Contas a pagar, a receber e fiado", ajustes: "Equipe, impressão, planilha e cópia" }[t.v]));
+    const eu = A.D.sessao, s = SITUACAO[A.S.situacao], opcoes = visiveis().filter(noMais).map((t) => opcao(t.v, icone(t.i), t.t, { produtos: "Preços, promoções, custos e cadastro", etiquetas: "Preço, promoção e embalado para imprimir", financeiro: "Contas a pagar, a receber e fiado", usuarios: "Quem entra, com que senha e o que pode", ajustes: "Padaria, impressão, planilha e cópia" }[t.v]));
     if (A.adm() || A.D.conexao) opcoes.push(opcao("situacao", icone(s[0]), s[1], A.D.conexao ? (A.D.fila.length ? U.plural(A.D.fila.length, "registro na fila", "registros na fila") : "Nada na fila") : "Ligar à planilha do Google"));
     if (eu) opcoes.push(opcao("pessoa", P.entrada.rosto(eu.nome), eu.nome, "Trocar de usuário, trocar a senha ou sair"));
     const r = await dialogo({ titulo: "Mais", classe: "dialogo-pequeno", corpo: (d) => h("div", { class: "opcoes" }, opcoes.map((f) => f(d))) });
@@ -161,6 +164,7 @@
   /* ---------------- exemplo e recomeço ---------------- */
   A.usarExemplo = () => A.segurar(async () => {
     await P.telas.vender.esvaziar();
+    P.etiquetas.esvaziar();
     await A.D.restaurar(P.exemplo({ aparelho: A.D.aparelho }), true);
     await entrarNoExemplo();
     A.trocarRota("vender");
@@ -169,6 +173,7 @@
   const entrarNoExemplo = () => A.acesso.entrar(A.D.administradores()[0].login, P.entrada.SENHA_EXEMPLO);
   A.recomecar = async () => {
     await P.telas.vender.esvaziar();
+    P.etiquetas.esvaziar();
     await A.D.zerar();
     A.trocarRota("");
     await A.S.agora(); // sem ligação, volta para "só neste aparelho"

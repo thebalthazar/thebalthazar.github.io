@@ -61,7 +61,7 @@
   }
   const mostrarRecuperacao = (codigo) => mostrarCodigo({
     titulo: "Código de recuperação", codigo, papel: "Guarde fora da vista do balcão.",
-    texto: ["Anote e guarde fora do balcão. Se você esquecer a senha, é ele que deixa criar outra.", "Serve uma vez só e não aparece de novo. Para gerar outro: Ajustes > Equipe."],
+    texto: ["Anote e guarde fora do balcão. Se você esquecer a senha, é ele que deixa criar outra.", "Serve uma vez só e não aparece de novo. Para gerar outro, abra o menu Usuários."],
   });
   const mostrarPrimeiroAcesso = (nome, login, codigo) => mostrarCodigo({
     titulo: "Código de " + primeiroNome(nome), codigo, papel: "Na primeira entrada, este código vale como senha. O sistema pede uma senha nova em seguida.", dados: [{ e: "Usuário", d: login }],
@@ -95,7 +95,7 @@
     const cUsuario = campo("Usuário", usuario), cCodigo = campo("Código de recuperação", codigo, { ajuda: "O último que apareceu para você." });
     const proximo = await dialogo({
       titulo: "Criar outra senha", classe: "dialogo-pequeno", foco: login ? codigo : usuario,
-      corpo: h("div", { class: "prosa" }, h("p", null, "Quem é Usuário pede um código novo a um administrador, que gera em Ajustes > Equipe."), h("p", null, "Administrador usa o código de recuperação:"), h("div", { class: "campos" }, cUsuario, cCodigo, n.nova, n.repete),
+      corpo: h("div", { class: "prosa" }, h("p", null, "Quem é Usuário pede um código novo a um administrador, que gera no menu Usuários."), h("p", null, "Administrador usa o código de recuperação:"), h("div", { class: "campos" }, cUsuario, cCodigo, n.nova, n.repete),
         h("p", { class: "nota" }, "Sem o código: quem é dono da planilha abre nela o menu Padaria > Recuperar o acesso de um administrador.")),
       acoes: [{ texto: "Voltar", valor: "" }, { texto: "Criar senha", principal: true, ao: () => tentar({ login: cUsuario, codigo: cCodigo, nova: n.nova, repete: n.repete }, async () => { const nova = n.ler(); return A.acesso.recuperar(usuario.ler(), codigo.ler(), nova); }) }],
     });
@@ -111,9 +111,11 @@
         outros.length > 0 && h("div", null, h("p", { class: "rotulo" }, D.exemplo ? "Ver como outra pessoa" : "Trocar para"), h("div", { class: "pessoas" }, outros.map((u) => botaoPessoa(u, false, () => fechar({ id: u.id }))))),
         h("div", { class: "opcoes" },
           h("button", { type: "button", class: "opcao", onclick: () => fechar("senha") }, icone("key-round"), h("strong", null, "Trocar minha senha"), icone("chevron-right"), h("span", null, "Só você fica sabendo a nova")),
+          A.adm() && h("button", { type: "button", class: "opcao", onclick: () => fechar("usuarios") }, icone("users"), h("strong", null, "Usuários"), icone("chevron-right"), h("span", null, "Cadastrar pessoas e dar acesso")),
           h("button", { type: "button", class: "opcao", onclick: () => fechar("sair") }, icone("log-out"), h("strong", null, "Sair"), icone("chevron-right"), h("span", null, "O cupom em andamento continua guardado")))),
     });
     if (r === "senha") await trocarSenha();
+    else if (r === "usuarios") A.ir("usuarios");
     else if (r === "sair") A.sair();
     else if (r && r.id) {
       if (D.exemplo) await A.segurar(() => A.acesso.entrar(D.est.usuarios.get(r.id).login, SENHA_EXEMPLO)); // dados inventados: ver como o outro perfil não pede senha

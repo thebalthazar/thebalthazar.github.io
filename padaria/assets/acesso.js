@@ -80,7 +80,7 @@
       const u = C.achar(login);
       if (!u) throw erro("login", "Não existe esse usuário. Confira se está escrito como no cadastro.");
       if (!u.ativo) throw erro("login", "O acesso de " + u.nome + " está desligado. Um administrador pode ligar de novo.");
-      if (!u.acesso) throw erro("login", u.nome + " ainda não tem senha. Um administrador gera o código do primeiro acesso em Ajustes > Equipe.");
+      if (!u.acesso) throw erro("login", u.nome + " ainda não tem senha. Um administrador gera o código do primeiro acesso no menu Usuários.");
       if (!senha) throw erro("senha", "Escreva a senha.");
       const k = await S.conferir(u.acesso.trocar || !u.acesso.voltas ? S.limparCodigo(senha) : senha, u.acesso);
       if (!k) throw errou("senha", u.acesso.trocar ? "Não confere. " + u.nome + " recebeu um código novo de um administrador, e é ele que entra aqui." : "A senha não confere.");
@@ -140,7 +140,7 @@
       podeTentar();
       const u = C.achar(login), rec = u && u.acesso && u.acesso.rec;
       if (!u) throw erro("login", "Não existe esse usuário. Confira se está escrito como no cadastro.");
-      if (!u.ativo || u.perfil !== ACESSO.ADMIN || !rec) throw erro("login", u.nome + " não tem código de recuperação. Um administrador gera uma senha nova em Ajustes > Equipe.");
+      if (!u.ativo || u.perfil !== ACESSO.ADMIN || !rec) throw erro("login", u.nome + " não tem código de recuperação. Um administrador gera uma senha nova no menu Usuários.");
       const kr = await S.derivar(S.limparCodigo(codigo), { sal: rec.sal, voltas: 0 });
       if (S.prova(kr) !== rec.prova) throw errou("codigo", "O código não confere.");
       const s = await novaSenha(u, senha), proxima = await novaRecuperacao();

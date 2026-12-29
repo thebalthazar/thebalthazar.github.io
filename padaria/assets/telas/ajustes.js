@@ -1,4 +1,4 @@
-/* Padaria: ajustes. Dados da casa e logo, margem, formas de pagamento, impressão, planilha e cópia. A equipe está em equipe.js. */
+/* Padaria: ajustes. Dados da casa e logo, margem, formas de pagamento, impressão, planilha e cópia. Os usuários estão em equipe.js. */
 (function (P) {
   "use strict";
   const U = P.util, R = P.regras, ui = P.ui, C = P.comum;
@@ -80,7 +80,7 @@
     const ler = () => {
       const x = teste.value.trim();
       if (x.length < 13) { cTeste.dizer(""); return; }
-      const e = P.telas.vender.etiqueta(x, Array.from(D.est.produtos.values()));
+      const e = P.telas.vender.etiqueta(x, Array.from(D.est.produtos.values(), P.telas.vender.aVenda));
       if (!e) cTeste.dizer("Não é etiqueta de balança, ou o número foi lido com erro.", "erro");
       else if (e.erro) cTeste.dizer(e.erro, "erro");
       else cTeste.dizer(e.p.nome + ": " + U.qtd(e.qtd, e.p.unidade) + ", " + U.dinheiro(e.qtd * e.p.preco) + ". Se bate com a etiqueta, está certo.", "bom");
@@ -418,7 +418,7 @@
   }
 
   /* ================= moldura ================= */
-  const ABAS = [["padaria", "Padaria", daPadaria], ["venda", "Venda e margem", daVenda], ["pagamento", "Pagamentos", dosPagamentos], ["impressao", "Impressão", daImpressao], ["equipe", "Equipe", (lugar) => P.equipe.montar(lugar)], ["planilha", "Planilha", daPlanilha], ["aparelho", "Aparelho", doAparelho]];
+  const ABAS = [["padaria", "Padaria", daPadaria], ["venda", "Venda e margem", daVenda], ["pagamento", "Pagamentos", dosPagamentos], ["impressao", "Impressão", daImpressao], ["planilha", "Planilha", daPlanilha], ["aparelho", "Aparelho", doAparelho]];
   function montar(el, partes) {
     const A = P.app, aba = ABAS.find((a) => a[0] === partes[0]) || ABAS[0], lugar = h("div", { class: "prosa-larga" });
     el.append(h("div", { class: "pagina pagina-estreita" }, h("header", { class: "topo" }, h("h1", null, "Ajustes")), ui.abas(ABAS.map((a) => ({ v: a[0], t: a[1], n: a[0] === "planilha" ? A.D.problemas.length : 0 })), aba[0], (v) => A.ir("ajustes/" + v), "Ajustes"), lugar));

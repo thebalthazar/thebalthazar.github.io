@@ -1,5 +1,5 @@
-/* Padaria: equipe. Quem tem acesso, com que perfil, e o que fazer quando alguém entra, sai ou esquece a senha.
-   Fica em Ajustes > Equipe. As regras de cada perfil estão em regras.js (ACESSO). */
+/* Padaria: usuários. Quem tem acesso, com que perfil, e o que fazer quando alguém entra, sai ou esquece a senha.
+   As regras de cada perfil estão em regras.js (ACESSO). */
 (function (P) {
   "use strict";
   const U = P.util, ui = P.ui, { ACESSO } = P.regras;
@@ -7,14 +7,15 @@
 
   const PERFIS = [{ v: ACESSO.USUARIO, t: "Usuário" }, { v: ACESSO.ADMIN, t: "Administrador" }];
   const EXPLICA = {
-    [ACESSO.USUARIO]: "Vende, cuida do caixa em que trabalha, lança produção e perda, anota e recebe fiado. Não vê custo, lucro nem relatórios.",
-    [ACESSO.ADMIN]: "Faz tudo: preços, custos, estoque, contas, relatórios, equipe e ajustes. Autoriza com a senha dele o que passa do limite dos outros.",
+    [ACESSO.USUARIO]: "Vende, anota encomenda, imprime etiqueta, cuida do caixa em que trabalha, lança produção e perda, anota e recebe fiado. Não vê custo, lucro nem relatórios.",
+    [ACESSO.ADMIN]: "Faz tudo: preços, custos, estoque, contas, relatórios, usuários e ajustes. Autoriza com a senha dele o que passa do limite dos outros.",
   };
   /* sim, com: pede a senha de um administrador na hora, não */
   const PODE = [
     ["Vender, imprimir e reimprimir o cupom", "sim"], ["Abrir, movimentar e fechar o caixa do aparelho", "sim"], ["Lançar produção e perda", "sim"], ["Anotar e receber fiado", "sim"], ["Pagar despesa miúda com dinheiro da gaveta", "sim"],
-    ["Desconto abaixo da margem mínima", "com"], ["Cancelar venda", "com"], ["Compra e contagem de estoque", "com"],
-    ["Ver custos, margem, financeiro e relatórios", "nao"], ["Mudar preços e cadastro de produtos", "nao"], ["Equipe, ajustes, planilha e cópia", "nao"],
+    ["Anotar, mudar e entregar encomenda", "sim"], ["Imprimir etiquetas e plaquinhas", "sim"],
+    ["Desconto abaixo da margem mínima", "com"], ["Fiado acima do limite do cliente", "com"], ["Cancelar venda ou devolver uma parte", "com"], ["Cancelar encomenda que tem sinal", "com"], ["Compra e contagem de estoque", "com"],
+    ["Ver custos, margem, financeiro e relatórios", "nao"], ["Mudar preços, promoções e cadastro de produtos", "nao"], ["Limite de fiado dos clientes", "nao"], ["Usuários, ajustes, planilha e cópia", "nao"],
   ];
   const TEMPOS = [[5, "5 minutos"], [15, "15 minutos"], [30, "30 minutos"], [60, "1 hora"], [0, "Nunca, só quando alguém sair"]];
 
@@ -39,7 +40,7 @@
   async function criar() {
     const A = P.app, f = ficha({ nome: "", login: "", perfil: ACESSO.USUARIO });
     let d;
-    const codigo = await dialogo({ titulo: "Nova pessoa", classe: "dialogo-pequeno", foco: f.nome, corpo: f.corpo,
+    const codigo = await dialogo({ titulo: "Novo usuário", classe: "dialogo-pequeno", foco: f.nome, corpo: f.corpo,
       acoes: [{ texto: "Voltar", valor: "" }, { texto: "Criar acesso", principal: true, ao: () => P.entrada.tentar(f.campos, () => { d = f.ler(); return A.acesso.criarUsuario(d); }) }] });
     if (codigo) await P.entrada.mostrarPrimeiroAcesso(d.nome, A.acesso.limparLogin(d.login), codigo);
   }
@@ -83,7 +84,7 @@
       const todos = Array.from(D.est.usuarios.values()).sort((a, b) => (a.ativo === b.ativo ? a.nome.localeCompare(b.nome, "pt-BR") : a.ativo ? -1 : 1)), s = D.sessao;
       trocar(lista, ui.cartao("Pessoas", todos.length ? ui.tabela({ legenda: "Pessoas com acesso", linhas: todos, aoClicar: (u) => mudar(u.id).catch(ui.erro), classe: (u) => !u.ativo && "linha-apagada",
         colunas: [{ t: "Nome", v: (u) => h("span", { class: "com-rosto" }, P.entrada.rosto(u.nome), h("span", null, u.nome, h("small", null, u.login + (s && s.id === u.id ? ", é você" : "")))) }, { t: "Perfil", v: (u) => u.perfil }, { t: "Situação", v: situacao }] }) : ui.vazio("Ninguém cadastrado ainda."),
-      { sub: "Uma pessoa, um acesso: é assim que o histórico mostra quem fez cada coisa.", acoes: [botao("Nova pessoa", { classe: "botao-pequeno", tipo: "principal", icone: "user-plus", ao: acao(criar) })] }));
+      { sub: "Uma pessoa, um acesso: é assim que o histórico mostra quem fez cada coisa. Toque em alguém para mudar o perfil, dar um código novo ou desligar." }));
       const adm = !!s && s.perfil === ACESSO.ADMIN, recupera = adm && !!((D.est.usuarios.get(s.id) || {}).acesso || {}).rec;
       trocar(eu, s && ui.cartao("O meu acesso", h("div", { class: "acoes-form" }, botao("Trocar minha senha", { icone: "key-round", ao: acao(P.entrada.trocarSenha) }), adm && botao("Gerar código de recuperação", { icone: "shield-check", ao: acao(async () => {
         if (!recupera || await ui.confirmar({ titulo: "Gerar outro código?", texto: "O anterior deixa de valer. O novo aparece uma vez só: anote na hora.", sim: "Gerar" })) await P.entrada.mostrarRecuperacao(await A.acesso.novaRecuperacao());
@@ -93,5 +94,12 @@
     return desenhar;
   }
 
+  P.telas.usuarios = {
+    montar(el) {
+      const lugar = h("div", { class: "prosa-larga" });
+      el.append(h("div", { class: "pagina pagina-estreita" }, h("header", { class: "topo" }, h("h1", null, "Usuários"), h("div", { class: "topo-acoes" }, botao("Novo usuário", { tipo: "principal", icone: "user-plus", ao: acao(criar) }))), lugar));
+      return { atualizar: montar(lugar) };
+    },
+  };
   P.equipe = { montar, PODE };
 })((globalThis.Padaria = globalThis.Padaria || {}));

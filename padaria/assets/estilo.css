@@ -27,6 +27,7 @@
   --alerta-claro: #fdeed3;
   --critico: #b42318;
   --critico-claro: #fce9e7;
+  --promocao: #a81219;
   --preco: "Barlow Condensed", "Arial Narrow", "Roboto Condensed", sans-serif;
   --sans: "Public Sans", "Segoe UI", system-ui, sans-serif;
   --raio: 10px;
@@ -51,6 +52,9 @@ button { cursor: pointer; touch-action: manipulation; }
 :focus-visible { outline: 3px solid var(--cafe); outline-offset: 2px; }
 .icone { width: 1.25rem; height: 1.25rem; flex: none; }
 .so-celular { display: none; }
+/* quem rola é a tela, não a página: o que é "absolute" lá dentro (textos só para leitor de tela, marcadores) precisa contar nela.
+   Sem isto a página do celular subia e deixava um vazio embaixo */
+#tela, .dialogo-corpo, .vitrine, .comanda-itens, .tabela-caixa, .mapa-caixa, .marcaveis { position: relative; }
 .so-leitor { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; padding: 0; }
 #impressao { display: none; }
 
@@ -77,6 +81,12 @@ button { cursor: pointer; touch-action: manipulation; }
 .situacao-offline { color: var(--etiqueta); }
 .situacao-enviando .icone { animation: girar 1.1s linear infinite; }
 @keyframes girar { to { transform: rotate(360deg); } }
+
+/* janela baixa: os dez menus e o pé cabem sem rolar */
+@media (min-width: 37.51rem) and (max-height: 52rem) {
+  .trilho { padding-top: 0.4rem; } .trilho a { padding: 0.2rem 0.1rem; gap: 0.1rem; font-size: 0.6875rem; line-height: 1.3; } .trilho .nav-ico { height: 1.5rem; width: 3.25rem; } .trilho a .icone { width: 1.25rem; height: 1.25rem; }
+  .trilho-pe { gap: 0; padding-top: 0.25rem; } .situacao { padding: 0.25rem 0.1rem; gap: 0.1rem; } .quem { padding: 0.3rem 0.1rem; gap: 0.15rem; } .quem .rosto { width: 1.5rem; height: 1.5rem; font-size: 0.6875rem; } .quem strong { -webkit-line-clamp: 1; font-size: 0.6875rem; } .quem small { display: none; }
+}
 
 .faixa { grid-column: 2; background: var(--etiqueta-clara); border-bottom: 1px solid var(--etiqueta-escura); padding: 0.45rem 1.25rem; display: flex; align-items: center; gap: 0.75rem; font-size: 0.875rem; }
 .faixa .icone { color: var(--caramelo); }
@@ -253,7 +263,7 @@ input:focus-visible, select:focus-visible, textarea:focus-visible, .entrada:focu
 .historico[open] summary::after { transform: rotate(-135deg) translate(-3px, -3px); } .historico[open] > div { margin-top: 0.4rem; border-left: 3px solid var(--fio-forte); padding-left: 0.9rem; }
 /* lista para marcar, como a das etiquetas */
 .marcaveis { border: 1px solid var(--fio-forte); border-radius: var(--raio-p); max-height: 15rem; overflow-y: auto; margin-top: 0.35rem; overscroll-behavior: contain; }
-.marcaveis label { display: flex; align-items: center; gap: 0.7rem; padding: 0.5rem 0.8rem; cursor: pointer; } .marcaveis label + label { border-top: 1px solid var(--fio); } .marcaveis label:hover { background: var(--realce); } .marcaveis span:first-of-type { flex: 1; min-width: 0; }
+.marcaveis label { display: flex; align-items: center; gap: 0.7rem; padding: 0.5rem 0.8rem; cursor: pointer; } .marcaveis label + label { border-top: 1px solid var(--fio); } .marcaveis label:hover { background: var(--realce); } .marcaveis label > span:first-of-type { flex: 1; min-width: 0; }
 .marcaveis input { width: 1.15rem; height: 1.15rem; flex: none; margin: 0; accent-color: var(--cafe); }
 
 /* ---------- diálogos e avisos ---------- */
@@ -301,6 +311,7 @@ input:focus-visible, select:focus-visible, textarea:focus-visible, .entrada:focu
 .produto-pe { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0.15rem 0.35rem; }
 .produto-preco { font-family: var(--preco); font-weight: 700; font-size: 1.5rem; line-height: 1; }
 .produto-preco small { display: inline-block; font-family: var(--sans); font-weight: 400; font-size: 0.75rem; color: var(--tinta-2); margin-left: 0.1rem; }
+.promocao { color: var(--promocao); font-weight: 700; } .produto.em-promocao { background: var(--etiqueta-clara); border-color: var(--etiqueta-escura); } .em-promocao .produto-preco { color: var(--promocao); } .produto-preco s { font-size: 1rem; font-weight: 600; color: var(--tinta-2); margin-right: 0.3rem; }
 .produto-saldo { margin-left: auto; white-space: nowrap; font-size: 0.75rem; font-weight: 600; color: var(--alerta); line-height: 1.15; }
 .produto-saldo.zerado { color: var(--critico); }
 .produto-qtd { position: absolute; top: -0.45rem; right: -0.35rem; min-width: 1.625rem; height: 1.625rem; padding: 0 0.4rem; display: grid; place-items: center; border-radius: 1rem; background: var(--etiqueta); border: 2px solid var(--fundo); font-weight: 700; font-size: 0.8125rem; }
@@ -457,6 +468,7 @@ input:focus-visible, select:focus-visible, textarea:focus-visible, .entrada:focu
 .passo-a-passo > li::before { content: counter(p); position: absolute; left: 0; top: -0.1rem; width: 1.75rem; height: 1.75rem; border-radius: 50%; background: var(--cafe); color: #fff; display: grid; place-items: center; font-weight: 700; font-size: 0.875rem; }
 .prosa + .passo-a-passo { margin-top: 1.25rem; }
 .codigo { font-family: Consolas, "Roboto Mono", monospace; font-size: 0.8125rem; background: var(--fundo); padding: 0.1rem 0.35rem; border-radius: 4px; overflow-wrap: anywhere; }
+.promover .entrada { width: 8.5rem; flex: none; } .promover .alerta { color: var(--alerta); font-weight: 600; } .promover .negativo { color: var(--critico); font-weight: 600; } .curto { width: 6.5rem; }
 .lista-linhas > li { display: flex; align-items: center; gap: 0.75rem; padding: 0.6rem 0; border-top: 1px solid var(--fio); } .lista-linhas > li:first-child { border-top: 0; } .lista-linhas > li > div { flex: 1; min-width: 0; } .lista-linhas small { display: block; color: var(--tinta-2); font-size: 0.8125rem; }
 .previa { background: #fff; color: #000; border: 1px solid var(--fio-forte); padding: 0.75rem; width: max-content; max-width: 100%; margin: 0 auto; box-shadow: var(--sombra); overflow-x: auto; }
 /* No celular estreito, o cupom de 80 mm encolhe para aparecer inteiro */
@@ -545,7 +557,57 @@ input:focus-visible, select:focus-visible, textarea:focus-visible, .entrada:focu
 .cupom .par { display: flex; justify-content: space-between; gap: 2mm; align-items: baseline; } .cupom .par span:last-child { text-align: right; white-space: nowrap; }
 .cupom hr { border: 0; border-top: 0.3mm dashed #000; margin: 1.3mm 0; }
 .cupom .cupom-logo { display: block; margin: 0 auto 1.5mm; max-width: 42mm; max-height: 22mm; } .cupom-58 .cupom-logo { max-width: 34mm; max-height: 18mm; }
+.cupom .inverso { background: #000; color: #fff; padding: 0.6mm 0; } .cupom .cupom-preco { font-family: var(--preco); font-variant-numeric: normal; line-height: 1; margin: 1mm 0 0.5mm; white-space: nowrap; } .cupom .cupom-corte { margin: 4mm 0 3mm; border-top-style: dotted; } .cupom .etiqueta-barras { --barra: 14; margin: 1.5mm auto 0; }
 #impressao.medindo { display: block; position: absolute; left: -200vw; top: 0; visibility: hidden; }
+
+/* ---------- tela de etiquetas ---------- */
+@media (max-width: 60rem) and (min-height: 50rem) { .etiquetar.no-modelo .etiquetar-previa { position: sticky; top: 0; z-index: 2; } }
+.etiquetar { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 26rem); gap: 1.125rem; align-items: start; } .etiquetar-tipo { grid-column: 1 / -1; } .etiquetar-tipo .segmentos { max-width: 30rem; } .etiquetar > .cartao:not([class*="etiquetar-"]) { grid-column: 1 / -1; }
+.etiquetar-produtos, .etiquetar-modelo { display: grid; gap: 0.9rem; } .etiquetar-produtos .filtros select { width: 100%; } .etiquetar-produtos .filtros > span { flex: 1 1 14rem; min-width: 0; }
+.escolher-topo { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem 1rem; flex-wrap: wrap; } .escolher-cada { display: inline-flex; align-items: center; gap: 0.6rem; font-size: 0.875rem; color: var(--tinta-2); }
+.marcaveis.escolher { max-height: none; margin: 0; } .escolher-linha { display: flex; align-items: center; gap: 0.6rem; padding-right: 0.6rem; min-height: 3.25rem; } .escolher-linha + .escolher-linha { border-top: 1px solid var(--fio); } .escolher-linha label { flex: 1; min-width: 0; border: 0 !important; } .escolher-linha small { display: block; color: var(--tinta-2); font-size: 0.8125rem; } .escolher-linha .entrada { width: 7.5rem; flex: none; } .escolher-linha .entrada input { width: 100%; height: auto; flex: 1; }
+.etiquetar-previa { display: grid; justify-items: center; gap: 0.6rem; background: var(--fundo); border-radius: var(--raio-p); padding: 1rem; } .etiquetar-previa .nota { text-align: center; } .folheia { display: flex; align-items: center; gap: 0.35rem; font-weight: 600; font-size: 0.875rem; } .folheia:empty { display: none; }
+.previa-etiqueta { max-width: 100%; container-type: inline-size; box-shadow: 0 1px 2px rgba(42, 26, 18, 0.12), 0 8px 24px rgba(42, 26, 18, 0.14); background: #fff; } .previa-etiqueta:has(> .cupom) { container-type: normal; padding: 0.75rem; overflow-x: auto; } .previa-etiqueta.amostra { opacity: 0.55; }
+.previa-etiqueta .etiqueta { --u: calc(100cqw / var(--l)); margin: 0; border-color: transparent; }
+.cores { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.5rem; } .cores label { position: relative; margin: 0; } .cores input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; margin: 0; cursor: pointer; }
+.cores span { display: grid; place-items: center; min-height: 2.75rem; border-radius: var(--raio-p); border: 1px solid rgba(42, 26, 18, 0.25); background: var(--chao, #fff); color: var(--letra, var(--tinta)); font-weight: 600; font-size: 0.875rem; } .cores input:checked + span { outline: 3px solid var(--cafe); outline-offset: 2px; } .cores input:focus-visible + span { outline: 3px dashed var(--cafe); outline-offset: 2px; }
+.etiquetar-barra { display: flex; gap: 0.6rem; } .etiquetar-barra .botao-largo { flex: 1; } .so-estreita { display: none; }
+.com-peso { flex-wrap: wrap; justify-content: flex-end; padding-bottom: 0.6rem; } .com-peso label { flex: 1 1 14rem; }
+@media (min-width: 60.01rem) { .etiquetar-modelo { position: sticky; top: 1rem; max-height: calc(100dvh - 5rem); grid-template-rows: auto auto minmax(0, 1fr); } .etiquetar-modelo > .prosa { overflow-y: auto; padding: 0.25rem; margin: -0.25rem; overscroll-behavior: contain; } .etiquetar-previa { padding: 0.75rem; gap: 0.4rem; } }
+@media (max-width: 60rem) {
+  .etiquetar { grid-template-columns: minmax(0, 1fr); } .etiquetar .so-estreita { display: inline-flex; } .etiquetar:not(.no-modelo) :is(.etiquetar-previa, .etiquetar-modelo > .prosa, .etiquetar-barra > :not(.so-estreita), .voltar), .etiquetar.no-modelo :is(.etiquetar-produtos, .etiquetar-barra > .botao-largo.so-estreita) { display: none; }
+  .etiquetar-modelo { display: contents; } .etiquetar.no-modelo .etiquetar-previa { border: 1px solid var(--fio); } .etiquetar.no-modelo .prosa { background: var(--papel); border: 1px solid var(--fio); border-radius: var(--raio); padding: 1rem; }
+  .etiquetar-barra { order: 9; position: sticky; bottom: 0; z-index: 3; padding: 0.75rem 0; background: linear-gradient(transparent, var(--fundo) 0.6rem); }
+}
+
+/* Etiquetas e plaquinhas. Todas as medidas são em "--u": no papel, um milímetro; na tela, a parte que cabe na prévia.
+   A borda pontilhada é a linha de corte, e as vizinhas dividem a mesma. Os tamanhos vêm de impressao.js. */
+.etiquetas { display: grid; grid-template-columns: repeat(var(--colunas), max-content); padding: 0.1mm 0 0 0.1mm; }
+.etiqueta {
+  --u: 1mm; --letra: #000; --chao: #fff; --tarja: #000; --na-tarja: #fff; --destaque: var(--letra);
+  width: calc(var(--l) * var(--u)); height: calc(var(--a) * var(--u)); margin: -0.1mm 0 0 -0.1mm; border: calc(0.2 * var(--u)) dashed #8a8a8a; display: flex; flex-direction: column; break-inside: avoid; overflow: hidden; color: var(--letra); background: var(--chao); line-height: 1.2; text-align: left; font-variant-numeric: normal;
+}
+.etiqueta-solta { border: 0; margin: 0; height: calc((var(--a) - 0.3) * var(--u)); break-after: page; } .etiquetas:last-child .etiqueta-solta { break-after: auto; }
+.etiqueta p { max-width: none; margin: 0; }
+.etiqueta-faixa { flex: none; height: calc(var(--faixa) * var(--u)); display: grid; place-items: center; background: var(--tarja); color: var(--na-tarja); font-family: var(--preco); font-weight: 700; line-height: 1; letter-spacing: 0.06em; text-transform: uppercase; white-space: nowrap; overflow: hidden; }
+.etiqueta-corpo { position: relative; flex: 1; min-height: 0; padding: calc(var(--alto) * var(--u)) calc(var(--lado) * var(--u)); display: flex; flex-direction: column; justify-content: space-between; }
+.etiqueta-topo { display: flex; justify-content: space-between; align-items: flex-start; gap: calc(2 * var(--u)); } .etiqueta-topo > div { min-width: 0; }
+.etiqueta img { flex: none; width: calc(var(--logol) * var(--u)); height: calc(var(--logoa) * var(--u)); object-fit: contain; object-position: right top; } .etiqueta:not(.cor-branca, .etiqueta-so-faixa) img { background: #fff; padding: calc(0.06 * var(--logoa) * var(--u)); object-position: center; border-radius: calc(0.06 * var(--logoa) * var(--u)); }
+.etiqueta-nome { font-family: var(--preco); font-weight: 700; font-size: calc(var(--nome) * var(--u)); line-height: 1.05; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; padding-bottom: 0.12em; margin-bottom: -0.12em; } /* a folga é para a perna do “j” e do “ç” não sair cortada */
+.etiqueta-nota { font-size: calc(var(--nota) * var(--u)); line-height: 1.25; margin-top: calc(var(--nota) * 0.2 * var(--u)) !important; display: -webkit-box; -webkit-line-clamp: var(--notas); -webkit-box-orient: vertical; overflow: hidden; }
+.etiqueta-antes { font-size: calc(var(--antes) * var(--u)); line-height: 1.25; font-weight: 600; }
+.etiqueta-preco { display: flex; align-items: baseline; gap: calc(var(--valor) * 0.05 * var(--u)); white-space: nowrap; font-family: var(--preco); font-weight: 700; color: var(--destaque); font-size: calc(var(--valor) * 0.34 * var(--u)); line-height: 1; } .etiqueta-preco strong { font-weight: 700; font-size: calc(var(--valor) * var(--u)); line-height: 0.76; padding-bottom: 0.12em; }
+.etiqueta-por { font-family: var(--sans); font-weight: 600; font-size: calc(var(--unidade) * var(--u)); line-height: 1.2; }
+.etiqueta-pe { font-size: calc(var(--pe) * var(--u)); line-height: 1.3; font-weight: 600; display: flex; flex-wrap: wrap; column-gap: calc(var(--pe) * 0.7 * var(--u)); margin-top: calc(var(--pe) * 0.3 * var(--u)) !important; }
+.etiqueta-barras { width: calc(var(--n) * var(--u, 1mm)); background: #fff; color: #000; text-align: center; margin-top: calc(0.8 * var(--u, 1mm)); } .etiqueta-barras svg { display: block; width: 100%; height: calc(var(--barra) * 0.7 * var(--u, 1mm)); } .etiqueta-barras p { font-family: var(--preco); font-weight: 600; font-size: calc(var(--barra) * 0.28 * var(--u, 1mm)); line-height: 1.05; letter-spacing: 0.1em; }
+.etiqueta-ao-lado .etiqueta-fim { padding-right: calc(var(--vao) * var(--u)); } .etiqueta-ao-lado .etiqueta-barras { position: absolute; right: calc(var(--lado) * var(--u)); bottom: calc(var(--alto) * var(--u)); }
+.etiqueta-rodape { display: flex; align-items: flex-end; gap: calc(var(--lado) * 0.9 * var(--u)); } .etiqueta-rodape > div:first-child { flex: 1; min-width: 0; } .etiqueta-rodape .etiqueta-barras { flex: none; margin: 0; }
+.cor-amarela { --chao: #ffd61f; --letra: #1c110b; --tarja: #b3141b; --na-tarja: #fff; --destaque: #a30f16; }
+.cor-vermelha { --chao: #c4161c; --letra: #fff; --tarja: #ffd61f; --na-tarja: #1c110b; }
+.cor-laranja { --chao: #ff8f1f; --letra: #1c110b; --tarja: #1c110b; --na-tarja: #ffb45c; }
+.cor-verde { --chao: #10753a; --letra: #fff; --tarja: #ffd61f; --na-tarja: #1c110b; }
+.cor-azul { --chao: #174ea6; --letra: #fff; --tarja: #ffd61f; --na-tarja: #1c110b; }
+.etiqueta-so-faixa { --tarja: var(--chao); --na-tarja: var(--letra); } .etiqueta-so-faixa .etiqueta-corpo { background: #fff; color: #000; --destaque: #000; }
 
 @media print {
   html { height: auto; font-size: 12.5px; }
@@ -565,10 +627,5 @@ input:focus-visible, select:focus-visible, textarea:focus-visible, .entrada:focu
   .folha .tabela th, .folha .tabela td { padding: 0.9mm 1.5mm; } .folha .tabela thead { display: table-header-group; } .folha .tabela tfoot { display: table-row-group; }
   .folha .colunas-2 { gap: 6mm; } .folha .colunas-largas { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
   .folha .barras li { grid-template-columns: minmax(0, 27mm) minmax(0, 1fr) auto; gap: 0.5rem; }
-  /* Etiquetas: a borda pontilhada é a linha de corte, e as vizinhas dividem a mesma */
-  .etiquetas { display: grid; grid-template-columns: repeat(var(--colunas), 1fr); padding: 0.1mm 0 0 0.1mm; } .etiquetas + .etiquetas { break-before: page; }
-  .etiquetas-pequena { --colunas: 3; --alto: 39mm; --nome: 5mm; --valor: 15mm; --resto: 3mm; } .etiquetas-media { --colunas: 2; --alto: 55mm; --nome: 7.6mm; --valor: 25mm; --resto: 4.2mm; } .etiquetas-placa { --colunas: 1; --alto: 136mm; --nome: 17mm; --valor: 74mm; --resto: 9mm; } .etiquetas-placa .etiqueta-preco { flex-wrap: wrap; row-gap: 5mm; } .etiquetas-placa .etiqueta-preco span:last-child { flex-basis: 100%; } .etiquetas-placa .etiqueta-nota { -webkit-line-clamp: 1; }
-  .etiqueta { height: var(--alto); margin: -0.1mm 0 0 -0.1mm; border: 0.2mm dashed #8a8a8a; padding: calc(var(--alto) * 0.07) calc(var(--alto) * 0.09); display: flex; flex-direction: column; justify-content: space-between; break-inside: avoid; overflow: hidden; color: #000; }
-  .etiqueta-nome { font-family: var(--preco); font-weight: 700; font-size: var(--nome); line-height: 1.05; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; } .etiqueta-nota { font-size: calc(var(--resto) * 0.9); line-height: 1.25; margin-top: 0.6mm; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-  .etiqueta-preco { display: flex; align-items: baseline; gap: calc(var(--resto) * 0.5); white-space: nowrap; font-size: var(--resto); font-weight: 600; } .etiqueta-preco strong { font-family: var(--preco); font-weight: 700; font-size: var(--valor); line-height: 0.8; } .etiqueta-longa strong { font-size: calc(var(--valor) * 0.78); } .etiqueta-milhar strong { font-size: calc(var(--valor) * 0.6); }
+  .em-folhas > .etiquetas + .etiquetas { break-before: page; }
 }

@@ -36,6 +36,9 @@
     await Promise.all(["carrinho", "espera", "procura"].map((k) => P.app.D.guardarPref(k, undefined)));
   }
 
+  /* O produto com o preço de hoje. Em promoção, o preço normal fica em "cheio" e segue junto até os relatórios. */
+  const aVenda = (p) => { const preco = R.COMUM.precoDe(p, U.hoje()); return preco === p.preco ? p : Object.assign({}, p, { preco, cheio: p.preco }); };
+
   /* ---------------- contas do cupom ---------------- */
   const conta = (i) => (U.fracionada(i.un) ? U.qtd(i.qtd, i.un) : U.num(i.qtd, i.qtd % 1 ? 3 : 0)) + " × " + U.dinheiro(i.preco);
   function descontoDaVenda() {
@@ -59,7 +62,7 @@
     let modo = "medida", qtd = null;
     const leitura = h("div", { class: "leitura" }), conta = h("p", { class: "leitura-conta", "aria-live": "polite" }), atalhos = h("div"), teclas = h("div");
     return dialogo({
-      titulo: p.nome, sub: U.dinheiro(p.preco) + (peso ? " por " + p.unidade : " cada"), classe: "dialogo-pequeno", foco: toque ? null : ".leitura input",
+      titulo: p.nome, sub: U.dinheiro(p.preco) + (peso ? " por " + p.unidade : " cada") + (p.cheio ? ", em promoção (normal " + U.dinheiro(p.cheio) + ")" : ""), classe: "dialogo-pequeno", foco: toque ? null : ".leitura input",
       corpo: ({ principal, fechar }) => {
         const calcular = (v) => {
           qtd = !(v > 0) ? null : modo === "medida" ? v : peso ? r2(v) / p.preco : Math.floor(r2(v) / p.preco + 1e-9);
@@ -114,7 +117,7 @@
     const desc = campoDesconto(i.dm || "R$", i.dv || null, (v) => { copia.dv = Math.max(0, v || 0); copia.dm = desc ? desc.modo() : i.dm; mostrar(); });
     mostrar();
     return dialogo({
-      titulo: i.nome, sub: U.dinheiro(i.preco) + " por " + i.un, classe: "dialogo-pequeno",
+      titulo: i.nome, sub: U.dinheiro(i.preco) + " por " + i.un + (i.cheio ? ", em promoção" : ""), classe: "dialogo-pequeno",
       corpo: h("div", { class: "prosa" }, campo(cheio ? "Peso" : "Quantidade", qtd), h("div", { class: "campo" }, h("p", { class: "forte" }, "Desconto neste item"), desc), resumo),
       acoes: [{ texto: "Tirar do cupom", icone: "trash-2", valor: "tirar" }, { texto: "Pronto", principal: true, ao: () => {
         const q = qtd.ler();
@@ -294,13 +297,21 @@
     const m = /^\s*(\d+(?:[.,]\d+)?)\s*[*xX×]\s*(.*)$/.exec(txt);
     return m ? { qtd: U.lerNumero(m[1], { peso: true }), termo: m[2].trim() } : { qtd: null, termo: txt.trim() };
   }
-  const digitoCerto = (s) => (10 - (Array.from(s.slice(0, 12)).reduce((t, d, i) => t + d * (i % 2 ? 3 : 1), 0) % 10)) % 10 === +s[12];
+  const balanca = () => Object.assign({ digitos: 4, conteudo: "preco" }, P.app.prefs.balanca);
+  const comeco = (n) => (n === 4 ? 6 : 1 + n); // onde o valor começa: com código de 4 dígitos, há um zero no meio
+  /* O contrário: o código de um pacote pesado aqui, para o leitor ler como se fosse da balança */
+  function codigoPesado(p, peso) {
+    const b = balanca(), n = +b.digitos, casas = 12 - comeco(n), v = String(b.conteudo === "peso" ? Math.round(peso * 1000) : Math.round(r2(R.COMUM.precoDe(p, U.hoje()) * peso) * 100));
+    if (!/^\d+$/.test(p.codigo) || String(+p.codigo).length > n || v.length > casas) return "";
+    const s = ("2" + String(+p.codigo).padStart(n, "0")).padEnd(comeco(n), "0") + v.padStart(casas, "0");
+    return "0123456789".split("").map((d) => s + d).find(P.barras.certo);
+  }
   /* Etiqueta de balança: 2, código do item, valor (ou peso) e dígito verificador */
   function etiqueta(txt, produtos) {
-    if (!/^2\d{12}$/.test(txt) || !digitoCerto(txt)) return null;
-    const b = Object.assign({ digitos: 4, conteudo: "preco" }, P.app.prefs.balanca), n = +b.digitos;
+    if (!/^2\d{12}$/.test(txt) || !P.barras.certo(txt)) return null;
+    const b = balanca(), n = +b.digitos;
     const p = produtos.find((x) => /^\d+$/.test(x.codigo) && +x.codigo === +txt.slice(1, 1 + n));
-    const v = +txt.slice(n === 4 ? 6 : 1 + n, 12);
+    const v = +txt.slice(comeco(n), 12);
     if (!p) return { erro: "A etiqueta é do item " + +txt.slice(1, 1 + n) + ", que não está cadastrado." };
     if (!(v > 0) || !(p.preco > 0)) return { erro: "A etiqueta de “" + p.nome + "” veio sem valor." };
     return { p, qtd: b.conteudo === "peso" ? v / 1000 : v / 100 / p.preco };
@@ -318,7 +329,7 @@
     const raiz = h("div", { class: "vender" }, h("h1", { class: "so-leitor" }, "Vender"), h("div", { class: "balcao" }, h("div", { class: "balcao-topo" }, h("div", { class: "busca" }, icone("search"), busca, limpar, tecla)), fichas, vitrine), comanda, barra);
     el.append(raiz);
 
-    const vendaveis = () => Array.from(D.est.produtos.values()).filter((p) => p.ativo && p.tipo !== "Insumo");
+    const vendaveis = () => Array.from(D.est.produtos.values()).filter((p) => p.ativo && p.tipo !== "Insumo").map(aVenda);
     const porProcura = (a, b) => (ordem.get(b.id) || 0) - (ordem.get(a.id) || 0) || a.nome.localeCompare(b.nome, "pt-BR");
 
     function fichar() {
@@ -338,8 +349,8 @@
       const parte = lista.slice(0, 300);
       trocar(vitrine, parte.map((p, k) => {
         const s = R.situacaoEstoque(p), n = h("span", { class: "produto-qtd", hidden: true });
-        const b = h("button", { type: "button", class: ["produto", termo && k === 0 && "primeiro"], onclick: acao(() => escolher(p)) }, h("span", { class: "produto-nome" }, p.nome),
-          h("span", { class: "produto-pe" }, p.preco > 0 ? h("span", { class: "produto-preco" }, U.valor(p.preco), p.unidade !== "un" && h("small", null, "/" + p.unidade)) : h("span", { class: "produto-saldo" }, "sem preço"),
+        const b = h("button", { type: "button", class: ["produto", termo && k === 0 && "primeiro", p.cheio && "em-promocao"], onclick: acao(() => escolher(p)) }, h("span", { class: "produto-nome" }, p.nome),
+          h("span", { class: "produto-pe" }, p.preco > 0 ? h("span", { class: "produto-preco" }, p.cheio && h("s", { "aria-label": "Preço normal " + U.valor(p.cheio) + ", em promoção por" }, U.valor(p.cheio)), U.valor(p.preco), p.unidade !== "un" && h("small", null, "/" + p.unidade)) : h("span", { class: "produto-saldo" }, "sem preço"),
             s === "zerado" || s === "negativo" ? h("span", { class: "produto-saldo zerado" }, "sem saldo") : s === "baixo" && h("span", { class: "produto-saldo" }, "só " + (U.fracionada(p.unidade) ? U.num(p.estoque, 1) + "\u00a0" + p.unidade : U.num(p.estoque, p.estoque % 1 ? 1 : 0)))), n);
         ladrilhos.set(p.id, { b, n, un: p.unidade });
         return b;
@@ -355,7 +366,7 @@
       ladrilhos.forEach((l, id) => { const q = m.get(id); l.n.hidden = !q; l.n.textContent = q ? U.qtd(q, "") : ""; l.b.classList.toggle("no-cupom", !!q); });
     }
 
-    const itemDe = (p, qtd) => ({ p: p.id, codigo: p.codigo, nome: p.nome, un: p.unidade, cat: p.categoria, qtd, preco: p.preco, custo: p.custo, min: p.margemMinima, desc: 0 });
+    const itemDe = (p, qtd) => Object.assign({ p: p.id, codigo: p.codigo, nome: p.nome, un: p.unidade, cat: p.categoria, qtd, preco: p.preco, custo: p.custo, min: p.margemMinima, desc: 0 }, p.cheio && { cheio: p.cheio });
     function incluir(p, qtd) {
       const inteiro = !U.fracionada(p.unidade), igual = inteiro && c.itens.find((i) => i.p === p.id && !i.dv && i.preco === p.preco);
       if (!igual && c.itens.length >= LINHAS) throw new Error("Este cupom chegou a " + LINHAS + " linhas. Receba esta parte e continue em outra venda.");
@@ -366,6 +377,7 @@
       mudou(c.itens.indexOf(i));
     }
     async function escolher(p, qtd) {
+      p = aVenda(D.est.produtos.get(p.id) || p); // a promoção pode ter acabado com a tela aberta
       if (!(p.preco > 0)) { aviso("“" + p.nome + "” está sem preço." + (A.adm() ? "" : " Avise um administrador."), { tipo: "alerta", acao: A.adm() && { texto: "Cadastrar", ao: () => A.ir("produtos/" + p.id) } }); return; }
       const procurado = busca.value;
       if (qtd == null && (U.fracionada(p.unidade) || p.perguntar)) { qtd = await medir(p); if (qtd == null) return; }
@@ -397,7 +409,7 @@
         const mudar = (d) => { i.qtd = r3(i.qtd + d); if (i.qtd <= 0) c.itens.splice(k, 1); else acertarDesconto(i); visor = null; mudou(); };
         return h("li", { class: ["comanda-item", k === novoItem && "novo"] },
           h("button", { type: "button", class: "comanda-nome", "data-foco": "nome" + k, onclick: acao(async () => { if (await editarItem(k)) { visor = null; mudou(); } }), title: "Mudar quantidade ou dar desconto" }, h("strong", null, i.nome),
-            h("small", null, conta(i), l.proprio > 0 && ", desconto " + U.valor(l.proprio), alerta && h("span", { class: "alerta" }, ", " + alerta))),
+            h("small", null, conta(i), i.cheio && h("span", { class: "promocao" }, " em promoção"), l.proprio > 0 && ", desconto " + U.valor(l.proprio), alerta && h("span", { class: "alerta" }, ", " + alerta))),
           inteiro ? h("div", { class: "passos" }, h("button", { type: "button", "data-foco": "menos" + k, "aria-label": i.qtd > 1 ? "Menos um " + i.nome : "Tirar " + i.nome, onclick: () => mudar(-1) }, icone(i.qtd > 1 ? "minus" : "trash-2")), h("b", null, U.num(i.qtd, i.qtd % 1 ? 3 : 0)), h("button", { type: "button", "data-foco": "mais" + k, "aria-label": "Mais um " + i.nome, onclick: () => mudar(1) }, icone("plus")))
             : botaoIcone("trash-2", "Tirar " + i.nome, () => { c.itens.splice(k, 1); visor = null; mudou(); }, { "data-foco": "tirar" + k }),
           h("span", { class: "comanda-valor" }, U.valor(l.liquido)));
@@ -484,5 +496,5 @@
     };
   }
 
-  P.telas.vender = { montar, preparar, esvaziar, etiqueta, interpretar, notas };
+  P.telas.vender = { montar, preparar, esvaziar, aVenda, etiqueta, codigoPesado, interpretar, notas };
 })((globalThis.Padaria = globalThis.Padaria || {}));
