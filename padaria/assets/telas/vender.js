@@ -526,8 +526,9 @@
     async function pausar() {
       porEmEspera();
       c = novo(); visor = null;
-      await D.guardarPref("espera", espera);
-      mudou();
+      const gravou = D.guardarPref("espera", espera);
+      mudou(); // sem esperar a gravação: um toque nesse meio tempo cairia no cupom que acabou de sair
+      await gravou;
       aviso("Cupom em espera. Atenda o próximo e retome quando quiser.");
     }
     async function verEspera() {
@@ -536,8 +537,9 @@
       const x = espera.splice(k, 1)[0];
       if (c.itens.length) porEmEspera();
       c = x.cupom; visor = troco = null;
-      await D.guardarPref("espera", espera);
+      const gravou = D.guardarPref("espera", espera);
       mudou();
+      await gravou;
     }
     const cobrar = acao(async () => {
       if (!c.itens.length) { aviso("Adicione um item antes de cobrar.", { tipo: "alerta" }); return; }

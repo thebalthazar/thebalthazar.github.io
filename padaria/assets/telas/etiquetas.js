@@ -127,7 +127,6 @@
     const modelo = h("section", { class: "cartao etiquetar-modelo" }, h("div", { class: "etiquetar-previa" }, previa, folheia, conta));
     const barra = h("div", { class: "etiquetar-barra" }, botao("Produtos", { icone: "chevron-left", classe: "so-estreita voltar", ao: () => passo(1) }), seguir, imprimir);
     modelo.append(barra, opcoes);
-    trocar(corpo, h("div", { class: "etiquetar-tipo" }, seg), vazio, escolher, modelo);
 
     (async () => {
       const [g, alt] = await Promise.all([D.pref("etiquetas"), D.alteracoes(U.somaDias(U.hoje(), -DIAS), U.hoje()), P.impressao.letras()]);
@@ -135,6 +134,8 @@
       jeitos = Object.assign({ rolo: PADRAO.rolo }, jeitos || g);
       mexidos = new Set(alt.filter((r) => r.tipo === "Produto" && r.mudou.some((m) => m[0] === "Preço")).map((r) => r.alvo));
       pronta = true;
+      /* só agora: um toque antes de saber o jeito guardado e o que mudou de preço cairia no vazio */
+      trocar(corpo, h("div", { class: "etiquetar-tipo" }, seg), vazio, escolher, modelo);
       ver();
     })().catch(ui.erro);
     return { atualizar: () => { if (pronta && !linhas.contains(document.activeElement)) ver(); else if (pronta) mostrar(); } };
