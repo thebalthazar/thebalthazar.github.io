@@ -145,9 +145,25 @@
     return "\ufeff" + linhas.map((l) => l.map(cel).join(";")).join("\r\n") + "\r\n";
   }
 
+  /* O leitor de código de barras digita como um teclado muito rápido e termina com Enter ou Tab. Gente não mantém oito
+     algarismos com menos de 80 milésimos entre um e outro. Devolve { comeco } no primeiro algarismo de uma leva e { codigo } no fim. */
+  function ouvirLeitor() {
+    let codigo = "", ultima = -Infinity;
+    return (tecla, hora) => {
+      const fim = tecla === "Enter" || tecla === "Tab";
+      if (tecla.length > 1 && !fim) return {}; // Shift e outras que não escrevem
+      const junto = hora - ultima <= 80;
+      ultima = hora;
+      if (/^\d$/.test(tecla)) { const comeco = !junto || !codigo; codigo = comeco ? tecla : codigo + tecla; return { comeco }; }
+      const lido = junto && fim && codigo.length >= 8 && codigo.length <= 14 ? codigo : "";
+      codigo = "";
+      return lido ? { codigo: lido } : {};
+    };
+  }
+
   P.util = {
     arred, r2, r3, r4, soma, num, valor, dinheiro, custoTxt, pct, curto, unidade, qtd, saldo, fracionada, lerNumero, lerPeso,
     agora, hoje, dia, objData, somaDias, somaMeses, diasEntre, semana, inicioMes, fimMes, dataBR, dataCurta, hora, dataHora,
-    DIAS, DIAS_PL, MESES, diaExtenso, mesExtenso, normalizar, semAcento, plural, juntar, resumir, aleatorio, novoId, csv,
+    DIAS, DIAS_PL, MESES, diaExtenso, mesExtenso, normalizar, semAcento, plural, juntar, resumir, aleatorio, novoId, csv, ouvirLeitor,
   };
 })((globalThis.Padaria = globalThis.Padaria || {}));

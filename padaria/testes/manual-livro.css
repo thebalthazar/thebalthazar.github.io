@@ -1,0 +1,38 @@
+/* Os manuais em PDF (testes/manual.js): folha A4, com as cores e as letras do aplicativo */
+@page { size: A4; margin: 17mm 18mm 19mm; @bottom-left { content: string(nada); } @bottom-right { content: counter(page); font: 700 9pt "Public Sans", sans-serif; color: #6b5a4f; } }
+@page capa { margin: 0; @bottom-right { content: none; } }
+html { height: auto; font-size: 13.4px; }
+body.livro { height: auto; overflow: visible; background: #fff; line-height: 1.5; }
+.livro * { print-color-adjust: exact; }
+
+/* capa: o visor da caixa registradora e a etiqueta de preço da casa */
+.capa { page: capa; height: 297mm; break-after: page; background: var(--cafe); color: #fff; padding: 24mm 22mm 18mm; display: grid; grid-template-rows: auto auto auto 1fr auto; gap: 9mm; }
+.capa-marca { display: flex; align-items: center; gap: 4mm; font-family: var(--preco); font-weight: 700; font-size: 26pt; } .capa-marca img { width: 17mm; height: 17mm; }
+.capa-etiqueta { background: var(--etiqueta); color: var(--cafe); border-radius: 4mm; padding: 13mm 14mm 14mm; margin-top: 34mm; font-family: var(--preco); font-weight: 700; } .capa-etiqueta p { font-size: 27pt; line-height: 1; } .capa-etiqueta h1 { font-size: 71pt; line-height: 0.95; margin-top: 2mm; }
+.capa-sub { font-size: 15pt; color: #e8dcd2; }
+.capa-campos { align-self: end; display: grid; gap: 7mm; font-size: 10.5pt; } .capa-campos p { display: flex; align-items: flex-end; gap: 4mm; } .capa-campos i { flex: 1; border-bottom: 0.3mm solid rgba(255, 255, 255, 0.45); }
+.capa-pe { color: #cdbdb1; font-size: 9pt; }
+
+/* índice */
+.indice h2, .parte > header h2 { font-family: var(--preco); font-weight: 700; font-size: 25pt; line-height: 1.05; }
+.indice ol { margin-top: 7mm; } .indice li { border-top: 0.25mm solid var(--fio); break-inside: avoid; } .indice li:last-child { border-bottom: 0.25mm solid var(--fio); }
+.indice a { display: grid; grid-template-columns: 7mm minmax(0, 1fr) auto; gap: 3.5mm; align-items: center; padding: 1.85mm 0; color: inherit; text-decoration: none; } .indice .icone { color: var(--caramelo); width: 5.5mm; height: 5.5mm; }
+.indice strong { display: block; font-size: 11pt; line-height: 1.25; } .indice small { display: block; color: var(--tinta-2); font-size: 9pt; line-height: 1.35; } .indice a > b { font-family: var(--preco); font-size: 15pt; }
+
+/* uma parte só divide a folha com outra quando cabe inteira: ninguém vira a página no meio de um passo a passo curto */
+.parte { break-inside: avoid; } .parte + .parte, .indice + .parte { margin-top: 13mm; }
+.parte > header { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4.5mm; align-items: center; border-bottom: 0.6mm solid var(--cafe); padding-bottom: 4mm; margin-bottom: 6mm; break-after: avoid; } .parte > header .icone { width: 12mm; height: 12mm; padding: 2.4mm; border-radius: 3mm; background: var(--etiqueta); color: var(--cafe); } .parte > header p { color: var(--tinta-2); margin-top: 1mm; }
+.livro .manual { display: block; } .livro .manual > * + * { margin-top: 4mm; } .livro .manual > p, .livro .manual li p, .livro .manual-lista, .livro .manual .recado { max-width: none; } .livro .manual h3 { font-size: 12.5pt; margin-top: 7mm; break-after: avoid; } .livro .manual > .ao-lado { margin-top: 7mm; } .livro .manual > .ao-lado:first-child { margin-top: 0; } .livro .manual > h3:first-child { margin-top: 0; }
+.livro .passo-a-passo { display: block; break-inside: avoid; } .livro .passo-a-passo > li { min-height: 1.75rem; padding-top: 0.15rem; } .livro .passo-a-passo > li::before { top: 0; } .livro .passo-a-passo > li + li { margin-top: 2mm; } .livro .manual-lista { display: block; } .livro .manual-lista li + li { margin-top: 1.6mm; } .livro .manual-lista li { break-inside: avoid; }
+.livro .recado { break-inside: avoid; } .livro .tabela-caixa { overflow: visible; break-inside: avoid; } .livro .manual .tabela { font-size: inherit; } .livro .tabela tr { break-inside: avoid; } .livro .tabela thead { display: table-header-group; } .livro .manual .tabela tbody th { width: 34%; } .livro .manual .tabela tbody th:nth-last-child(3) { width: 22%; } .livro .manual .perfis .tabela tbody th { width: 52%; }
+
+/* fotos */
+.foto { break-inside: avoid; margin-inline: auto; } .foto-caixa { position: relative; border: 0.3mm solid var(--fio-forte); border-radius: 2mm; } .foto-caixa img { display: block; width: 100%; border-radius: 1.8mm; } .foto-cel .foto-caixa { border: 1.1mm solid var(--cafe); border-radius: 5mm; } .foto-cel .foto-caixa img { border-radius: 4mm; }
+.foto figcaption { margin-top: 1.6mm; color: var(--tinta-2); font-size: 9pt; text-align: center; }
+.ao-lado { display: flow-root; break-inside: avoid; } .ao-lado > .foto { float: right; margin: 0 0 2mm 7mm; } .livro .manual > .ao-lado > * + * { margin-top: 4mm; } .livro .manual > .ao-lado > * + h3 { margin-top: 7mm; } .livro .manual > .ao-lado > .foto + * { margin-top: 0; }
+.fotos { display: flex; justify-content: center; align-items: flex-start; gap: 7mm; break-inside: avoid; } .fotos .foto { margin: 0; flex: 0 1 auto; min-width: 0; }
+.ponto { display: inline-grid; place-items: center; width: 5.4mm; height: 5.4mm; border-radius: 50%; background: var(--promocao); color: #fff; font-size: 8.5pt; font-weight: 700; line-height: 1; } .foto-caixa .ponto { position: absolute; transform: translate(-50%, -50%); box-shadow: 0 0 0 0.6mm #fff; }
+.legenda { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.6mm 6mm; margin-top: 3mm; } .legenda li { display: flex; align-items: center; gap: 2mm; font-size: 9.5pt; }
+.foto-desenho { width: 174mm; } .esquema { display: grid; grid-template-columns: 42mm 1fr 48mm 1fr 42mm; align-items: center; gap: 1.5mm; padding: 4mm 0; }
+.peca { border: 0.4mm solid var(--fio-forte); border-radius: 3mm; padding: 4mm; display: grid; justify-items: center; text-align: center; gap: 1.2mm; background: #fff; } .aparelhos .peca { background: var(--etiqueta-clara); border-color: var(--etiqueta-escura); padding-block: 7mm; } .peca .icone { width: 9mm; height: 9mm; color: var(--caramelo); } .peca strong { font-size: 10.5pt; line-height: 1.2; } .peca span { font-size: 8.5pt; line-height: 1.35; color: var(--tinta-2); }
+.seta { display: grid; justify-items: center; gap: 1mm; text-align: center; font-size: 8pt; line-height: 1.25; color: var(--tinta-2); } .seta svg { width: 17mm; } .seta path { fill: none; stroke: var(--caramelo); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }

@@ -80,6 +80,13 @@
 
   /* ---------------- diálogos do cupom ---------------- */
 
+  /* No toque, o cursor não entra no campo sozinho, para o teclado do celular não abrir. Se houver um teclado ligado ao
+     aparelho, o primeiro algarismo leva o cursor para lá */
+  function levarAoCampo(ev, onde) {
+    const alvo = /^[\d.,]$/.test(ev.key) && !ev.ctrlKey && !ev.altKey && !ev.metaKey && ev.target.type !== "text" && onde.querySelector("input[data-numero]");
+    if (alvo) alvo.focus();
+  }
+
   /* Quanto? Pelo peso, pela quantidade ou por valor ("me vê cinco reais de pão") */
   const QUANTOS = [1, 2, 3, 4, 5, 6, 8, 10, 12, 15, 20, 30];
   function medir(p) {
@@ -88,6 +95,8 @@
     const leitura = h("div", { class: "leitura" }), conta = h("p", { class: "leitura-conta", "aria-live": "polite" }), atalhos = h("div"), teclas = h("div");
     return dialogo({
       titulo: p.nome, sub: U.dinheiro(p.preco) + (peso ? " por " + p.unidade : " cada") + (p.cheio ? ", em promoção (normal " + U.dinheiro(p.cheio) + ")" : ""), classe: "dialogo-pequeno", foco: toque ? null : ".leitura input",
+      tecla: (e) => levarAoCampo(e, leitura),
+      leitor: () => aviso("Diga quanto de " + p.nome + " antes de passar o próximo produto.", { tipo: "alerta" }),
       corpo: ({ principal, fechar }) => {
         const calcular = (v) => {
           qtd = !(v > 0) ? null : modo === "medida" ? v : peso ? r2(v) / p.preco : Math.floor(r2(v) / p.preco + 1e-9);
@@ -196,6 +205,8 @@
     return r.sort((a, b) => a - b).slice(0, 4);
   }
 
+  let lido = ""; // código de barras passado com a janela do pagamento aberta
+  const conhece = (codigo) => { const todos = Array.from(P.app.D.est.produtos.values()).filter((p) => p.ativo && p.tipo !== "Insumo"); return todos.some((p) => p.barras === codigo || p.codigo === codigo) || !!(etiqueta(codigo, todos) || {}).p; };
   function pagar(liberada, liberou) {
     const A = P.app, D = A.D, cfg = D.est.config, desconto = descontoDaVenda(), total = R.fechar(c.itens, desconto).total;
     const formas = C.formasAtivas(), toque = ui.toque(), e = pedido(), pagos = e && e.sinal ? [R.pagamentoSinal(e.sinal, U.hoje())] : [];
@@ -204,7 +215,7 @@
     let atual = null, vendida = null, tela;
     const falta = () => r2(total - U.soma(pagos, (p) => p.valor));
     const lado = h("div", { class: "pagar-lado" }), centro = h("div", { class: "pagar-lado" }), corpo = h("div", null, h("div", { class: "pagar" }, lado, centro));
-    let confirmarForma = null, confirmando = false;
+    let confirmarForma = null, confirmando = false, atalho = 0;
 
     const registrar = acao(async () => {
       if (vendida) return;
@@ -332,11 +343,19 @@
         try { await confirmarForma(); } catch (x) { aviso(x.message, { tipo: "alerta" }); } finally { confirmando = false; }
       },
       tecla: (e) => {
-        if (vendida || atual || e.ctrlKey || e.altKey || e.metaKey || falta() <= 0) return;
-        const f = /^[1-9]$/.test(e.key) && formas[+e.key - 1];
-        if (f) { e.preventDefault(); atual = f; desenhar(); }
+        if (vendida || e.ctrlKey || e.altKey || e.metaKey) return;
+        if (atual) { levarAoCampo(e, centro); return; }
+        const f = falta() > 0 && /^[1-9]$/.test(e.key) && formas[+e.key - 1];
+        if (f) { e.preventDefault(); atalho = e.timeStamp; atual = f; desenhar(); }
       },
-      foco: toque ? ".botao-icone" : ".forma, .cobrar",
+      /* Passar um produto aqui é pedir mais um item, ou começar a próxima venda. Com parte já recebida, não dá para voltar */
+      leitor: (codigo, desde) => {
+        if (confirmando) { aviso("A venda ainda estava sendo gravada. Passe o produto de novo.", { tipo: "alerta" }); return; }
+        if (!vendida && atual && atalho >= desde) { atual = null; desenhar(); } // um algarismo do código tinha escolhido a forma
+        if (vendida || (!pagos.length && conhece(codigo))) { lido = codigo; tela.fechar(!!vendida); return; }
+        aviso(pagos.length ? "Esta venda já tem uma parte paga. Termine e passe o produto na próxima." : "Nenhum produto com “" + codigo + "”.", { tipo: "alerta" });
+      },
+      foco: toque ? "h2" : ".forma, .cobrar",
     }).then(() => !!vendida);
   }
 
@@ -527,7 +546,14 @@
       if (e && e.sinal && ctl.fechamento.total < e.sinal.valor) { aviso("O total ficou menor que o sinal de " + U.dinheiro(e.sinal.valor) + ". Cancele a encomenda, devolvendo o sinal, e venda sem ela.", { tipo: "alerta", tempo: 9000 }); return; }
       if (abaixo && !(liberacao && liberacao.cupom === cupom)) { const por = await liberar(ctl); if (!por) return; liberacao = { cupom, por }; }
       if (!D.caixaAberto() && !(await C.abrirCaixa())) return;
-      if (await pagar(abaixo, abaixo ? liberacao.por : null)) { raiz.classList.remove("com-comanda"); mudou(); if (!ui.toque()) busca.focus(); } else comandar();
+      const vendeu = await pagar(abaixo, abaixo ? liberacao.por : null);
+      if (vendeu) { raiz.classList.remove("com-comanda"); mudou(); if (!ui.toque()) busca.focus(); } else comandar();
+      if (lido) {
+        const antes = assinatura();
+        busca.value = lido; lido = "";
+        await porEnter();
+        if (!vendeu && assinatura() !== antes) aviso("O produto entrou no cupom. Confira o total e cobre de novo.");
+      }
     });
 
     busca.addEventListener("input", vitrinar);

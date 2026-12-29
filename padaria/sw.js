@@ -3,7 +3,7 @@
 
    Mudou algum arquivo? Rode "node testes/versao.js", que atualiza a linha abaixo. É ela
    que faz os aparelhos baixarem a versão nova. */
-const VERSAO = "94f78f3c1e";
+const VERSAO = "59af8f6c14";
 const NOME = "padaria-" + VERSAO;
 const ARQUIVOS = [
   "./",
@@ -30,10 +30,12 @@ const ARQUIVOS = [
   "assets/icones/icone.svg",
   "assets/impressao.js",
   "assets/logo.js",
+  "assets/manual.js",
   "assets/qrcode.js",
   "assets/regras.js",
   "assets/senha.js",
   "assets/sincronia.js",
+  "assets/telas/ajuda.js",
   "assets/telas/ajustes.js",
   "assets/telas/caixa.js",
   "assets/telas/comum.js",
@@ -61,7 +63,9 @@ self.addEventListener("activate", (e) => {
 /* A troca de versão espera a pessoa tocar em "Atualizar": ninguém perde uma venda no meio */
 self.addEventListener("message", (e) => { if (e.data === "trocar") self.skipWaiting(); });
 
+/* os manuais em PDF vêm da internet: guardados no aparelho, dobrariam o tamanho do aplicativo */
 self.addEventListener("fetch", (e) => {
-  if (e.request.method !== "GET" || new URL(e.request.url).origin !== self.location.origin) return;
+  const url = new URL(e.request.url);
+  if (e.request.method !== "GET" || url.origin !== self.location.origin || /\.pdf$/.test(url.pathname)) return;
   e.respondWith(caches.open(NOME).then(async (c) => (await c.match(e.request, { ignoreSearch: true })) || (e.request.mode === "navigate" && (await c.match("./"))) || fetch(e.request)));
 });

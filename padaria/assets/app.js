@@ -16,6 +16,7 @@
     { v: "relatorios", t: "Relatórios", i: "chart-column", g: true },
     { v: "usuarios", t: "Usuários", i: "users", g: true, extra: true },
     { v: "ajustes", t: "Ajustes", i: "settings", g: true, extra: true },
+    { v: "ajuda", t: "Ajuda", i: "book-open", extra: true },
   ];
   const SITUACAO = {
     local: ["monitor-smartphone", "Só neste aparelho"], ok: ["cloud-check", "Planilha em dia"], enviando: ["refresh-cw", "Sincronizando"],
@@ -84,6 +85,7 @@
     if (atual && atual.sair) atual.sair();
     if (naPorta) ui.calar(); // o aviso da entrada, como "o acesso foi desligado", não é para quem entrou agora
     naPorta = "";
+    A.veioDe = telaAtual; // a ajuda abre na parte que fala da tela de onde a pessoa veio
     telaAtual = def.v;
     document.body.classList.remove("sem-menu");
     trocar(el);
@@ -129,7 +131,7 @@
   }
   async function mais() {
     const opcao = (valor, figura, titulo, texto) => ({ fechar }) => h("button", { type: "button", class: "opcao", onclick: () => fechar(valor) }, figura, h("strong", null, titulo), icone("chevron-right"), h("span", null, texto));
-    const eu = A.D.sessao, s = SITUACAO[A.S.situacao], opcoes = visiveis().filter(noMais).map((t) => opcao(t.v, icone(t.i), t.t, { encomendas: "Pedidos com dia e hora de entrega", produtos: "Preços, promoções, custos e cadastro", etiquetas: "Preço, promoção e embalado para imprimir", financeiro: "Contas a pagar, a receber e fiado", usuarios: "Quem entra, com que senha e o que pode", ajustes: "Padaria, impressão, planilha e cópia" }[t.v]));
+    const eu = A.D.sessao, s = SITUACAO[A.S.situacao], opcoes = visiveis().filter(noMais).map((t) => opcao(t.v, icone(t.i), t.t, { encomendas: "Pedidos com dia e hora de entrega", produtos: "Preços, promoções, custos e cadastro", etiquetas: "Preço, promoção e embalado para imprimir", financeiro: "Contas a pagar, a receber e fiado", usuarios: "Quem entra, com que senha e o que pode", ajustes: "Padaria, impressão, planilha e cópia", ajuda: "O passo a passo de cada coisa" }[t.v]));
     if (A.adm() || A.D.conexao) opcoes.push(opcao("situacao", icone(s[0]), s[1], A.D.conexao ? (A.D.fila.length ? U.plural(A.D.fila.length, "registro na fila", "registros na fila") : "Nada na fila") : "Ligar à planilha do Google"));
     if (eu) opcoes.push(opcao("pessoa", P.entrada.rosto(eu.nome), eu.nome, "Trocar de usuário, trocar a senha ou sair"));
     const r = await dialogo({ titulo: "Mais", classe: "dialogo-pequeno", corpo: (d) => h("div", { class: "opcoes" }, opcoes.map((f) => f(d))) });
@@ -235,6 +237,7 @@
     addEventListener("hashchange", () => navegar());
     document.addEventListener("visibilitychange", () => { if (!document.hidden) { conferirTrava().catch(() => {}); A.verCopia().catch(() => {}); } });
 
+    ui.vigiarLeitor();
     navegar(true);
     contarTrava();
     A.verCopia().catch(() => {});

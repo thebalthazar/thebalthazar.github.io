@@ -34,7 +34,7 @@
   function buscaProduto(op) {
     const id = ui.novoNome("lista"), lista = h("div", { class: "resultados", id, role: "listbox", hidden: true });
     let achados = [], marcado = 0;
-    const e = h("input", { type: "search", placeholder: op.dica || "Nome, código ou código de barras", autocomplete: "off", spellcheck: "false", role: "combobox", "aria-expanded": "false", "aria-controls": id, "aria-label": op.rotulo || "Buscar produto" });
+    const e = h("input", { type: "search", placeholder: op.dica || "Nome, código ou código de barras", autocomplete: "off", spellcheck: "false", role: "combobox", "aria-expanded": "false", "aria-controls": id, "aria-label": op.rotulo || "Buscar produto", "data-leitor": "" });
     const escolher = (p) => { e.value = ""; desenhar(); op.aoEscolher(p); };
     const marcar = (k) => { marcado = k; Array.from(lista.children).forEach((b, i) => { b.classList.toggle("marcado", i === k); b.setAttribute("aria-selected", String(i === k)); if (i === k) b.scrollIntoView({ block: "nearest" }); }); };
     const desenhar = () => {
@@ -44,15 +44,38 @@
       trocar(lista, achados.length ? achados.map((p) => h("button", { type: "button", role: "option", tabindex: "-1", onclick: () => escolher(p) }, h("span", null, p.nome), h("span", null, op.nota ? op.nota(p) : p.codigo))) : h("p", { class: "vazio" }, "Nada encontrado."));
       if (achados.length) marcar(0);
     };
+    /* sem achar entre os que faltam, pode ser um que já está na lista: vai para o campo dele. Se não for, o texto fica marcado, e a próxima leitura o substitui */
+    const semAchar = () => {
+      const t = U.normalizar(e.value), p = Array.from(P.app.D.est.produtos.values()).find((x) => (x.barras && x.barras === t) || U.normalizar(x.codigo) === t || U.normalizar(x.nome) === t);
+      const dele = p && (e.closest("dialog") || document).querySelector('[data-produto="' + p.id + '"]');
+      if (dele) { e.value = ""; desenhar(); dele.focus(); dele.scrollIntoView({ block: "nearest" }); } else { e.focus(); e.select(); }
+    };
     e.addEventListener("input", desenhar);
+    e.addEventListener("leitor", (ev) => { e.value = ev.detail; desenhar(); if (achados.length) escolher(achados[0]); else semAchar(); });
     e.addEventListener("keydown", (ev) => {
-      if (ev.key === "Enter") { ev.preventDefault(); if (e.value.trim() && achados[marcado]) escolher(achados[marcado]); }
+      if (ev.key === "Enter") {
+        ev.preventDefault();
+        const pronto = e.closest("dialog") && e.closest("dialog").querySelector(".dialogo-pe .botao-principal");
+        if (!e.value.trim()) { if (pronto) pronto.focus(); } else if (achados[marcado]) escolher(achados[marcado]); else semAchar();
+      }
       else if (ev.key === "ArrowDown" || ev.key === "ArrowUp") { ev.preventDefault(); if (achados.length) marcar((marcado + (ev.key === "ArrowDown" ? 1 : -1) + achados.length) % achados.length); }
       else if (ev.key === "Escape" && e.value) { ev.preventDefault(); ev.stopPropagation(); e.value = ""; desenhar(); }
     });
     const caixa = h("div", null, h("div", { class: "busca" }, icone("search"), e), lista);
     caixa.entrada = e;
     return caixa;
+  }
+
+  /* Em uma lista de quantidades, Enter passa para o próximo campo vazio e, no fim, volta à busca: quem lança dez produtos não
+     pode gravar no primeiro. Na busca vazia, Enter vai para o botão que grava */
+  function andarComEnter(lista, busca) {
+    lista.addEventListener("keydown", (ev) => {
+      if (ev.key !== "Enter" || !ev.target.hasAttribute("data-numero")) return;
+      ev.preventDefault();
+      const campos = Array.from(lista.querySelectorAll("input[data-numero]"));
+      (campos.slice(campos.indexOf(ev.target) + 1).find((x) => !x.value.trim()) || busca.entrada).focus();
+    });
+    return lista;
   }
 
   /* ---------------- venda registrada ---------------- */
@@ -288,5 +311,5 @@
     return h("svg", { viewBox: "0 0 " + (n + 8) + " " + (n + 8), role: "img", "aria-label": "QR code", "shape-rendering": "crispEdges" }, h("rect", { width: n + 8, height: n + 8, fill: "#fff" }), h("path", { d, fill: "#000" }));
   };
 
-  P.comum = { SIMBOLO, formasAtivas, procurar, buscaProduto, quanto, comoPagou, verVenda, cancelarVenda, devolverParte, tabelaVendas, ultimasVendas, abrirCaixa, fiados, clientes, telefoneDe, feito, frase, nomeDe, variosAparelhos, listaAlteracoes, historicoDe };
+  P.comum = { SIMBOLO, formasAtivas, procurar, buscaProduto, andarComEnter, quanto, comoPagou, verVenda, cancelarVenda, devolverParte, tabelaVendas, ultimasVendas, abrirCaixa, fiados, clientes, telefoneDe, feito, frase, nomeDe, variosAparelhos, listaAlteracoes, historicoDe };
 })((globalThis.Padaria = globalThis.Padaria || {}));

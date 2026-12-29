@@ -40,6 +40,7 @@
       const nota = h("small"), preco = ui.dinheiro({ valor: temPromocao(p) ? p.promoPreco : null, rotulo: "Preço de " + p.nome + " na promoção", dica: U.valor(p.preco), aoMudar: () => contar() });
       const contar = () => { const v = preco.ler(), c = v > 0 && v < p.preco ? contaPromocao(p.preco, v, p.custo, R.minimoDe({ min: p.margemMinima }, geral)) : null; nota.className = c && c.abaixo ? "alerta" : v != null && !c ? "negativo" : ""; nota.textContent = c ? c.texto : v == null ? "Hoje " + U.dinheiro(p.preco) + " por " + p.unidade : "Precisa ser menor que " + U.dinheiro(p.preco); };
       const l = { p, preco, li: h("li", null, h("div", null, h("strong", null, p.nome), nota), preco, ui.botaoIcone("x", "Tirar " + p.nome + " da lista", () => { linhas.splice(linhas.indexOf(l), 1); l.li.remove(); vazio.hidden = linhas.length > 0; })) };
+      preco.entrada.dataset.produto = p.id;
       contar();
       linhas.push(l); lista.append(l.li); vazio.hidden = true;
       return l;
@@ -48,6 +49,7 @@
     venda().filter((p) => (ids || []).includes(p.id)).forEach(incluir);
     vazio.hidden = linhas.length > 0;
     const busca = C.buscaProduto({ produtos: () => venda().filter((p) => !linhas.some((l) => l.p.id === p.id)), rotulo: "Pôr um produto na promoção", nota: (p) => U.dinheiro(p.preco), aoEscolher: (p) => { const l = incluir(p); if (l) l.preco.entrada.focus(); } });
+    C.andarComEnter(lista, busca);
     /* arredonda para cinco centavos, que é como preço de balcão costuma ser */
     const aplicar = () => { const v = pct.ler(); if (!(v > 0 && v < 100)) { aviso("Digite um desconto entre 1% e 99%.", { tipo: "alerta" }); return; } linhas.forEach((l) => l.preco.por(Math.max(0.01, U.r2(Math.round((l.p.preco * (1 - v / 100)) / 0.05) * 0.05) || U.r2(l.p.preco * (1 - v / 100))))); };
     const ok = await dialogo({ titulo: "Promoção", sub: "O preço volta ao normal sozinho no dia seguinte ao fim", classe: "dialogo-largo", foco: ui.toque() ? null : busca.entrada,
@@ -84,10 +86,12 @@
       const nota = h("small"), qtd = ui.numero({ casas: 0, casasMax: 4, peso: /^(kg|l)$/i.test(i.un), sufixo: i.un, valor: i.qtd || null, rotulo: "Quantidade de " + i.nome, aoMudar: () => contar() });
       const l = { p: i.p, nome: i.nome, un: i.un, qtd, nota };
       l.li = h("li", null, h("div", null, h("strong", null, i.nome), nota), qtd, ui.botaoIcone("x", "Tirar " + i.nome, () => { linhas.splice(linhas.indexOf(l), 1); l.li.remove(); contar(); }));
+      qtd.entrada.dataset.produto = i.p;
       linhas.push(l); lista.append(l.li); contar();
       if (foco) qtd.entrada.focus();
     }
     const busca = C.buscaProduto({ produtos: () => Array.from(D.est.produtos.values()).filter((p) => p.id !== dono.id && !linhas.some((l) => l.p === p.id)).sort((a, b) => (b.tipo === "Insumo") - (a.tipo === "Insumo")), rotulo: "Pôr um ingrediente", dica: "Procure o ingrediente: farinha, leite...", nota: (p) => p.unidade, aoEscolher: (p) => incluir({ p: p.id, nome: p.nome, un: p.unidade }, true) });
+    C.andarComEnter(lista, busca);
     r.itens.forEach((i) => { const p = D.est.produtos.get(i.p); incluir(p ? { p: p.id, nome: p.nome, un: p.unidade, qtd: i.qtd } : i); });
     contar();
     return dialogo({ titulo: "Ficha técnica", sub: dono.nome, classe: "dialogo-largo", foco: rende.entrada,
@@ -107,7 +111,10 @@
     if (id && !p) { aviso("Esse produto não existe mais.", { tipo: "alerta" }); return null; }
     const v = Object.assign(R.produtoVazio(""), { tipo: "Produção própria", codigo: "" }, inicial, p);
     const todos = Array.from(D.est.produtos.values());
-    const nome = ui.texto({ value: v.nome, maxlength: 80, autocapitalize: "sentences" }), codigo = ui.texto({ value: v.codigo, placeholder: p ? "" : D.proximoCodigo(), maxlength: 20 }), barras = ui.texto({ value: v.barras, inputmode: "numeric", maxlength: 20 });
+    const nome = ui.texto({ value: v.nome, maxlength: 80, autocapitalize: "sentences" }), codigo = ui.texto({ value: v.codigo, placeholder: p ? "" : D.proximoCodigo(), maxlength: 20 }), barras = ui.texto({ value: v.barras, inputmode: "numeric", maxlength: 20, "data-leitor": "" });
+    /* o Enter do leitor não pode salvar o cadastro pela metade, e o código vem para cá mesmo com o cursor em outro campo */
+    barras.addEventListener("keydown", (e) => { if (e.key === "Enter") e.preventDefault(); });
+    barras.addEventListener("leitor", (e) => { barras.value = e.detail; barras.dispatchEvent(new Event("input", { bubbles: true })); aviso("Código de barras anotado: " + e.detail + "."); });
     const descricao = h("textarea", { maxlength: 300, rows: 2 }, v.descricao);
     const categoria = ui.sugestoes({ value: v.categoria, placeholder: "Pães, Salgados, Bebidas..." }, todos.map((x) => x.categoria).sort());
     const tipo = ui.segmentos(R.TIPOS, v.tipo, () => mudar(), "Tipo do produto");

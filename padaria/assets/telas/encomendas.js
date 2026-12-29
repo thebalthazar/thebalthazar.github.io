@@ -91,7 +91,7 @@
     const itens = h("div", { class: "linhas-mov" }), conta = h("div", { "aria-live": "polite" });
     const formas = C.formasAtivas().filter((f) => f.tipo !== "Fiado").map((f) => f.nome);
     const sinal = ui.dinheiro({ dica: "0,00", aoMudar: () => somar() }), forma = ui.escolha(formas, formas.indexOf("Pix") >= 0 ? "Pix" : formas[0]);
-    const cForma = campo("Pago em", forma, { classe: "campo-6 campo-tudo" }), cSinal = campo("Sinal já pago", h("div", { class: "com-atalho" }, sinal, h("button", { type: "button", class: "ficha", onclick: () => sinal.por(U.r2(total() / 2)) }, "Metade")), { classe: "campo-6 campo-tudo", opcional: true });
+    const cForma = campo("Pago em", forma, { classe: "campo-6 campo-tudo" }), cSinal = campo("Sinal já pago", Object.assign(h("div", { class: "com-atalho" }, sinal, h("button", { type: "button", class: "ficha", onclick: () => sinal.por(U.r2(total() / 2)) }, "Metade")), { entrada: sinal.entrada }), { classe: "campo-6 campo-tudo", opcional: true });
     const prontas = () => Array.from(linhas.values()).filter((l) => l.qtd > 0), total = () => R.totalEncomenda(prontas().map((l) => Object.assign({}, l, { preco: l.preco || 0 })));
     function somar() {
       const t = total(), s = e ? (e.sinal || { valor: 0 }).valor : sinal.ler() || 0;
@@ -104,6 +104,7 @@
       linhas.set(l.p, l);
       const ajuda = h("small", null), acertar = () => { ajuda.textContent = l.qtd > 0 && l.preco > 0 ? "Dá " + U.dinheiro(U.r2(l.qtd * l.preco)) + (l.preco < hoje.preco ? ", abaixo do preço de hoje (" + U.dinheiro(hoje.preco) + ")" : "") : "por " + l.un + (hoje.cheio ? ", em promoção hoje" : ""); somar(); };
       const qtd = ui.numero({ casas: 0, casasMax: 3, valor: l.qtd, sufixo: l.un, rotulo: "Quantidade de " + l.nome, aoMudar: (v) => { l.qtd = v; acertar(); } });
+      qtd.entrada.dataset.produto = l.p;
       const preco = ui.dinheiro({ valor: l.preco, rotulo: "Preço de " + l.nome, aoMudar: (v) => { l.preco = v; acertar(); } });
       const linha = h("div", { class: "linha-mov" }, h("div", null, h("strong", null, l.nome), ajuda), qtd, preco, ui.botaoIcone("x", "Tirar " + l.nome, () => { linhas.delete(l.p); linha.remove(); vazio.hidden = linhas.size > 0; somar(); }));
       itens.append(linha);
@@ -114,6 +115,7 @@
     const vazio = ui.vazio("Procure acima o que foi encomendado.");
     const produtos = () => Array.from(D.est.produtos.values()).filter((p) => p.ativo && p.tipo !== "Insumo" && !linhas.has(p.id));
     const busca = C.buscaProduto({ produtos, rotulo: "Adicionar produto", dica: "Adicionar produto", nota: (p) => U.dinheiro(P.telas.vender.aVenda(p).preco), aoEscolher: (p) => setTimeout(() => { const n = incluir(p); n.focus(); n.scrollIntoView({ block: "nearest" }); }, 0) });
+    C.andarComEnter(itens, busca);
     (base.itens || []).forEach((i) => {
       const p = D.est.produtos.get(i.p) || { id: i.p, nome: i.nome, unidade: i.un, preco: i.preco, custo: i.custo };
       if (e) incluir(p, i); else if (D.est.produtos.has(i.p) && p.ativo) { const n = incluir(p); n.value = U.saldo(i.qtd, ""); n.dispatchEvent(new Event("input")); } // o pedido repetido sai pelo preço de hoje

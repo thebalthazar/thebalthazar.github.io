@@ -70,8 +70,9 @@
 
   /* ---------------- diálogos ---------------- */
   /* d: titulo, sub, corpo (nó, ou função que recebe { fechar, principal, titulo }), acoes [{texto, tipo, valor, ao}],
-     classe, persistente, foco, enviar (o que o Enter faz quando não há ação principal), tecla.
+     classe, persistente, foco, enviar (o que o Enter faz quando não há ação principal), tecla, leitor (recebe o código de barras).
      A ação sem "ao" fecha com "valor"; com "ao", fecha com o que ela devolver (undefined mantém aberto). */
+  const janelas = new WeakMap(), CODIGO = /^\d{8,}$/;
   function dialogo(d) {
     return new Promise((ok) => {
       let resultado;
@@ -81,7 +82,7 @@
       const fazer = acao(async (a) => { const r = a.ao ? await a.ao() : a.valor; if (!a.ao || r !== undefined) fechar(r); });
       const acoes = (d.acoes || []).map((a) => Object.assign({}, a, { b: h("button", { type: a.principal ? "submit" : "button", class: ["botao", a.tipo ? "botao-" + a.tipo : a.principal && "botao-principal"], onclick: a.principal ? null : () => fazer(a) }, a.icone && icone(a.icone), h("span", null, a.texto), a.tecla && h("kbd", null, a.tecla)) }));
       const principal = acoes.find((a) => a.principal);
-      const titulo = h("h2", { id: "dlg-t" + serie }, d.titulo), sub = h("p", { hidden: !d.sub }, d.sub);
+      const titulo = h("h2", { id: "dlg-t" + serie, tabindex: "-1" }, d.titulo), sub = h("p", { hidden: !d.sub }, d.sub);
       const forma = h("form", { class: "dialogo-forma", novalidate: true, onsubmit: (e) => { e.preventDefault(); if (principal) { if (!principal.b.disabled) fazer(principal); } else if (d.enviar) d.enviar(); } },
         h("header", { class: "dialogo-topo" }, h("div", null, titulo, sub), !d.persistente && botaoIcone("x", "Fechar", () => fechar())),
         h("div", { class: "dialogo-corpo" }, typeof d.corpo === "function" ? d.corpo({ fechar, principal: principal && principal.b, titulo: (t, s) => { titulo.textContent = t; sub.textContent = s || ""; sub.hidden = !s; } }) : d.corpo),
@@ -90,14 +91,45 @@
       dlg.addEventListener("cancel", (e) => { if (d.persistente) e.preventDefault(); });
       dlg.addEventListener("close", () => { dlg.remove(); if (d.aoFechar) d.aoFechar(); if (antes && antes.isConnected) antes.focus({ preventScroll: true }); ok(resultado); });
       if (d.tecla) dlg.addEventListener("keydown", (e) => d.tecla(e, fechar));
+      janelas.set(dlg, d);
       document.body.append(dlg);
       dlg.showModal();
       const alvo = d.foco ? (typeof d.foco === "string" ? dlg.querySelector(d.foco) : d.foco) : !toque() && dlg.querySelector(".dialogo-corpo input:not([type=checkbox]):not([type=radio]), .dialogo-corpo select, .dialogo-corpo textarea");
-      if (alvo) alvo.focus(); else if (principal) principal.b.focus(); else dlg.focus();
+      /* sem campo nem botão pronto, o foco fica no título: no X, um Enter do leitor fecharia a janela */
+      if (alvo) alvo.focus(); else if (principal && !principal.b.disabled) principal.b.focus(); else titulo.focus();
     });
   }
   /* Na tela pequena, um diálogo por cima do outro: só o de cima responde ao teclado */
   const dialogoAberto = () => document.querySelector("dialog[open]");
+
+  /* ---------------- leitor de código de barras ---------------- */
+  /* Com uma janela aberta, o que o leitor digita viraria quantidade, dinheiro recebido ou atalho, e o Enter dele confirmaria
+     a janela. Aqui a leitura é reconhecida, o que ela escreveu é desfeito e o código vai para quem sabe o que fazer: o campo
+     da janela que espera um código (data-leitor), a própria janela (d.leitor) ou, sem nenhum dos dois, um aviso. */
+  function vigiarLeitor() {
+    const ouvir = U.ouvirLeitor(), foto = (e) => ({ e, v: e && "value" in e ? e.value : null });
+    let inicio = {}, foco = {};
+    document.addEventListener("focusin", (ev) => { foco = foto(ev.target); }, true);
+    document.addEventListener("keydown", (ev) => {
+      if (ev.repeat || ev.ctrlKey || ev.altKey || ev.metaKey) return;
+      const r = ouvir(ev.key, ev.timeStamp), e = document.activeElement;
+      if (r.comeco) { inicio = Object.assign(foto(e), { hora: ev.timeStamp }); return; }
+      if (!e || (ev.key !== "Enter" && ev.key !== "Tab")) return;
+      const abertas = document.querySelectorAll("dialog[open]"), dlg = abertas[abertas.length - 1], numero = e.hasAttribute("data-numero");
+      /* leitor lento: oito algarismos seguidos em um campo de número também são um código */
+      const codigo = r.codigo || (numero && CODIGO.test(e.value.trim()) ? e.value.trim() : "");
+      if (!codigo || (!dlg && !numero) || e.type === "password" || e.hasAttribute("data-leitor")) return;
+      ev.preventDefault();
+      ev.stopImmediatePropagation();
+      const antes = r.codigo && inicio.e === e ? inicio.v : foco.e === e ? foco.v : null;
+      if (antes != null && e.value !== antes) { e.value = antes; e.dispatchEvent(new Event("input", { bubbles: true })); }
+      const alvo = dlg && Array.from(dlg.querySelectorAll("[data-leitor]")).find((x) => x.getClientRects().length), janela = dlg && janelas.get(dlg);
+      if (alvo) alvo.dispatchEvent(new CustomEvent("leitor", { detail: codigo }));
+      else if (janela && janela.leitor) janela.leitor(codigo, inicio.hora);
+      else avisarLeitor(dlg);
+    }, true);
+  }
+  const avisarLeitor = (dlg) => aviso("Isso foi um código de barras. " + (dlg ? "Feche esta janela antes de passar o leitor." : "Este campo pede um número."), { tipo: "alerta" });
   const confirmar = (d) => dialogo({ titulo: d.titulo, corpo: h("div", { class: "prosa" }, [].concat(d.texto).map((t) => (t instanceof Node ? t : h("p", null, t)))), classe: "dialogo-pequeno",
     acoes: [{ texto: d.nao || "Voltar", valor: false }, { texto: d.sim || "Confirmar", tipo: d.perigo ? "perigo" : "principal", principal: true, valor: true }] }).then((r) => !!r);
 
@@ -119,15 +151,19 @@
     const min = op.casas == null ? 2 : op.casas, max = op.casasMax || min;
     const mostrar = (v) => (v == null ? "" : new Intl.NumberFormat("pt-BR", { minimumFractionDigits: min, maximumFractionDigits: max }).format(v));
     const ler = op.peso ? U.lerPeso : (t) => U.lerNumero(t, op);
-    const e = h("input", { type: "text", inputmode: op.semTeclado ? "none" : "decimal", autocomplete: "off", value: mostrar(op.valor), placeholder: op.dica, id: op.id, "aria-label": op.rotulo });
+    const e = h("input", { type: "text", inputmode: op.semTeclado ? "none" : "decimal", autocomplete: "off", value: mostrar(op.valor), placeholder: op.dica, id: op.id, "aria-label": op.rotulo, "data-numero": "" });
     const caixa = h("span", { class: "entrada" }, op.prefixo && h("span", { class: "afixo" }, op.prefixo), e, op.sufixo && h("span", { class: "afixo" }, op.sufixo));
     /* Ao entrar, o valor fica selecionado e a tecla seguinte o substitui. É na hora, para não engolir quem digita rápido;
        o clique do mouse desfaz a seleção, por isso ela é refeita nele */
-    let entrou = false;
-    e.addEventListener("focus", () => { e.select(); entrou = true; });
+    let entrou = false, aoEntrar = "";
+    e.addEventListener("focus", () => { e.select(); entrou = true; aoEntrar = e.value; });
     e.addEventListener("keydown", () => { entrou = false; });
     e.addEventListener("click", () => { if (entrou && e.selectionStart === e.selectionEnd) e.select(); entrou = false; });
-    e.addEventListener("blur", () => { const v = ler(e.value); e.value = mostrar(v); });
+    e.addEventListener("blur", () => {
+      const lido = CODIGO.test(e.value.trim()); // o leitor passou por aqui sem apertar Enter
+      e.value = mostrar(ler(lido ? aoEntrar : e.value));
+      if (lido) { if (op.aoMudar) op.aoMudar(ler(e.value)); avisarLeitor(e.closest("dialog")); }
+    });
     e.addEventListener("input", () => op.aoMudar && op.aoMudar(ler(e.value)));
     caixa.entrada = e;
     caixa.ler = () => ler(e.value);
@@ -235,5 +271,5 @@
     }
   }
 
-  P.ui = { h, por, trocar, icone, botao, botaoIcone, aviso, calar, erro, acao, dialogo, confirmar, campo, texto, numero, dinheiro, escolha, sugestoes, data, chave, segmentos, teclado, tabela, vazio, selo, numeroGrande, cartao, abas, dialogoAberto, baixar, escolherArquivo, copiar, toque, novoNome };
+  P.ui = { h, por, trocar, icone, botao, botaoIcone, aviso, calar, erro, acao, dialogo, confirmar, campo, texto, numero, dinheiro, escolha, sugestoes, data, chave, segmentos, teclado, tabela, vazio, selo, numeroGrande, cartao, abas, dialogoAberto, vigiarLeitor, baixar, escolherArquivo, copiar, toque, novoNome };
 })((globalThis.Padaria = globalThis.Padaria || {}));

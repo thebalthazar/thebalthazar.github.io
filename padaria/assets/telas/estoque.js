@@ -53,6 +53,7 @@
         total();
       };
       const qtd = ui.numero({ casas: 0, casasMax: 3, valor: l.q, sufixo: p.unidade, rotulo: "Quantidade de " + p.nome, aoMudar: (v) => { l.q = v; acertar(); } });
+      qtd.entrada.dataset.produto = p.id;
       const valor = compra && ui.dinheiro({ rotulo: "Valor pago em " + p.nome, dica: "total", aoMudar: (v) => { l.total = v; acertar(); } });
       const dia = compra && ui.data(l.vence, { "aria-label": "Validade de " + p.nome, min: U.hoje(), onchange: () => { l.vence = dia.ler(); } }), cDia = compra && h("label", { class: "linha-validade", hidden: !l.vence }, "Vence em", dia);
       const pedir = compra && h("button", { type: "button", class: "elo", hidden: !!l.vence, onclick: () => { pedir.hidden = true; cDia.hidden = false; dia.focus(); } }, "Informar validade");
@@ -64,6 +65,7 @@
     }
     const vazio = ui.vazio(contagem ? "Procure o item ou escolha uma categoria inteira para contar." : "Procure o produto acima para começar.");
     const busca = C.buscaProduto({ produtos, rotulo: "Adicionar produto", dica: "Adicionar produto", nota: (p) => (p.controla ? U.saldo(p.estoque, p.unidade) : p.unidade), aoEscolher: (p) => setTimeout(() => { const e = incluir(p); e.focus(); e.scrollIntoView({ block: "nearest" }); }, 0) });
+    C.andarComEnter(lista, busca);
     const categorias = contagem && h("select", { "aria-label": "Contar uma categoria inteira", onchange: (e) => { produtos().filter((p) => p.controla && (p.categoria || "Sem categoria") === e.target.value).sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR")).forEach((p) => incluir(p)); e.target.value = ""; } }, h("option", { value: "" }, "Contar uma categoria inteira"), Array.from(new Set(produtos().filter((p) => p.controla).map((p) => p.categoria || "Sem categoria"))).sort().map((c) => h("option", { value: c }, c)));
     if (compra) rodape.append(h("div", { class: "campos" }, campo("Fornecedor", fornecedor, { classe: "campo-6 campo-tudo", opcional: true }), campo("Pagamento", forma, { classe: "campo-6 campo-tudo" }), cVence, cCaixa), aviso2);
     if (tipo === "Perda") rodape.append(campo("Motivo", motivo));

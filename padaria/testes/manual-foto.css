@@ -1,0 +1,8 @@
+/* Só para as fotos do manual (testes/manual.js): tira o que não ajuda quem lê */
+#faixa { display: none !important; }
+.so-janela dialog::backdrop { background: #fff !important; }
+.so-janela .dialogo { box-shadow: none !important; }
+* { caret-color: transparent !important; }
+/* o QR code da foto não leva a lugar nenhum */
+.convite-qr { position: relative; }
+.convite-qr::after { content: "exemplo"; position: absolute; inset: 34% 12%; display: grid; place-items: center; background: #fff; color: var(--tinta-2); font-weight: 700; font-size: 1.25rem; }
