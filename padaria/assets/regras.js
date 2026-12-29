@@ -936,7 +936,7 @@ const ACESSO = (function () {
     return r;
   }
   function compararListas(antes, depois) {
-    const r = [], por = {}, fica = {};
+    const r = [], por = Object.create(null), fica = Object.create(null);
     antes.forEach(function (x) { por[x[0]] = x[1]; });
     depois.forEach(function (x) {
       fica[x[0]] = true;

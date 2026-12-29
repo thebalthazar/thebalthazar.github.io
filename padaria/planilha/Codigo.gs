@@ -144,7 +144,7 @@ function doPost(e) {
       trava.releaseLock();
     }
   } catch (x) {
-    r = { ok: false, erro: x.codigo || 'falha', mensagem: String((x && x.message) || x), versao: VERSAO };
+    r = { ok: false, erro: x.codigo || 'falha', mensagem: (deProgramacao_(x) ? 'A planilha encontrou um erro que não esperava: ' : '') + String((x && x.message) || x), versao: VERSAO };
   }
   return ContentService.createTextOutput(JSON.stringify(r)).setMimeType(ContentService.MimeType.JSON);
 }
@@ -471,7 +471,7 @@ function localizar_(t, atual) {
   const marca = function (l) { return String(l[c] || '') || JSON.stringify(l); };
   const parada = atual.length >= t.linhas.length && t.linhas.every(function (l, k) { return marca(l) === marca(atual[k]); });
   if (parada) return function (k) { return k < t.linhas.length ? k : -1; };
-  const onde = {};
+  const onde = Object.create(null);
   atual.forEach(function (l, k) { const id = marca(l); onde[id] = id in onde ? -1 : k; });
   return function (k) { const id = t.linhas[k] ? marca(t.linhas[k]) : ''; return id in onde ? onde[id] : -1; };
 }
@@ -579,10 +579,10 @@ function desfazer_(ss, props, p) {
   const novo = function (s) { return Number(s) > nota.seq; };
 
   const v = cabecalho_(ss, 'vendas'), i = cabecalho_(ss, 'itens'), m = cabecalho_(ss, 'movimentos'), h = cabecalho_(ss, 'alteracoes'), t = cabecalho_(ss, 'produtos'), e = cabecalho_(ss, 'encomendas');
-  const dh = dataHora_(ss.getSpreadsheetTimeZone()), donos = coluna_(i, '_venda'), eram = {};
+  const dh = dataHora_(ss.getSpreadsheetTimeZone()), donos = coluna_(i, '_venda'), eram = Object.create(null);
   /* o que é novo sai; o que foi alterado volta a ser como estava. A numeração fica: repetir o envio de uma linha igual não muda nada */
   const voltar = function (tab, antes, linhaDe) {
-    const seqs = coluna_(tab, '_seq'), por = {}, fora = {};
+    const seqs = coluna_(tab, '_seq'), por = Object.create(null), fora = Object.create(null);
     antes.forEach(function (x) { por[x[0]] = JSON.parse(x[1]); });
     coluna_(tab, '_id').forEach(function (id, k) {
       if (por[id]) reescrever_(tab, k + 2, linhaDe({ doc: por[id], seq: seqs[k] }, dh)); else if (novo(seqs[k])) fora[id] = k + 2;
@@ -621,7 +621,7 @@ function desfazer_(ss, props, p) {
   props.deleteProperty('desfazer');
   return { tocados: nota.tocados || [], mao: nota.mao || [] };
 }
-function dentro_(lista) { const m = {}; lista.forEach(function (x) { m[x] = true; }); return m; }
+function dentro_(lista) { const m = Object.create(null); lista.forEach(function (x) { m[x] = true; }); return m; }
 function linhasOnde_(valores, f) {
   const r = [];
   valores.forEach(function (x, k) { if (f(x)) r.push(k + 2); });
@@ -647,7 +647,14 @@ function contexto_(ss) {
 function sincronizar_(pedido) {
   const props = PropertiesService.getScriptProperties(), p = props.getProperties();
   const ss = planilha_(p.planilha);
-  const caiu = desfazer_(ss, props, p);
+  let caiu;
+  try {
+    caiu = desfazer_(ss, props, p);
+  } catch (x) {
+    if (!deProgramacao_(x)) throw x; // o Google falhou: o próximo pedido tenta de novo
+    /* este erro se repetiria em todo pedido, e a planilha pararia para todos. A gravação fica como parou, com aviso em Alterações */
+    caiu = { tocados: [], mao: [], preso: String(x.message) };
+  }
   const endereco = texto_(pedido.endereco, 300);
   if (endereco !== p.endereco && /^https:\/\/script\.google\.com\/\S+\/exec$/.test(endereco)) props.setProperty('endereco', endereco);
   const c = contexto_(ss), seqAntes = Number(p.seq) || 0;
@@ -664,6 +671,7 @@ function sincronizar_(pedido) {
   c.usuarios = lerUsuarios_(c);
   c.vistos = lerVistos_(c);
   conferirMao_(c, caiu);
+  if (caiu.preso) aMao_(c, 'Avisou', 'Estoque', '', 'Uma gravação parou no meio e não pôde ser desfeita', [['Confira', '', 'o saldo dos produtos e as últimas vendas'], ['Motivo', '', caiu.preso]]);
 
   /* O que este aparelho já entregou por inteiro. Se a resposta se perdeu, ele reenvia, e aplicar de
      novo desfaria o que outra pessoa mudou nesse meio tempo. */
@@ -675,7 +683,8 @@ function sincronizar_(pedido) {
       feitas.push(item.id);
     } catch (x) {
       if (x.codigo === 'abas') throw x; // problema da planilha, não da operação
-      recusadas.push({ id: item.id, motivo: String((x && x.message) || x) });
+      /* erro de programa não é resposta para quem está no balcão: quer dizer que o registro veio torto */
+      recusadas.push({ id: item.id, motivo: deProgramacao_(x) ? 'Registro em um formato que a planilha não entende.' : String((x && x.message) || x) });
       c.negadas[item.id] = true;
     }
   });
@@ -732,6 +741,8 @@ function sincronizar_(pedido) {
   return r;
 }
 function doc_(x) { return x.doc; }
+/* Erro do próprio código, que se repete igual a cada tentativa. As falhas do Google vêm com outro nome e passam sozinhas. */
+function deProgramacao_(x) { return /^(Type|Range|Reference|Syntax)Error$/.test((x && x.name) || ''); }
 function semLinha_(l) { const o = Object.assign({}, l); delete o.linha; return o; }
 
 /* Vendas, movimentos, alterações e encomendas gravados depois do cursor do aparelho, dos mais antigos para os mais novos */
@@ -939,7 +950,7 @@ const ACESSO = (function () {
     return r;
   }
   function compararListas(antes, depois) {
-    const r = [], por = {}, fica = {};
+    const r = [], por = Object.create(null), fica = Object.create(null);
     antes.forEach(function (x) { por[x[0]] = x[1]; });
     depois.forEach(function (x) {
       fica[x[0]] = true;
@@ -1213,7 +1224,7 @@ function jaFeita_(c, op) {
 function conferirMargem_(c, v, quem, liberou) {
   delete v.semAutorizacao;
   if (respondePorSi_(quem) || liberou) return;
-  const e = v.encomenda ? (acharEncomenda_(c, v.encomenda) || {}).doc : null, combinado = {};
+  const e = v.encomenda ? (acharEncomenda_(c, v.encomenda) || {}).doc : null, combinado = Object.create(null);
   if (e) e.itens.forEach(function (i) { combinado[i.p] = i.preco; }); // preço prometido na encomenda vale na entrega
   if (abaixoDaMargem_(c, v.itens, v.total, v.data, combinado)) v.semAutorizacao = true;
 }
@@ -1247,7 +1258,7 @@ function conferirFiado_(c, v, quem, liberou) {
 }
 /* Encomenda com preço abaixo do cadastro levaria a venda junto, na entrega. O que já estava combinado não conta de novo. */
 function conferirPreco_(c, op, quem, liberou) {
-  const x = op.campos, e = (acharEncomenda_(c, op.alvo) || {}).doc, combinado = {};
+  const x = op.campos, e = (acharEncomenda_(c, op.alvo) || {}).doc, combinado = Object.create(null);
   delete x.semAutorizacao;
   if (!x.itens || respondePorSi_(quem) || liberou) return;
   if (e) e.itens.forEach(function (i) { combinado[i.p] = i.preco; });
@@ -1322,11 +1333,22 @@ function conferirRegistro_(op) {
   const deLista = op.op === 'formas' || op.op === 'categorias' || op.op === 'importar'; // nestas, os nomes abaixo são listas
   if (typeof op.op !== 'string' || !objeto(op.campos) || !objeto(op.era) || !objeto(op.acesso) || !objeto(op.config) || !objeto(op.chaves) || !(deLista ? lista : objeto)(op.de)
     || ![op.lista, op.linhas, op.consumo, op.itens, op.clientes, op.encomendas, op.produtos, op.vendas, op.movimentos, op.financeiro, op.caixas, op.usuarios, op.alteracoes].concat(deLista ? [op.formas, op.categorias] : []).every(lista)) throw new Error('Registro incompleto.');
+  conferirIds_(op);
   if (op.op === 'venda') conferirVenda_(op.venda);
   else if (op.op === 'caixa') conferirCaixa_(op.caixa);
   else if (op.op === 'estoque') conferirEstoque_(op);
-  else if (op.op === 'encomenda') conferirEncomenda_(op.campos);
+  else if (op.op === 'encomenda') { conferirEncomenda_(op.campos); if (op.de) conferirEncomenda_(op.de); }
   else if (op.op === 'devolver' && (!instante_(op.data) || !Array.isArray(op.itens) || !op.itens.every(function (i) { return letras_(i, ['p']) && !!i.p && valor_(i.qtd); }))) throw new Error('Devolução incompleta.');
+}
+/* Toda identificação é criada pelo aplicativo, só com letras, números e traço. Outra coisa, como "__proto__", confundiria
+   as buscas por ela, e a planilha pararia para todos. */
+const DE_ID = ['id', 'p', 'alvo', 'com', 'caixa', 'venda', 'encomenda', 'conta'];
+function conferirIds_(o) {
+  Object.keys(o).forEach(function (k) {
+    const x = o[k], deId = DE_ID.indexOf(k) >= 0;
+    if (x && typeof x === 'object' && !(deId && Array.isArray(x))) conferirIds_(x);
+    else if (x && deId && !(typeof x === 'string' && /^[\w-]{1,80}$/.test(x) && !(x in {}))) throw new Error('Registro com a identificação errada.');
+  });
 }
 const valor_ = function (x) { return typeof x === 'number' && x >= 0 && x < 1e9; };
 const talvez_ = function (x) { return x == null || valor_(x); };
@@ -1344,6 +1366,12 @@ function conferirVenda_(v) {
   if (!itens || !pagos || !valor_(v.total) || ![v.subtotal, v.desconto, v.custo, v.semCusto, v.recebido, v.troco].every(talvez_)
     || !(v.consumo == null || (Array.isArray(v.consumo) && v.consumo.length <= 200 && v.consumo.every(function (i) { return letras_(i, ['p']) && !!i.p && valor_(i.qtd); })))
     || !letras_(v, ['id', 'numero', 'data', 'aparelho', 'operador', 'caixa', 'cliente', 'obs', 'quem', 'liberadaPor', 'situacao', 'encomenda'])) throw new Error('Venda com valor inválido.');
+  /* só a carga inicial traz venda já cancelada ou com devolução: nas outras, os dois saem antes de gravar */
+  const x = v.cancelada, voltou = v.devolvidos == null ? [] : v.devolvidos;
+  if ((x != null && !(letras_(x, ['motivo', 'operador', 'liberou']) && instante_(x.data))) || !Array.isArray(voltou) || !voltou.every(function (d) {
+    return letras_(d, ['id', 'motivo', 'operador', 'liberou', 'destino']) && instante_(d.data) && valor_(d.valor) && Array.isArray(d.itens) && d.itens.every(function (i) { return letras_(i, ['p', 'codigo', 'nome', 'un', 'cat']) && !!i.nome && valor_(i.qtd) && valor_(i.preco) && valor_(i.valor) && talvez_(i.custo); })
+      && (d.tirou == null || (Array.isArray(d.tirou) && d.tirou.every(function (p) { return letras_(p, ['forma', 'tipo']) && valor_(p.valor); })));
+  })) throw new Error('Venda com cancelamento ou devolução inválidos.');
   conferirTamanho_(v, 'Venda');
 }
 function venda_(c, op, quem, liberou) {
@@ -2094,7 +2122,7 @@ function lerLista_(ss, chave) {
 function lerConfig_(c) {
   const t = tabela_(c.ss, 'config');
   const r = { t: t, valores: {}, linhas: {} };
-  const porTitulo = {};
+  const porTitulo = Object.create(null);
   ABAS.config.inicial.forEach(function (l) { porTitulo[l[0]] = l[2]; });
   t.linhas.forEach(function (l, k) {
     const chave = texto_(l[t.pos._chave], 40) || porTitulo[texto_(l[t.pos.item], 200)];

@@ -430,6 +430,44 @@ test("carga inicial entra inteira ou não entra: uma conta ruim não deixa produ
   igual.deepEqual([tudo(), nome()], [[1, 1, 1, 2], "Padaria do Zé"]);
 });
 
+test("identificação que não foi o aplicativo que criou é recusada, e a planilha segue atendendo", async () => {
+  const m = await equipe(), f = (id) => ({ id, tipo: "Saída", valor: 10, descricao: "Gás", vencimento: "2026-12-10", pago: false });
+  ["__proto__", "constructor", "toString", "com espaço", "=1+1", "a".repeat(81), 7, ["x"]].forEach((ruim) => {
+    const ops = [assinada(m.carlos, { op: "venda", venda: Object.assign(venda("v1"), { id: ruim }) }), assinada(m.carlos, { op: "produto", novo: true, alvo: ruim, campos: { codigo: "9", nome: "Bolo", preco: 5 } }),
+      assinada(m.carlos, { op: "lancamento", novo: true, lancamento: f(ruim) }), assinada(m.carlos, { op: "cliente", novo: true, alvo: ruim, campos: { nome: "Zé" } }),
+      assinada(m.carlos, { op: "estoque", tipo: "Compra", data: AGORA, linhas: [{ id: ruim, p: "p1", qtd: 5, custo: 1 }] }), assinada(m.carlos, { op: "importar", vendas: [Object.assign(venda("v2"), { id: ruim })] })];
+    const r = m.pedir(ops);
+    igual.equal(r.ok, true, r.mensagem);
+    igual.deepEqual(r.recusadas.map((x) => x.id), ops.map((x) => x.id), String(ruim));
+    r.recusadas.forEach((x) => igual.match(x.motivo, /identificação errada|incompleto|valor inválido|sem valor/));
+  });
+  igual.deepEqual([m.s.linhas("Vendas").length, m.s.linhas("Produtos").length, m.s.linhas("Financeiro").length, m.s.linhas("Clientes").length, m.s.linhas("Movimentos").length], [0, 1, 0, 0, 0]);
+});
+
+test("carga inicial com devolução ou cancelamento pela metade não entra, e a certa entra inteira", async () => {
+  const volta = { id: "d1", data: AGORA, motivo: "Queimado", operador: "Ana", liberou: "Carlos", destino: "perda", itens: [{ p: "p1", codigo: "1", nome: "Pão", un: "un", cat: "", qtd: 1, preco: 1, valor: 1, custo: 0.4 }], valor: 1, tirou: [{ forma: "Pix", tipo: "Pix", valor: 1 }] };
+  const m = await equipe(), sem = (o, k) => { const r = Object.assign({}, o); delete r[k]; return r; };
+  [{ devolvidos: {} }, { devolvidos: [null] }, { devolvidos: [sem(volta, "itens")] }, { devolvidos: [sem(volta, "valor")] }, { devolvidos: [sem(volta, "data")] }, { devolvidos: [Object.assign({}, volta, { itens: [{ p: "p1", nome: "Pão" }] })] },
+    { devolvidos: [Object.assign({}, volta, { tirou: "Pix" })] }, { situacao: "cancelada", cancelada: "ontem" }, { situacao: "cancelada", cancelada: { data: "ontem" } }].forEach((muda) => {
+    const r = m.pedir([assinada(m.carlos, { op: "importar", vendas: [venda("v1"), Object.assign(venda("v2"), muda)] })]);
+    igual.equal(r.ok, true, r.mensagem);
+    igual.match(r.recusadas[0].motivo, /cancelamento ou devolução inválidos/, JSON.stringify(muda));
+    igual.equal(m.s.linhas("Vendas").length, 0);
+  });
+  igual.deepEqual(m.pedir([assinada(m.carlos, { op: "importar", vendas: [Object.assign(venda("v1"), { devolvidos: [volta] }), Object.assign(venda("v2"), { situacao: "cancelada", cancelada: { data: AGORA, motivo: "Erro", operador: "Ana", liberou: "" } })] })]).recusadas, []);
+  igual.equal(m.s.linhas("Vendas").length, 2);
+});
+
+test("encomenda que chega com o que era antes torto é recusada em português", async () => {
+  const m = await equipe(), campos = { numero: "E1", cliente: "Zé", itens: [{ p: "p1", nome: "Pão", un: "un", preco: 1, qtd: 10 }], total: 10, entrega: "2026-12-12T08:00:00", criada: AGORA, situacao: "aberta" };
+  igual.deepEqual(m.pedir([assinada(m.ana, { op: "encomenda", novo: true, alvo: "e1", campos })]).recusadas, []);
+  [{ itens: "x" }, { itens: [null] }, { itens: [{ nome: "Pão" }] }, { entrega: 7 }, { entrega: ["x"] }, { sinal: { valor: "x" } }].forEach((de) => {
+    const r = m.pedir([assinada(m.ana, { op: "encomenda", alvo: "e1", campos: { obs: "Sem açúcar", entrega: "2026-12-13T08:00:00" }, de })]);
+    igual.match(r.recusadas[0].motivo, /^(Encomenda com valor inválido|Registro incompleto)\.$/, JSON.stringify(de));
+  });
+  igual.deepEqual(m.pedir([assinada(m.ana, { op: "encomenda", alvo: "e1", campos: { obs: "Sem açúcar" }, de: { obs: "" } })]).recusadas, []);
+});
+
 test("queda do Google em qualquer ponto: nada se perde nem se repete no histórico", async () => {
   const roteiro = async (falha) => {
     const m = await equipe();

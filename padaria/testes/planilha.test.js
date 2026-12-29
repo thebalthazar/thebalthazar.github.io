@@ -410,6 +410,34 @@ test("duas quedas seguidas, a segunda durante o desfazer", () => {
   for (let k = 3; k <= certo.passos; k++) for (let j = 1; j <= 30; j++) mesmoRetrato(comLote(l, [k, j]), esperado, "quedas em " + k + " e " + j);
 });
 
+test("gravação interrompida que não dá para desfazer não prende a planilha: ela avisa em Alterações e segue", () => {
+  const l = lote(), certo = comLote(l, []), ruins = [(x) => { x.antes.vendas = [["v1", "{}"]]; x.antes.vendas[0][0] = l.antes[0].venda.id; }, (x) => { x.antes.vendas = [[l.antes[0].venda.id, "{"]]; }, () => "{", (x) => { delete x.novos; }];
+  ruins.forEach((estraga, caso) => {
+    n = 5000;
+    const s = comTresProdutos();
+    pedir(s, [op({ op: "produto", alvo: "p4", campos: { nome: "Velho", preco: 1 } })].concat(l.antes));
+    s.passos = 0;
+    s.pararEm = Math.round(certo.passos / 2);
+    igual.equal(pedir(s, l.ops).ok, false);
+    s.pararEm = 0;
+    const pedacos = Number(s.propriedades.desfazer);
+    igual.ok(pedacos > 0);
+    const nota = JSON.parse(Array.from({ length: pedacos }, (_, k) => s.propriedades["desfazer" + k]).join("")), texto = estraga(nota) || JSON.stringify(nota);
+    Object.assign(s.propriedades, { desfazer: "1", desfazer0: texto });
+    const outro = pedir(s, [], { aparelho: { id: "a2", nome: "Cozinha" } });
+    igual.equal(outro.ok, true, "caso " + caso + ": " + outro.mensagem);
+    igual.equal(s.propriedades.desfazer, "0");
+    const avisos = () => s.linhas("Alterações").filter((x) => x["Ação"] === "Avisou").map((x) => [x.Quem, x["O que"], x.Qual]);
+    igual.deepEqual(avisos(), [["Planilha", "Estoque", "Uma gravação parou no meio e não pôde ser desfeita"]]);
+    /* o aparelho que caiu reenvia, e nada entra duas vezes */
+    const r = pedir(s, l.ops.map((o) => Object.assign({}, o, { reenvio: true })));
+    igual.equal(r.ok, true, r.mensagem);
+    const ids = s.linhas("Vendas").map((x) => x._id);
+    igual.equal(new Set(ids).size, ids.length);
+    igual.equal(avisos().length, 1);
+  });
+});
+
 test("última linha de produto pode ser excluída", () => {
   const s = pronta();
   pedir(s, [op({ op: "produto", alvo: "p1", campos: { nome: "Bolo", preco: 5 } })]);
