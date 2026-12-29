@@ -9,14 +9,15 @@
    para responder na hora, e de novo na planilha, que é quem manda. */
 (function (P) {
   "use strict";
-  const U = P.util, R = P.regras, { ACESSO } = R;
+  const U = P.util, R = P.regras, { ACESSO, COMUM } = R;
   const { r2, r3 } = U;
-  const TABELAS = ["produtos", "financeiro", "caixas", "formas", "categorias", "config", "usuarios"];
-  const MAPAS = { produtos: 1, financeiro: 1, caixas: 1, usuarios: 1 };
-  const MEXE = { venda: "produtos", cancelar: "produtos", estoque: "produtos", produto: "produtos", "produto.excluir": "produtos",
-    lancamento: "financeiro", "lancamento.excluir": "financeiro", caixa: "caixas", config: "config", formas: "formas", categorias: "categorias",
-    usuario: "usuarios", "usuario.senha": "usuarios", "usuario.chave": "usuarios" };
+  const TABELAS = ["produtos", "financeiro", "caixas", "formas", "categorias", "config", "usuarios", "clientes", "encomendas"];
+  const MAPAS = { produtos: 1, financeiro: 1, caixas: 1, usuarios: 1, clientes: 1, encomendas: 1 };
+  const MEXE = { venda: ["produtos", "encomendas"], cancelar: ["produtos", "encomendas", "financeiro"], devolver: ["produtos", "financeiro"], estoque: ["produtos"], produto: ["produtos"], "produto.excluir": ["produtos"],
+    lancamento: ["financeiro"], "lancamento.excluir": ["financeiro"], caixa: ["caixas"], config: ["config"], formas: ["formas"], categorias: ["categorias"],
+    usuario: ["usuarios"], "usuario.senha": ["usuarios"], "usuario.chave": ["usuarios"], cliente: ["clientes"], "cliente.excluir": ["clientes"], encomenda: ["encomendas"] };
   const HISTORICO = 400; // dias de vendas que cada aparelho guarda ao se ligar à planilha
+  const ENTREGUES = 90; // dias que uma encomenda encerrada ainda fica no aparelho; na planilha ela fica para sempre
 
   const falha = (codigo, mensagem) => Object.assign(new Error(mensagem), { codigo });
   const pegar = (x, campos) => { const r = {}; campos.forEach((k) => { if (x[k] !== undefined) r[k] = x[k]; }); return r; };
@@ -24,9 +25,9 @@
 
   /* Como estava antes, para o histórico sair certo mesmo se a gravação na planilha parar no meio e for refeita */
   function completar(o, g) {
-    if (o.op === "produto" || o.op === "usuario") {
-      const x = o.op === "produto" ? g.produto(o.alvo) : g.usuario(o.alvo);
-      if (x) o.de = pegar(x, ["nome"].concat(Object.keys(o.campos))); else o.novo = true;
+    if (o.op === "produto" || o.op === "usuario" || o.op === "cliente" || o.op === "encomenda") {
+      const x = g[o.op](o.alvo);
+      if (x) o.de = pegar(x, [o.op === "encomenda" ? "numero" : "nome"].concat(Object.keys(o.campos))); else o.novo = true;
     } else if (o.op === "lancamento") {
       const l = o.lancamento, x = g.conta(l.id);
       if (x) o.de = pegar(x, ["descricao", "categoria", "tipo"].concat(ACESSO.CAMPOS.conta.map((c) => c[0]).filter((k) => x[k] !== l[k]))); else o.novo = true;
@@ -34,6 +35,7 @@
       const x = g.caixa(o.caixa.id);
       o.faz = !x ? "abrir" : o.caixa.fechamento && !x.fechamento ? "fechar" : "mexer";
     } else if (o.op === "produto.excluir") o.era = pegar(g.produto(o.alvo) || {}, ["nome", "preco"]);
+    else if (o.op === "cliente.excluir") o.era = pegar(g.cliente(o.alvo) || {}, ["nome", "limite"]);
     else if (o.op === "lancamento.excluir") o.era = pegar(g.conta(o.alvo) || {}, ["descricao", "categoria", "tipo", "valor", "vencimento"]);
     else if (o.op === "config") o.de = pegar(g.config, Object.keys(o.campos).filter((k) => k !== "logo"));
     else if (o.op === "formas" || o.op === "categorias") o.de = g[o.op];
@@ -42,10 +44,13 @@
   function nomear(o, eu, adm, g) {
     if (o.op === "venda") {
       Object.assign(o.venda, { quem: eu.id, operador: eu.nome });
-      if (o.venda.liberada) o.venda.liberadaPor = (adm || eu).nome;
-    } else if (o.op === "cancelar") {
+      if (o.venda.liberada || o.venda.acimaDoLimite) o.venda.liberadaPor = (adm || eu).nome;
+    } else if (o.op === "cancelar" || o.op === "devolver") {
       o.operador = eu.nome;
-      if (adm) o.liberadaPor = adm.nome;
+      if (adm) o[o.op === "cancelar" ? "liberadaPor" : "liberou"] = adm.nome;
+    } else if (o.op === "encomenda") {
+      if (!g.encomenda(o.alvo)) Object.assign(o.campos, { operador: eu.nome, quem: eu.id });
+      if (o.campos.fim) o.campos.fim.quem = eu.nome;
     } else if (o.op === "estoque") o.operador = eu.nome;
     else if (o.op === "caixa") {
       const c = o.caixa, x = g.caixa(c.id);
@@ -186,7 +191,7 @@
 
     /* O que ACESSO consulta para decidir quem pode e para escrever o histórico */
     const olhar = (vendas) => ({
-      produto: (id) => D.est.produtos.get(id), conta: (id) => D.est.financeiro.get(id), caixa: (id) => D.est.caixas.get(id), venda: (id) => vendas.get(id), usuario: (id) => D.est.usuarios.get(id),
+      produto: (id) => D.est.produtos.get(id), encomenda: (id) => D.est.encomendas.get(id), cliente: (id) => D.est.clientes.get(id), conta: (id) => D.est.financeiro.get(id), caixa: (id) => D.est.caixas.get(id), venda: (id) => vendas.get(id), usuario: (id) => D.est.usuarios.get(id),
       config: D.est.config, formas: D.est.formas, categorias: D.est.categorias, aparelho: D.aparelho.id, administradores: () => D.administradores().length,
     });
     /* A hora do registro. Não passa à frente de agora(): só repete o último segundo dado, se for o caso. */
@@ -195,7 +200,7 @@
     /* Põe na fila de envio, assinado. O texto assinado é o próprio registro, que daqui em diante não muda mais. */
     function enfileirar(itens) {
       let n = Math.max(D.ultimoN || 0, D.fila.length ? D.fila[D.fila.length - 1].n : 0);
-      const novos = itens.map((x) => Object.assign({ n: ++n, op: x.op, t: x.t || 0, notas: x.notas || 0 }, x.quem && assinar(x.quem, x.op), x.adm && { a: assinar(x.adm, x.op) }));
+      const novos = itens.map((x) => Object.assign({ n: ++n, op: x.op, t: x.t || 0, notas: x.notas || 0 }, x.antes && { antes: x.antes }, x.quem && assinar(x.quem, x.op), x.adm && { a: assinar(x.adm, x.op) }));
       D.ultimoN = n;
       D.fila = D.fila.concat(novos);
       return novos;
@@ -210,16 +215,17 @@
       const lote = { kv: {}, por: { vendas: [], movimentos: [], alteracoes: [], fila: [] } }, envio = [];
       const vendas = new Map(), mudaram = new Set(), sessao = D.sessao;
       ops = ops.map((o) => Object.assign(JSON.parse(JSON.stringify(o)), { id: o.id || U.novoId("o"), em: momento() }, quem && { quem: quem.id })); // cópia: ninguém mexe no que já foi assinado
+      ops.slice(1).forEach((o) => { o.com = ops[0].id; }); // o que vem junto só vale com o primeiro: venda recusada não deixa fiado para trás
       try {
         for (const o of ops) {
           const eu = quem ? D.est.usuarios.get(quem.id) || null : null, g = olhar(vendas);
           if (D.est.usuarios.size && !(eu && eu.ativo) && !sozinha(o)) throw falha("entrar", "Entre com o seu usuário para continuar.");
-          if (o.op === "cancelar" && !vendas.has(o.venda)) vendas.set(o.venda, await bd.um("vendas", o.venda));
+          if ((o.op === "cancelar" || o.op === "devolver") && !vendas.has(o.venda)) vendas.set(o.venda, await bd.um("vendas", o.venda));
           completar(o, g);
           if (eu) nomear(o, eu, adm, g);
           const recusa = ACESSO.permitido(o, sozinha(o) ? null : eu, adm, g);
           if (recusa) throw falha("permissao", recusa);
-          const notas = ACESSO.notar(o, g, !!adm);
+          const notas = ACESSO.notar(o, g, !!adm), antes = o.op === "devolver" ? vendas.get(o.venda) : null;
           const d = R.aplicar(D.est, o);
           d.vendas.forEach((v) => { vendas.set(v.id, v); mudaram.add(v.id); });
           lote.por.movimentos.push.apply(lote.por.movimentos, d.movimentos);
@@ -227,11 +233,17 @@
             vendas.set(d.cancelar.id, Object.assign({}, vendas.get(d.cancelar.id), { situacao: "cancelada", cancelada: d.cancelar.dados }));
             mudaram.add(d.cancelar.id);
           }
+          if (d.devolver) {
+            const x = COMUM.devolver(vendas.get(o.venda), o);
+            if (x.erro) throw new Error(x.erro);
+            vendas.set(o.venda, x.venda);
+            mudaram.add(o.venda);
+          }
           if (o.op === "venda") lote.kv.aparelho = D.aparelho = Object.assign({}, D.aparelho, { contador: maiorNumero([o.venda], D.aparelho.letra, D.aparelho.contador) });
           if (o.op === "usuario.senha" && D.sessao && D.sessao.id === o.alvo && o.k) D.sessao = Object.assign({}, D.sessao, { k: o.k, prova: o.acesso.prova }); // o que vier depois já sai com a senha nova
           const autor = D.est.usuarios.get(o.quem);
           notas.forEach((x, k) => lote.por.alteracoes.push(Object.assign({ id: idNota(o.id, k), data: o.em, quem: autor ? autor.id : "", nome: autor ? autor.nome : "" }, x, { mudou: x.mudou.slice(0, 60), liberou: adm ? adm.nome : "", aparelho: D.aparelho.nome.slice(0, 40) })));
-          envio.push({ op: o, quem: quem && { id: quem.id, k: quem.k }, adm, notas: notas.length });
+          envio.push({ op: o, quem: quem && { id: quem.id, k: quem.k }, adm, notas: notas.length, antes });
         }
       } catch (e) {
         montar();
@@ -239,7 +251,7 @@
       }
       lote.por.vendas = Array.from(mudaram, (id) => vendas.get(id));
       if (D.conexao) lote.por.fila = enfileirar(envio);
-      else ops.forEach((o) => { const k = MEXE[o.op]; lote.kv[k] = base[k] = tabela(k); });
+      else ops.forEach((o) => MEXE[o.op].forEach((k) => { lote.kv[k] = base[k] = tabela(k); }));
       if (!D.iniciado) { D.iniciado = true; lote.kv.iniciado = true; }
       try {
         await gravar(lote, { ops, vendas: lote.por.vendas, movimentos: lote.por.movimentos, alteracoes: lote.por.alteracoes, sessao: D.sessao !== sessao });
@@ -280,11 +292,12 @@
     const maiorNumero = (vendas, letra, m) => vendas.reduce((x, v) => { const n = String(v.numero).split("-"); return n[0] === letra ? Math.max(x, +n[1] || 0) : x; }, m);
     const numero = () => D.aparelho.letra + "-" + String(D.aparelho.contador + 1).padStart(4, "0");
 
-    /* d: itens, desconto, pagamentos, recebido, troco, cliente, liberada */
+    /* d: itens, desconto, pagamentos, recebido, troco, cliente, liberada, acimaDoLimite, encomenda */
     D.vender = async (d, liberou) => {
       const ops = await D.executar(() => {
-        const caixa = D.caixaAberto();
-        const v = R.montarVenda(Object.assign({}, d, { id: U.novoId("v"), numero: numero(), data: d.data || agora(), aparelho: D.aparelho.nome, caixa: caixa ? caixa.id : "" }));
+        const caixa = D.caixaAberto(), e = d.encomenda ? D.est.encomendas.get(d.encomenda) : null;
+        if (d.encomenda && (!e || e.situacao !== "aberta")) throw new Error("Essa encomenda já foi " + (e && e.situacao === "cancelada" ? "cancelada" : "entregue") + ".");
+        const v = R.montarVenda(Object.assign({}, d, { id: U.novoId("v"), numero: numero(), data: d.data || agora(), aparelho: D.aparelho.nome, caixa: caixa ? caixa.id : "", consumo: R.gastoDaVenda(d.itens, D.est.produtos) }));
         if (!v.itens.length) throw new Error("A venda está sem itens.");
         if (!R.pagoCerto(v)) throw new Error("O pagamento não fecha com o total da venda.");
         const lista = [{ op: "venda", venda: v }];
@@ -307,6 +320,13 @@
       return c && !c.fechamento && c.aparelhoId !== D.aparelho.id && v.pagamentos.some((p) => p.tipo === "Dinheiro" && p.valor > 0) ? c : null;
     };
 
+    /* Dinheiro devolvido de uma venda feita em outro caixa, que já fechou, sai da gaveta de agora */
+    function daGaveta(lista, v, pagos, quando) {
+      const caixa = D.caixaAberto(), valor = r2(U.soma(pagos.filter((p) => p.tipo === "Dinheiro"), (p) => p.valor));
+      if (!caixa || v.caixa === caixa.id || !(valor > 0)) return;
+      lista.push({ op: "caixa", caixa: Object.assign({}, caixa, { movs: (caixa.movs || []).concat({ tipo: "Sangria", valor, data: quando, motivo: "Devolução da venda " + v.numero }) }) });
+    }
+
     /* Cancelar devolve o estoque, tira o fiado em aberto e, quando o dinheiro saiu de um
        caixa que já fechou, registra a devolução na gaveta de agora. */
     D.cancelarVenda = (id, d, liberou) => D.executar(async () => {
@@ -316,21 +336,100 @@
       const outro = D.caixaDeOutro(v);
       if (outro) throw new Error("A venda foi paga em dinheiro no caixa de “" + outro.aparelho + "”, que está aberto. Cancele por lá, ou feche aquele caixa antes.");
       const quando = agora();
-      const lista = [{ op: "cancelar", venda: v.id, itens: v.itens.map((i) => ({ p: i.p, qtd: i.qtd })), data: quando, motivo: (d && d.motivo) || "", operador: (d && d.operador) || "" }];
+      const lista = [Object.assign({ op: "cancelar", venda: v.id, itens: v.itens.map((i) => ({ p: i.p, qtd: i.qtd })), data: quando, motivo: (d && d.motivo) || "", operador: (d && d.operador) || "" }, v.consumo && { consumo: v.consumo }, v.encomenda && { encomenda: v.encomenda })];
       const caixa = D.caixaAberto();
-      const naGaveta = (valor, motivo) => {
-        if (!caixa || !(valor > 0)) return;
-        lista.push({ op: "caixa", caixa: Object.assign({}, caixa, { movs: (caixa.movs || []).concat({ tipo: "Sangria", valor: r2(valor), data: quando, motivo }) }) });
-      };
-      const dinheiro = U.soma(v.pagamentos.filter((p) => p.tipo === "Dinheiro"), (p) => p.valor);
-      if (caixa && v.caixa !== caixa.id) naGaveta(dinheiro, "Devolução da venda " + v.numero);
-      tabela("financeiro").filter((l) => l.origem === "fiado:" + v.id && l.tipo === "Entrada").forEach((l) => {
-        if (!l.pago) lista.push({ op: "lancamento.excluir", alvo: l.id });
-        else lista.push({ op: "lancamento", lancamento: { id: U.novoId("f"), tipo: "Saída", categoria: l.categoria, descricao: "Devolução do fiado da venda " + v.numero, valor: l.valor,
+      daGaveta(lista, v, v.pagamentos, quando);
+      /* o fiado em aberto acaba com o próprio cancelamento; o que a pessoa já pagou volta para ela, menos o que já tinha voltado */
+      const contas = tabela("financeiro").filter((l) => l.origem === "fiado:" + v.id);
+      let voltou = U.soma(contas.filter((l) => l.tipo !== "Entrada"), (l) => l.valor);
+      contas.filter((l) => l.tipo === "Entrada" && l.pago).forEach((l) => {
+        const valor = r2(Math.max(0, l.valor - voltou));
+        voltou = r2(Math.max(0, voltou - l.valor));
+        if (valor > 0) lista.push({ op: "lancamento", lancamento: { id: U.novoId("f"), tipo: "Saída", categoria: l.categoria, descricao: "Devolução do fiado da venda " + v.numero, valor,
           vencimento: U.dia(quando), pago: true, pagoEm: U.dia(quando), forma: l.forma, obs: "", origem: l.origem, caixa: caixa && (l.caixa || emDinheiro(l.forma)) ? caixa.id : "" } });
       });
       return lista;
     }, liberou);
+
+    /* Só uma parte volta: a venda continua valendo pelo resto. "destino" diz se o produto volta para a prateleira
+       ou vai para o descarte, que conta como perda. d: { itens: [{ k, p, qtd }], forma, destino, motivo } */
+    D.devolver = (id, d, liberou) => D.executar(async () => {
+      const v = await bd.um("vendas", id), quando = agora(), op = U.novoId("o");
+      if (!v) throw new Error("Não encontrei essa venda neste aparelho.");
+      const x = COMUM.devolver(v, { id: op, data: quando, itens: d.itens, forma: d.forma });
+      if (x.erro) throw new Error(x.erro);
+      const outro = x.tirou.some((p) => p.tipo === "Dinheiro") ? D.caixaDeOutro(v) : null;
+      if (outro) throw new Error("A venda foi paga em dinheiro no caixa de “" + outro.aparelho + "”, que está aberto. Faça a devolução por lá, ou feche aquele caixa antes.");
+      const lista = [{ id: op, op: "devolver", venda: v.id, itens: d.itens.map((i) => ({ k: i.k, p: i.p, qtd: r3(i.qtd) })), forma: d.forma || "", destino: d.destino === "perda" ? "perda" : "estoque", data: quando, motivo: d.motivo || "", operador: "", fiado: x.fiado }];
+      daGaveta(lista, v, x.tirou, quando);
+      /* a conta em aberto diminui com a própria devolução; o que a pessoa já tinha pago volta para ela */
+      const contas = tabela("financeiro"), caixa = D.caixaAberto(), volta = COMUM.abater(contas, v.id, x.fiado).falta;
+      const quitada = contas.find((l) => l.origem === "fiado:" + v.id && l.tipo === "Entrada" && l.pago);
+      if (volta > 0 && quitada) lista.push({ op: "lancamento", lancamento: { id: U.novoId("f"), tipo: "Saída", categoria: quitada.categoria, descricao: "Devolução do fiado da venda " + v.numero, valor: volta,
+        vencimento: U.dia(quando), pago: true, pagoEm: U.dia(quando), forma: quitada.forma, obs: "", origem: quitada.origem, caixa: caixa && (quitada.caixa || emDinheiro(quitada.forma)) ? caixa.id : "" } });
+      if (d.destino === "perda") {
+        const linhas = x.itens.filter((i) => D.est.produtos.has(i.p)).map((i) => ({ id: U.novoId("m"), p: i.p, qtd: i.qtd }));
+        if (linhas.length) lista.push({ op: "estoque", tipo: "Perda", data: agora(), aparelho: D.aparelho.nome, operador: "", motivo: "Devolução do cliente", linhas });
+      }
+      return lista;
+    }, liberou);
+
+    /* ---------------- encomendas ---------------- */
+
+    const numeroEncomenda = () => {
+      let m = 0;
+      D.est.encomendas.forEach((e) => { const n = String(e.numero).split("-"); if (n[0] === "E" + D.aparelho.letra) m = Math.max(m, +n[1] || 0); });
+      return "E" + D.aparelho.letra + "-" + String(m + 1).padStart(3, "0");
+    };
+    const itemDeEncomenda = (i) => Object.assign({ p: i.p, codigo: i.codigo || "", nome: i.nome, un: i.un, cat: i.cat || "", qtd: r3(i.qtd), preco: r2(i.preco), custo: i.custo == null ? null : i.custo }, i.cheio > i.preco && { cheio: r2(i.cheio) });
+    /* d: { cliente, telefone, itens, entrega, obs } e, só na criação, sinal: { valor, forma } */
+    D.salvarEncomenda = async (id, d, liberou) => {
+      const alvo = id || U.novoId("e");
+      await D.executar(() => {
+        const e = id ? D.est.encomendas.get(id) : null, itens = d.itens.map(itemDeEncomenda), quando = agora();
+        if (id && !e) throw new Error("Essa encomenda não existe mais.");
+        if (!itens.length) throw new Error("A encomenda está sem itens.");
+        const novo = { cliente: String(d.cliente || "").trim(), telefone: String(d.telefone || "").trim(), itens, total: R.totalEncomenda(itens), entrega: d.entrega, obs: String(d.obs || "").trim() };
+        if (e) {
+          const muda = {};
+          Object.keys(novo).forEach((k) => { if (JSON.stringify(novo[k]) !== JSON.stringify(e[k])) muda[k] = novo[k]; });
+          if (e.sinal && novo.total < e.sinal.valor) throw new Error("O total ficou menor que o sinal já pago. Cancele a encomenda e faça outra.");
+          return Object.keys(muda).length ? [{ op: "encomenda", alvo, campos: muda }] : [];
+        }
+        const s = d.sinal && d.sinal.valor > 0 ? { valor: r2(d.sinal.valor), forma: d.sinal.forma, conta: U.novoId("f") } : null, caixa = s && emDinheiro(s.forma) ? D.caixaAberto() : null;
+        if (s && s.valor > novo.total) throw new Error("O sinal passa do total da encomenda.");
+        const campos = Object.assign(novo, { numero: numeroEncomenda(), criada: quando, sinal: s, aparelho: D.aparelho.nome });
+        return [{ op: "encomenda", alvo, campos }].concat(s ? { op: "lancamento", lancamento: { id: s.conta, tipo: "Entrada", categoria: "Sinal de encomenda", descricao: "Sinal da encomenda " + campos.numero + ", " + novo.cliente, valor: s.valor,
+          vencimento: U.dia(quando), pago: true, pagoEm: U.dia(quando), forma: s.forma, obs: "", origem: "encomenda:" + alvo, caixa: caixa ? caixa.id : "" } } : []);
+      }, liberou);
+      return D.est.encomendas.get(alvo);
+    };
+    /* d: { motivo, sinal: "devolve" | "fica", forma }. O sinal que fica vira receita no dia do cancelamento. */
+    D.cancelarEncomenda = (id, d, liberou) => D.executar(() => {
+      const e = D.est.encomendas.get(id), quando = agora();
+      if (!e) throw new Error("Essa encomenda não existe mais.");
+      const lista = [{ op: "encomenda", alvo: id, campos: { situacao: "cancelada", fim: { data: quando, quem: "", motivo: d.motivo || "", sinal: e.sinal ? d.sinal : "" } } }];
+      if (!e.sinal) return lista;
+      const l = D.est.financeiro.get(e.sinal.conta), caixa = emDinheiro(d.forma) ? D.caixaAberto() : null;
+      if (d.sinal === "fica") { if (l) lista.push({ op: "lancamento", lancamento: Object.assign({}, l, { categoria: "Outras receitas", origem: "", vencimento: U.dia(quando), obs: "Encomenda cancelada: o sinal ficou" }) }); }
+      else lista.push({ op: "lancamento", lancamento: { id: U.novoId("f"), tipo: "Saída", categoria: "Sinal de encomenda", descricao: "Devolução do sinal da encomenda " + e.numero + ", " + e.cliente, valor: e.sinal.valor,
+        vencimento: U.dia(quando), pago: true, pagoEm: U.dia(quando), forma: d.forma || "", obs: "", origem: "encomenda:" + id, caixa: caixa ? caixa.id : "" } });
+      return lista;
+    }, liberou);
+
+    /* ---------------- clientes e limite de fiado ---------------- */
+
+    D.salvarCliente = (id, campos) => D.executar(() => {
+      const atual = id ? D.est.clientes.get(id) : null, muda = {}, nome = String(campos.nome == null ? (atual || {}).nome || "" : campos.nome).trim();
+      if (!nome) throw new Error("Informe o nome.");
+      if (tabela("clientes").some((c) => c.id !== id && COMUM.chaveNome(c.nome) === COMUM.chaveNome(nome))) throw new Error("Já existe um cliente com esse nome.");
+      const novo = Object.assign({}, campos, { nome });
+      Object.keys(novo).forEach((k) => { if (!atual || atual[k] !== novo[k]) muda[k] = novo[k]; });
+      return Object.keys(muda).length ? [{ op: "cliente", alvo: id || U.novoId("k"), campos: muda }] : [];
+    });
+    D.excluirCliente = (id) => D.executar([{ op: "cliente.excluir", alvo: id }]);
+    /* { deve, limite }: quanto a pessoa deve agora e até quanto pode dever (null: sem limite) */
+    D.fiadoDe = (nome) => ({ deve: COMUM.devendo(tabela("financeiro"), nome), limite: COMUM.limiteDe(tabela("clientes"), D.est.config, nome) });
 
     /* ---------------- produtos e estoque ---------------- */
 
@@ -339,10 +438,10 @@
       D.est.produtos.forEach((p) => { if (/^\d{1,5}$/.test(p.codigo)) m = Math.max(m, +p.codigo); });
       return String(m + 1);
     };
-    const CAMPOS = ["codigo", "nome", "descricao", "categoria", "tipo", "unidade", "preco", "custo", "margemMinima", "controla", "minimo", "perguntar", "barras", "ativo"];
+    const CAMPOS = ["codigo", "nome", "descricao", "categoria", "tipo", "unidade", "preco", "custo", "margemMinima", "controla", "minimo", "perguntar", "barras", "ativo", "promoPreco", "promoDe", "promoAte", "validade", "receita"];
     /* Só o que mudou vai para a planilha: quem está com a ficha aberta não desfaz o preço que outro acabou de mudar */
     D.salvarProduto = (id, campos, saldo) => D.executar(() => {
-      const atual = id ? D.est.produtos.get(id) : null;
+      const atual = id && D.est.produtos.has(id) ? Object.assign(R.produtoVazio(id), D.est.produtos.get(id)) : null; // produto antigo pode não ter os campos novos
       const alvo = id || U.novoId("p");
       const muda = {};
       CAMPOS.forEach((k) => { if (k in campos && (!atual || atual[k] !== campos[k])) muda[k] = campos[k]; });
@@ -359,9 +458,12 @@
 
     /* d: tipo, linhas [{p, qtd|contado, custo, motivo}], fornecedor, motivo, operador, conta (só na compra) */
     D.movimentar = (d, liberou) => D.executar(() => {
-      const lote = U.novoId("o"), quando = agora();
+      const lote = U.novoId("o"), quando = agora(), produz = d.tipo === "Produção";
+      const validade = (l) => { const p = D.est.produtos.get(l.p); return produz && p && p.validade != null ? { vence: U.somaDias(quando, p.validade) } : null; };
       const lista = [{ id: lote, op: "estoque", tipo: d.tipo, data: quando, aparelho: D.aparelho.nome, operador: d.operador || "", fornecedor: d.fornecedor || "", motivo: d.motivo || "",
-        linhas: d.linhas.map((l) => Object.assign({}, l, { id: U.novoId("m") })) }];
+        linhas: d.linhas.map((l) => Object.assign({}, l, validade(l), { id: U.novoId("m") })) }];
+      const usa = produz ? R.gastoDaProducao(d.linhas, D.est.produtos) : [];
+      if (usa.length) lista[0].consumo = usa.map((x) => Object.assign({ id: U.novoId("m") }, x));
       const c = d.conta;
       if (c && c.valor > 0) {
         const caixa = c.pago && c.doCaixa && emDinheiro(c.forma) ? D.caixaAberto() : null;
@@ -456,16 +558,20 @@
     D.receber = (r, con) => emFila(async () => {
       if (!D.conexao || D.conexao.url !== con.url || D.conexao.chave !== con.chave) return; // desligaram no meio
       const feitas = new Set(r.feitas), recusadas = new Map(r.recusadas.map((x) => [x.id, x.motivo]));
-      const saem = D.fila.filter((f) => feitas.has(f.op.id) || recusadas.has(f.op.id));
+      const caiu = (f) => recusadas.has(f.op.id) || (!!f.op.com && !feitas.has(f.op.id) && (recusadas.has(f.op.com) || D.problemas.some((p) => p.op.id === f.op.com)));
+      const saem = D.fila.filter((f) => feitas.has(f.op.id) || caiu(f));
       const lote = { kv: {}, por: { vendas: r.vendas, movimentos: r.movimentos, alteracoes: r.alteracoes || [] }, tirar: { fila: saem.map((f) => f.n), alteracoes: [] } };
-      saem.filter((f) => recusadas.has(f.op.id)).forEach((f) => {
-        if (f.op.op !== "usuario.chave") D.problemas = D.problemas.concat({ op: semChave(f.op), motivo: recusadas.get(f.op.id), data: U.agora(relogio()) }).slice(-50);
+      saem.filter(caiu).forEach((f) => {
+        const chefe = f.op.com ? D.problemas.find((p) => p.op.id === f.op.com) : null; // quem acompanhava um registro recusado espera a mesma decisão
+        if (chefe) D.problemas = D.problemas.map((p) => (p === chefe ? Object.assign({}, p, { junto: (p.junto || []).concat(f.op) }) : p));
+        else if (f.op.op !== "usuario.chave") D.problemas = D.problemas.concat(Object.assign({ op: semChave(f.op), motivo: recusadas.get(f.op.id), data: U.agora(relogio()) }, f.antes && { antes: f.antes })).slice(-50);
         lote.kv.problemas = D.problemas;
         for (let k = 0; k < (f.notas || 0); k++) lote.tirar.alteracoes.push(idNota(f.op.id, k)); // não aconteceu, então não fica no histórico
       });
       D.fila = D.fila.filter((f) => saem.indexOf(f) < 0);
-      /* cancelamento que ainda está na fila não pode ser desfeito pela cópia antiga da venda */
+      /* cancelamento ou devolução que ainda está na fila não pode ser desfeito pela cópia antiga da venda */
       D.fila.forEach((f) => {
+        if (f.op.op === "devolver") lote.por.vendas = lote.por.vendas.map((v) => (v.id === f.op.venda ? COMUM.devolver(v, f.op).venda || v : v));
         if (f.op.op !== "cancelar") return;
         lote.por.vendas = lote.por.vendas.map((v) => (v.id === f.op.venda && v.situacao !== "cancelada" ? Object.assign({}, v, { situacao: "cancelada", cancelada: Object.assign({ data: f.op.data, motivo: f.op.motivo, operador: f.op.operador }, f.op.liberadaPor && { liberou: f.op.liberadaPor }) }) : v));
       });
@@ -475,6 +581,11 @@
         D.marcas = Object.assign({}, D.marcas, { [k]: r.tabelas[k].marca });
         lote.kv.marcas = D.marcas;
       });
+      if ((r.encomendas || []).length) { // chegam uma a uma, como as vendas, e se juntam às que já estão aqui
+        const m = new Map((base.encomendas || []).map((e) => [e.id, e])), corte = U.somaDias(hoje(), -ENTREGUES);
+        r.encomendas.forEach((e) => m.set(e.id, e));
+        base.encomendas = lote.kv.encomendas = Array.from(m.values()).filter((e) => e.situacao === "aberta" || U.dia((e.fim || {}).data || e.entrega) >= corte);
+      }
       if (r.cursor !== D.cursor) lote.kv.cursor = D.cursor = r.cursor;
       /* a letra vem da planilha; a contagem segue depois da maior venda já vista com ela */
       const eu = (r.aparelhos || []).find((a) => a.id === D.aparelho.id);
@@ -485,7 +596,7 @@
       if (r.agora) D.desvio = Math.round((Date.parse(U.agora(relogio()) + "Z") - Date.parse(r.agora + "Z")) / 60000);
       D.conexao = lote.kv.conexao = Object.assign({}, D.conexao, { planilha: r.planilha, ultima: U.agora(relogio()) });
       montar();
-      await gravar(lote, { remoto: true, vendas: r.vendas, movimentos: r.movimentos, alteracoes: lote.por.alteracoes, tabelas: Object.keys(r.tabelas) });
+      await gravar(lote, { remoto: true, vendas: r.vendas, movimentos: r.movimentos, alteracoes: lote.por.alteracoes, tabelas: Object.keys(r.tabelas).concat((r.encomendas || []).length ? "encomendas" : []) });
       conferirSessao();
     });
 
@@ -511,7 +622,7 @@
     D.nomear = (nome) => emFila(() => { D.aparelho = Object.assign({}, D.aparelho, { nome }); return gravar({ kv: { aparelho: D.aparelho } }, { tudo: true }); });
 
     const pedacos = (lista, n) => Array.from({ length: Math.ceil(lista.length / n) }, (_, k) => lista.slice(k * n, (k + 1) * n));
-    D.vazio = () => !D.est.produtos.size && !D.est.financeiro.size && !D.est.caixas.size;
+    D.vazio = () => !D.est.produtos.size && !D.est.financeiro.size && !D.est.caixas.size && !D.est.encomendas.size;
 
     /* Liga o aparelho à planilha.
        enviar: a planilha está vazia e recebe tudo que já existe aqui.
@@ -532,7 +643,7 @@
         montar();
         return gravar(lote, { tudo: true, sessao: true });
       }
-      const ops = [carga(Object.assign({}, equipe, { produtos: tabela("produtos"), financeiro: tabela("financeiro"), caixas: tabela("caixas"), formas: D.est.formas, categorias: D.est.categorias, config: D.est.config }))];
+      const ops = [carga(Object.assign({}, equipe, { produtos: tabela("produtos"), financeiro: tabela("financeiro"), caixas: tabela("caixas"), formas: D.est.formas, categorias: D.est.categorias, config: D.est.config, clientes: tabela("clientes"), encomendas: tabela("encomendas") }))];
       pedacos(await bd.todos("vendas"), 200).forEach((vendas) => ops.push(carga({ vendas })));
       pedacos(await bd.todos("movimentos"), 500).forEach((movimentos) => ops.push(carga({ movimentos })));
       pedacos(await bd.todos("alteracoes"), 300).forEach((alteracoes) => ops.push(carga({ alteracoes })));
@@ -564,15 +675,20 @@
       if (!x) return;
       if (D.est.usuarios.size && !(adm && D.administradores().some((u) => u.id === adm.id))) throw falha("permissao", "Resolver registro recusado precisa de um administrador.");
       D.problemas = D.problemas.filter((_, i) => i !== k);
-      const lote = { kv: { problemas: D.problemas }, por: {}, tirar: {} }, o = x.op;
-      if (repetir && D.conexao && o.op !== "usuario.senha") {
-        lote.por.fila = enfileirar([{ op: o, adm: D.est.usuarios.size ? adm : null, t: 1 }]);
+      const lote = { kv: { problemas: D.problemas }, por: { vendas: [] }, tirar: { vendas: [], movimentos: [] } }, todas = [x.op].concat(x.junto || []);
+      if (repetir && D.conexao && x.op.op !== "usuario.senha") {
+        lote.por.fila = enfileirar(todas.map((op, i) => ({ op, adm: D.est.usuarios.size ? adm : null, t: 1, antes: i ? null : x.antes })));
         montar();
-      } else if (o.op === "venda") lote.tirar.vendas = [o.venda.id];
-      else if (o.op === "estoque") lote.tirar.movimentos = o.linhas.map((l) => l.id);
-      else if (o.op === "cancelar") {
-        const v = await bd.um("vendas", o.venda);
-        if (v && v.cancelada && v.cancelada.data === o.data) { const volta = Object.assign({}, v, { situacao: "ok" }); delete volta.cancelada; lote.por.vendas = [volta]; }
+      } else for (const o of todas) {
+        if (o.op === "venda") lote.tirar.vendas.push(o.venda.id);
+        else if (o.op === "estoque") o.linhas.concat(o.consumo || []).forEach((l) => lote.tirar.movimentos.push(l.id));
+        else if (o.op === "devolver") {
+          const v = await bd.um("vendas", o.venda);
+          if (v && x.antes && (v.devolvidos || []).some((y) => y.id === o.id)) lote.por.vendas.push(x.antes);
+        } else if (o.op === "cancelar") {
+          const v = await bd.um("vendas", o.venda);
+          if (v && v.cancelada && v.cancelada.data === o.data) { const volta = Object.assign({}, v, { situacao: "ok" }); delete volta.cancelada; lote.por.vendas.push(volta); }
+        }
       }
       await gravar(lote, { tudo: true });
     });

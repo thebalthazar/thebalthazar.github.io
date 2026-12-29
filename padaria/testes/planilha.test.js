@@ -23,7 +23,7 @@ test("instalar cria as abas, remove a aba vazia e pode rodar de novo", () => {
   const s = criarPlanilha();
   s.instalar();
   const nomes = s.pasta.getSheets().map((a) => a.nome);
-  igual.deepEqual(nomes, ["Produtos", "Financeiro", "Vendas", "Itens vendidos", "Movimentos", "Caixa", "Alterações", "Formas de pagamento", "Categorias", "Configurações", "Usuários", "Conferência"]);
+  igual.deepEqual(nomes, ["Produtos", "Financeiro", "Vendas", "Itens vendidos", "Encomendas", "Movimentos", "Caixa", "Alterações", "Clientes", "Formas de pagamento", "Categorias", "Configurações", "Usuários", "Conferência"]);
   igual.equal(s.pasta.local, "pt_BR");
   const antes = JSON.stringify(s.pasta.abas.map((a) => a.dados));
   s.instalar();

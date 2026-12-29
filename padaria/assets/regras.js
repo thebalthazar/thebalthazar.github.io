@@ -34,13 +34,14 @@
     { nome: "Retirada dos sócios", tipo: "Saída", resultado: false },
     { nome: "Outras receitas", tipo: "Entrada", resultado: true },
     { nome: "Fiado recebido", tipo: "Entrada", resultado: false },
+    { nome: "Sinal de encomenda", tipo: "Entrada", resultado: false },
     { nome: "Aporte dos sócios", tipo: "Entrada", resultado: false },
   ];
 
   const CONFIG_PADRAO = {
     nome: "", endereco: "", telefone: "", cnpj: "", logo: "", rodape: "Obrigado pela preferência!",
     margemMinima: 30, pixTipo: "", pixChave: "", pixNome: "", pixCidade: "",
-    saldoInicial: 0, saldoData: "",
+    saldoInicial: 0, saldoData: "", limiteFiado: "", // vazio: sem limite
   };
 
   /* ================= margem ================= */
@@ -162,17 +163,22 @@
         p: l.item.p, codigo: l.item.codigo || "", nome: l.item.nome, un: l.item.un, cat: l.item.cat || "",
         qtd: r3(l.item.qtd), preco: r2(l.item.preco), desc: l.desc, total: l.total,
         custo: l.item.custo == null ? null : r4(l.item.custo),
-      })),
+      })).map((i, k) => (d.itens[k].cheio > i.preco ? Object.assign(i, { cheio: r2(d.itens[k].cheio) }) : i)), // em promoção, guarda também o preço normal
       subtotal: f.subtotal, desconto: f.desconto, total: f.total, custo: f.custo, semCusto: f.semCusto,
       pagamentos: d.pagamentos, situacao: "ok",
     };
     if (d.recebido != null) { v.recebido = r2(d.recebido); v.troco = r2(d.troco || 0); }
     if (d.cliente) v.cliente = d.cliente;
     if (d.liberada) v.liberada = true;
-    if (d.liberada && d.liberadaPor) v.liberadaPor = d.liberadaPor;
+    if (d.acimaDoLimite) v.acimaDoLimite = true;
+    if ((d.liberada || d.acimaDoLimite) && d.liberadaPor) v.liberadaPor = d.liberadaPor;
     if (d.quem) v.quem = d.quem;
+    if (d.encomenda) v.encomenda = d.encomenda;
+    if (d.consumo && d.consumo.length) v.consumo = d.consumo;
     return v;
   }
+  /* O que já foi pago antes, na encomenda. Entrou no caixa no dia do sinal, por isso aqui não conta de novo. */
+  const pagamentoSinal = (sinal, data) => ({ forma: "Sinal da encomenda", tipo: "Sinal", valor: r2(sinal.valor), taxa: 0, recebe: dia(data) });
 
   const pagoCerto = (v) => Math.abs(soma(v.pagamentos, (p) => p.valor) - v.total) < 0.005;
   const custoItem = (i) => (i.custo == null ? null : i.custo * i.qtd);
@@ -190,32 +196,56 @@
      que estava offline chega depois da contagem, o item já não estava na prateleira
      quando foi contado: descontar de novo erraria o saldo. */
   const mexeNoSaldo = (p, data) => !!p.controla && !(p.contado && data <= p.contado);
+  const SAI = { Perda: 1, Consumo: 1 }; // tipos de movimento que tiram do saldo
+
+  /* ---- ficha técnica ---- */
+  /* O que uma lista de produtos gasta de ingredientes: [{ p, qtd }], somando o que é igual */
+  function gasto(linhas, produtos) {
+    const m = new Map();
+    linhas.forEach((l) => {
+      const p = produtos.get(l.p), r = p && COMUM.lerReceita(p.receita);
+      if (r) r.itens.forEach((i) => { const x = produtos.get(i.p); if (x && x.controla && i.p !== l.p) m.set(i.p, (m.get(i.p) || 0) + (l.qtd * i.qtd) / r.rende); });
+    });
+    return Array.from(m, (e) => ({ p: e[0], qtd: r3(e[1]) })).filter((x) => x.qtd > 0);
+  }
+  /* O que tem estoque próprio gasta os ingredientes na produção. O que é feito na hora, como o misto quente, gasta na venda. */
+  const gastoDaProducao = (linhas, produtos) => gasto(linhas.filter((l) => (produtos.get(l.p) || {}).controla), produtos);
+  const gastoDaVenda = (itens, produtos) => gasto(itens.filter((i) => produtos.has(i.p) && !produtos.get(i.p).controla), produtos);
+  /* Custo de uma unidade pela ficha. "faltam" são os ingredientes sem custo: com eles, a conta sai menor que a real. */
+  function custoDaReceita(receita, produtos) {
+    const r = COMUM.lerReceita(receita);
+    if (!r) return null;
+    const faltam = r.itens.filter((i) => (produtos.get(i.p) || {}).custo == null).map((i) => (produtos.get(i.p) || i).nome);
+    return { custo: r4(soma(r.itens, (i) => ((produtos.get(i.p) || {}).custo || 0) * i.qtd) / r.rende), faltam };
+  }
 
   function aplicarEstoque(produtos, op) {
     const docs = [];
-    (op.linhas || []).forEach((l) => {
+    const lancar = (tipo) => (l) => {
       const p0 = produtos.get(l.p);
       if (!p0) return;
       const p = Object.assign({}, p0);
       let delta = 0;
-      if (op.tipo === "Contagem" || op.tipo === "Saldo inicial") {
+      if (tipo === "Contagem" || tipo === "Saldo inicial") {
         delta = r3(l.contado - (p.estoque || 0));
         p.estoque = r3(l.contado);
         p.contado = op.data;
         p.controla = true;
         if (l.custo != null) p.custo = r4(l.custo);
       } else {
-        delta = op.tipo === "Perda" ? -r3(l.qtd) : r3(l.qtd);
+        delta = SAI[tipo] ? -r3(l.qtd) : r3(l.qtd);
         if (delta > 0 && l.custo != null) p.custo = custoMedio(p.controla ? p.estoque : 0, p.custo, l.qtd, l.custo);
         if (mexeNoSaldo(p, op.data)) p.estoque = r3((p.estoque || 0) + delta);
       }
       produtos.set(p.id, p);
-      docs.push({
-        id: l.id, data: op.data, tipo: op.tipo, p: p.id, codigo: p.codigo || "", nome: p.nome, un: p.unidade, insumo: p.tipo === "Insumo",
-        qtd: delta, custo: l.custo != null && op.tipo === "Compra" ? r4(l.custo) : p.custo, saldo: p.controla ? p.estoque : null,
-        fornecedor: op.fornecedor || "", motivo: l.motivo || op.motivo || "", operador: op.operador || "", aparelho: op.aparelho || "", lote: op.id,
-      });
-    });
+      docs.push(Object.assign({
+        id: l.id, data: op.data, tipo, p: p.id, codigo: p.codigo || "", nome: p.nome, un: p.unidade, insumo: p.tipo === "Insumo",
+        qtd: delta, custo: l.custo != null && tipo === "Compra" ? r4(l.custo) : p.custo, saldo: p.controla ? p.estoque : null,
+        fornecedor: op.fornecedor || "", motivo: l.motivo || (tipo === "Consumo" ? "Produção" : op.motivo) || "", operador: op.operador || "", aparelho: op.aparelho || "", lote: op.id,
+      }, l.vence && { vence: l.vence }));
+    };
+    (op.linhas || []).forEach(lancar(op.tipo));
+    (op.consumo || []).forEach(lancar("Consumo")); // os ingredientes, pela ficha técnica
     return docs;
   }
 
@@ -223,7 +253,7 @@
 
   function estadoVazio() {
     return {
-      produtos: new Map(), financeiro: new Map(), caixas: new Map(), usuarios: new Map(),
+      produtos: new Map(), financeiro: new Map(), caixas: new Map(), usuarios: new Map(), clientes: new Map(), encomendas: new Map(),
       formas: FORMAS_PADRAO.map((f) => Object.assign({}, f)),
       categorias: CATEGORIAS_PADRAO.map((c) => Object.assign({}, c)),
       config: Object.assign({}, CONFIG_PADRAO),
@@ -232,29 +262,47 @@
   const produtoVazio = (id) => ({
     id, codigo: "", nome: "", descricao: "", categoria: "", tipo: "Revenda", unidade: "un", preco: 0, custo: null,
     margemMinima: null, controla: true, estoque: 0, minimo: 0, perguntar: false, barras: "", ativo: true, contado: "",
+    promoPreco: null, promoDe: "", promoAte: "", validade: null, receita: "",
   });
+  const clienteVazio = (id) => ({ id, nome: "", telefone: "", limite: null, obs: "" });
+  const encomendaVazia = (id) => ({ id, numero: "", criada: "", cliente: "", telefone: "", itens: [], total: 0, entrega: "", obs: "", sinal: null, situacao: "aberta", venda: "", fim: null, operador: "", quem: "", aparelho: "" });
+  const totalEncomenda = (itens) => r2(soma(itens, (i) => r2(i.qtd * i.preco)));
 
   /* Aplica uma operação ao estado em memória. A planilha faz a mesma conta quando
      recebe a operação; aqui ela é antecipada para a tela responder na hora. */
   function aplicar(est, op) {
     const docs = { vendas: [], movimentos: [] };
+    const daEncomenda = (id, muda) => { const e = id && est.encomendas.get(id); if (e) est.encomendas.set(id, Object.assign({}, e, muda)); };
+    /* devolver diminui o fiado em aberto da venda, e cancelar acaba com ele */
+    const baixarFiado = (venda, valor) => COMUM.abater(Array.from(est.financeiro.values()), venda, valor).muda.forEach((x) => { if (x.valor > 0) est.financeiro.set(x.id, Object.assign({}, est.financeiro.get(x.id), { valor: x.valor })); else est.financeiro.delete(x.id); });
     const mover = (id, delta, data) => {
       const p = est.produtos.get(id);
       if (p && mexeNoSaldo(p, data)) est.produtos.set(id, Object.assign({}, p, { estoque: r3((p.estoque || 0) + delta) }));
     };
     switch (op.op) {
       case "venda":
-        op.venda.itens.forEach((i) => mover(i.p, -i.qtd, op.venda.data));
+        op.venda.itens.concat(op.venda.consumo || []).forEach((i) => mover(i.p, -i.qtd, op.venda.data));
+        daEncomenda(op.venda.encomenda, { situacao: "entregue", venda: op.venda.id, fim: { data: op.venda.data, quem: op.venda.operador || "" } });
         docs.vendas.push(op.venda);
         break;
+      case "devolver":
+        op.itens.forEach((i) => mover(i.p, i.qtd, op.data));
+        baixarFiado(op.venda, op.fiado);
+        docs.devolver = op;
+        break;
       case "cancelar":
-        (op.itens || []).forEach((i) => mover(i.p, i.qtd, op.data));
+        (op.itens || []).concat(op.consumo || []).forEach((i) => mover(i.p, i.qtd, op.data));
+        daEncomenda(op.encomenda, { situacao: "aberta", venda: "", fim: null }); // a encomenda volta a esperar, com o sinal que já tinha
+        baixarFiado(op.venda, 1e9);
         docs.cancelar = { id: op.venda, dados: { data: op.data, motivo: op.motivo || "", operador: op.operador || "" } };
         if (op.liberadaPor) docs.cancelar.dados.liberou = op.liberadaPor;
         break;
       case "estoque": docs.movimentos = aplicarEstoque(est.produtos, op); break;
       case "produto": est.produtos.set(op.alvo, Object.assign(produtoVazio(op.alvo), est.produtos.get(op.alvo), op.campos)); break;
       case "produto.excluir": est.produtos.delete(op.alvo); break;
+      case "cliente": est.clientes.set(op.alvo, Object.assign(clienteVazio(op.alvo), est.clientes.get(op.alvo), op.campos)); break;
+      case "cliente.excluir": est.clientes.delete(op.alvo); break;
+      case "encomenda": est.encomendas.set(op.alvo, Object.assign(encomendaVazia(op.alvo), est.encomendas.get(op.alvo), op.campos)); break;
       case "lancamento": est.financeiro.set(op.lancamento.id, op.lancamento); break;
       case "lancamento.excluir": est.financeiro.delete(op.alvo); break;
       case "caixa": est.caixas.set(op.caixa.id, op.caixa); break;
@@ -281,6 +329,13 @@
   function acumular(mapa, chave, inicial) {
     if (!mapa.has(chave)) mapa.set(chave, inicial());
     return mapa.get(chave);
+  }
+
+  /* O que saiu com preço promocional, e quanto teria dado pelo preço normal */
+  function promocao(ok) {
+    const l = [];
+    ok.forEach((v) => v.itens.forEach((i) => { if (i.cheio > i.preco) l.push(i); }));
+    return { n: ok.filter((v) => v.itens.some((i) => i.cheio > i.preco)).length, receita: r2(soma(l, (i) => i.total)), abatido: r2(soma(l, (i) => (i.cheio - i.preco) * i.qtd)) };
   }
 
   function resumo(vendas) {
@@ -320,6 +375,8 @@
       taxas: r2(soma(ok, (v) => soma(v.pagamentos, (p) => p.taxa))),
       canceladas: canceladas.length, valorCancelado: r2(soma(canceladas, (v) => v.total)),
       liberadas: ok.filter((v) => v.liberada).length,
+      devolvidas: ok.filter((v) => v.devolvidos).length, valorDevolvido: r2(soma(ok, (v) => soma(v.devolvidos || [], (d) => d.valor))),
+      promocao: promocao(ok),
       formas: arr(formas, "valor"), categorias: arr(categorias, "receita"), pessoas: arr(pessoas, "receita"),
     };
   }
@@ -419,9 +476,22 @@
   /* Unidade inteira ou 100 g, sempre para cima */
   const paraCima = (v, un) => (U.fracionada(un) ? Math.max(0, Math.ceil(r3(v) * 10 - 1e-9)) / 10 : Math.max(0, Math.ceil(r3(v) - 1e-9)));
 
-  /* Quanto produzir: média do que saiu nos últimos 4 dias iguais (as 4 últimas segundas,
-     por exemplo), menos o que ainda está na prateleira */
-  function previsao(vendas, produtos, alvo) {
+  const abertas = (encomendas) => encomendas.filter((e) => e.situacao === "aberta");
+  /* O que foi encomendado para um dia, somado por produto */
+  function encomendado(encomendas, alvo) {
+    const m = new Map();
+    abertas(encomendas || []).filter((e) => dia(e.entrega) === alvo).forEach((e) => e.itens.forEach((i) => {
+      const x = acumular(m, i.p, () => ({ p: i.p, nome: i.nome, un: i.un, qtd: 0, n: 0 }));
+      x.qtd = r3(x.qtd + i.qtd); x.n += 1;
+    }));
+    return m;
+  }
+
+  /* Quanto produzir: média do que saiu no balcão nos últimos 4 dias iguais (as 4 últimas segundas,
+     por exemplo), mais o que está encomendado para o dia, menos o que ainda está na prateleira */
+  function previsao(vendas, produtos, alvo, encomendas) {
+    const pedidos = encomendado(encomendas, alvo);
+    vendas = vendas.filter((v) => !v.encomenda); // o que foi encomendado no passado não é procura do balcão
     const dsem = U.semana(alvo);
     const abertos = new Set(validas(vendas).map((v) => dia(v.data)));
     const datas = Array.from(abertos).filter((d) => d < alvo && U.semana(d) === dsem).sort().reverse().slice(0, 4);
@@ -433,18 +503,19 @@
     });
     const itens = [];
     produtos.forEach((p) => {
-      if (p.tipo !== "Produção própria" || !p.ativo || !qtd.has(p.id)) return;
-      const q = qtd.get(p.id);
-      const media = soma(q) / datas.length;
+      const pedido = pedidos.has(p.id) ? pedidos.get(p.id).qtd : 0;
+      if (p.tipo !== "Produção própria" || !p.ativo || !(qtd.has(p.id) || pedido)) return;
+      const q = qtd.get(p.id) || [0];
+      const media = datas.length ? soma(q) / datas.length : 0;
       const saldo = p.controla ? Math.max(0, p.estoque || 0) : 0;
-      const falta = Math.max(0, media - saldo);
+      const falta = Math.max(0, media + pedido - saldo);
       itens.push({
-        p: p.id, nome: p.nome, un: p.unidade, media: r3(media), menor: r3(Math.min.apply(null, q)), maior: r3(Math.max.apply(null, q)),
+        p: p.id, nome: p.nome, un: p.unidade, media: r3(media), menor: r3(Math.min.apply(null, q)), maior: r3(Math.max.apply(null, q)), pedido,
         saldo: p.controla ? r3(p.estoque || 0) : null,
         produzir: paraCima(falta, p.unidade),
       });
     });
-    itens.sort((a, b) => b.media - a.media);
+    itens.sort((a, b) => b.media + b.pedido - a.media - a.pedido);
     return { datas, itens };
   }
 
@@ -472,7 +543,8 @@
     const s = resumo(d.vendas);
     const cat = new Map((d.categorias || []).map((c) => [c.nome, c]));
     const noPeriodo = (l) => dia(l.vencimento) >= d.de && dia(l.vencimento) <= d.ate;
-    const conta = (l) => !/^fiado:/.test(l.origem || "") && !/^compra:/.test(l.origem || "") && (!cat.has(l.categoria) || cat.get(l.categoria).resultado);
+    /* fiado e sinal já contam na venda; a compra, no custo do que é vendido */
+    const conta = (l) => !/^(fiado|compra|encomenda):/.test(l.origem || "") && (!cat.has(l.categoria) || cat.get(l.categoria).resultado);
     const grupo = (tipo) => {
       const m = new Map();
       d.lancamentos.filter((l) => l.tipo === tipo && noPeriodo(l) && conta(l)).forEach((l) => {
@@ -512,7 +584,7 @@
       if (x) x[sentido].set(nome, (x[sentido].get(nome) || 0) + valor);
     };
     validas(d.vendas).forEach((v) => v.pagamentos.forEach((p) => {
-      if (p.tipo !== "Fiado") lancar(p.recebe || dia(v.data), "entradas", p.forma, p.valor - (p.taxa || 0));
+      if (p.tipo !== "Fiado" && p.tipo !== "Sinal") lancar(p.recebe || dia(v.data), "entradas", p.forma, p.valor - (p.taxa || 0));
     }));
     const atrasados = [];
     d.lancamentos.forEach((l) => {
@@ -597,12 +669,15 @@
     return p.minimo > 0 && p.estoque <= p.minimo ? "baixo" : "ok";
   }
 
-  /* vendas: últimos 28 dias, para saber quantos dias o estoque aguenta */
-  function posicaoEstoque(produtos, vendas) {
+  /* vendas e movimentos: últimos 28 dias, para saber quantos dias o estoque aguenta. Os movimentos entram pelo
+     consumo dos ingredientes, que não são vendidos. */
+  function posicaoEstoque(produtos, vendas, movimentos) {
     const abertos = new Set(validas(vendas).map((v) => dia(v.data))).size;
-    const saiu = agregarItens(vendas);
+    const saiu = new Map(Array.from(agregarItens(vendas), (e) => [e[0], e[1].qtd])), mais = (p, qtd) => saiu.set(p, (saiu.get(p) || 0) + qtd);
+    validas(vendas).forEach((v) => (v.consumo || []).forEach((c) => mais(c.p, c.qtd)));
+    (movimentos || []).filter((m) => m.tipo === "Consumo").forEach((m) => mais(m.p, -m.qtd));
     return produtos.filter((p) => p.ativo && p.controla).map((p) => {
-      const media = abertos && saiu.has(p.id) ? saiu.get(p.id).qtd / abertos : 0;
+      const media = abertos && saiu.has(p.id) ? saiu.get(p.id) / abertos : 0;
       const falta = situacaoEstoque(p) !== "ok";
       const alvo = Math.max((p.minimo || 0) * 2, (p.minimo || 0) + media * 7);
       const compra = falta && p.tipo !== "Produção própria" ? Math.max(0, alvo - Math.max(0, p.estoque)) : 0;
@@ -613,6 +688,26 @@
         comprar: paraCima(compra, p.unidade),
       };
     });
+  }
+
+  /* O que está na prateleira e vence até "dias" à frente. O que chegou primeiro sai primeiro, então o saldo de
+     agora é formado pelas entradas mais recentes. Entrada sem validade também ocupa o lugar dela na conta. */
+  function vencendo(produtos, movimentos, hoje, dias) {
+    const ate = U.somaDias(hoje, dias), por = new Map(), r = [];
+    movimentos.forEach((m) => { if (m.qtd > 0 && (m.tipo === "Compra" || m.tipo === "Produção")) acumular(por, m.p, () => []).push(m); });
+    produtos.forEach((p) => {
+      let resta = p.controla ? r3(p.estoque || 0) : 0;
+      if (!(resta > 0) || !por.has(p.id)) return;
+      const lotes = new Map();
+      por.get(p.id).sort((a, b) => (a.data < b.data ? 1 : -1)).forEach((m) => {
+        const q = Math.min(resta, m.qtd);
+        if (!(q > 0)) return;
+        resta = r3(resta - q);
+        if (m.vence && m.vence <= ate) lotes.set(m.vence, r3((lotes.get(m.vence) || 0) + q));
+      });
+      lotes.forEach((qtd, vence) => r.push({ p: p.id, nome: p.nome, un: p.unidade, qtd, vence, dias: U.diasEntre(hoje, vence), custo: p.custo, valor: p.custo == null ? null : r2(qtd * p.custo) }));
+    });
+    return r.sort((a, b) => (a.vence < b.vence ? -1 : a.vence > b.vence ? 1 : a.nome < b.nome ? -1 : 1));
   }
 
   function perdasPorProduto(movimentos) {
@@ -657,11 +752,121 @@
 
   /* ================= quem pode o quê, e o que fica no histórico ================= */
 
-/* >>> acesso
-   Este trecho é idêntico em assets/regras.js e em planilha/Codigo.gs. O aparelho responde na hora, e a
-   planilha, que é quem manda, confere de novo. testes/acesso.test.js não deixa os dois se afastarem.
-   "g" mostra como está tudo antes da operação: produto(id), conta(id), caixa(id), venda(id), usuario(id),
-   config, formas, categorias, aparelho (a identificação dele) e administradores(). */
+/* >>> comum
+   Este trecho é idêntico em assets/regras.js e em planilha/Codigo.gs: mude aqui, e "node testes/versao.js" copia
+   para lá. O aparelho responde na hora, e a planilha, que é quem manda, refaz a mesma conta e confere de novo. */
+const COMUM = (function () {
+  function arred(x, casas) {
+    const f = Math.pow(10, casas), v = Number(x) || 0, r = Math.round(Number((Math.abs(v) * f).toPrecision(14))) / f;
+    return v < 0 && r ? -r : r;
+  }
+  const somar = function (lista, f) { return lista.reduce(function (s, x) { return s + (Number(f(x)) || 0); }, 0); };
+  const curto = function (v, max) { return typeof v === 'string' ? v.slice(0, max) : ''; };
+
+  /* ---- promoção ---- */
+  /* "dia" é aaaa-mm-dd. Sem data de começo ou de fim, vale até alguém tirar. */
+  function emPromocao(p, dia) {
+    return p.promoPreco > 0 && p.promoPreco < p.preco && (!p.promoDe || dia >= p.promoDe) && (!p.promoAte || dia <= p.promoAte);
+  }
+  function precoDe(p, dia) { return emPromocao(p, dia) ? p.promoPreco : p.preco; }
+
+  /* ---- fiado ---- */
+  /* "Dona Lúcia" e "dona  lucia" são a mesma pessoa */
+  function chaveNome(s) { return String(s == null ? '' : s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim(); }
+  const DEVE = /^Fiado de (.+), venda /;
+  /* Quem deve esta conta, ou "" quando ela não é fiado em aberto */
+  function devedor(l) { const m = !l.pago && l.tipo === 'Entrada' && /^fiado:/.test(l.origem || '') ? DEVE.exec(l.descricao || '') : null; return m ? m[1] : ''; }
+  function devendo(contas, nome) {
+    const k = chaveNome(nome);
+    return arred(somar(contas.filter(function (l) { return !!k && chaveNome(devedor(l)) === k; }), function (l) { return l.valor; }), 2);
+  }
+  /* Tira da conta em aberto do fiado de uma venda o que foi devolvido. "muda" diz como fica cada conta, e zero é para
+     apagar; "falta" é o que a pessoa já tinha pago. Desconta do que houver agora: se ela pagou uma parte em outro
+     aparelho, o pagamento continua valendo. */
+  function abater(contas, venda, valor) {
+    let falta = Math.round((Number(valor) || 0) * 100);
+    const muda = [];
+    contas.filter(function (l) { return l.origem === 'fiado:' + venda && l.tipo === 'Entrada' && !l.pago; }).sort(function (a, b) { return a.id < b.id ? -1 : 1; }).forEach(function (l) {
+      const era = Math.round(l.valor * 100), parte = Math.min(falta, era);
+      if (!(parte > 0)) return;
+      falta -= parte;
+      muda.push({ id: l.id, valor: (era - parte) / 100 });
+    });
+    return { muda: muda, falta: falta / 100 };
+  }
+  /* Até quanto a pessoa pode dever: o limite dela ou, sem um, o geral. null quando não há limite. */
+  function limiteDe(clientes, config, nome) {
+    const k = chaveNome(nome), c = clientes.filter(function (x) { return chaveNome(x.nome) === k; })[0], geral = config.limiteFiado;
+    if (c && c.limite != null) return c.limite;
+    return geral == null || geral === '' ? null : Number(geral);
+  }
+
+  /* ---- ficha técnica ---- */
+  /* Mora no produto como texto: quanto rende e o que leva. Sem ficha, texto vazio. */
+  function lerReceita(txt) {
+    let r = null;
+    try { r = txt ? JSON.parse(txt) : null; } catch (x) { r = null; }
+    if (!r || typeof r !== 'object' || !(r.rende > 0 && r.rende < 1e6) || !Array.isArray(r.itens)) return null;
+    const itens = r.itens.filter(function (i) { return !!i && typeof i.p === 'string' && !!i.p && i.qtd > 0 && i.qtd < 1e6; }).slice(0, 40)
+      .map(function (i) { return { p: i.p.slice(0, 60), nome: curto(i.nome, 120), un: curto(i.un, 12), qtd: arred(i.qtd, 4) }; });
+    return itens.length ? { rende: arred(r.rende, 3), itens: itens } : null;
+  }
+  function textoReceita(r) { const x = lerReceita(typeof r === 'string' ? r : JSON.stringify(r || null)); return x ? JSON.stringify(x) : ''; }
+
+  /* ---- devolução de parte da venda ---- */
+  /* d: { id, data, itens: [{ k, p, qtd }], forma, destino, motivo, operador, liberou }. Devolve { erro } ou a venda
+     refeita: { venda, valor, itens, tirou, fiado }. O valor sai primeiro do fiado, que ainda não foi pago, depois da forma
+     escolhida e, se faltar, das outras. O sinal da encomenda não entra nisso: ele é devolvido na encomenda. */
+  function devolver(v, d) {
+    const feitas = v.devolvidos || [];
+    if (feitas.some(function (x) { return x.id === d.id; })) return { venda: v, valor: 0, itens: [], tirou: [], fiado: 0, repetida: true };
+    if (v.situacao === 'cancelada') return { erro: 'Essa venda já foi cancelada.' };
+    const sai = v.itens.map(function () { return 0; });
+    let erro = '';
+    (d.itens || []).forEach(function (x) {
+      const cabe = function (k) { const i = v.itens[k]; return !!i && i.p === x.p && arred(i.qtd - sai[k], 3) >= x.qtd; };
+      let k = cabe(x.k) ? x.k : -1;
+      for (let j = 0; k < 0 && j < v.itens.length; j++) if (cabe(j)) k = j;
+      if (!(x.qtd > 0) || k < 0) erro = 'A quantidade devolvida passa do que ainda está nesta venda.';
+      else sai[k] = arred(sai[k] + x.qtd, 3);
+    });
+    if (erro || !sai.some(Boolean)) return { erro: erro || 'Escolha o que está sendo devolvido.' };
+    const ficam = [], voltam = [];
+    v.itens.forEach(function (i, k) {
+      const resta = arred(i.qtd - sai[k], 3), valor = !sai[k] ? 0 : resta > 0 ? arred((i.total * sai[k]) / i.qtd, 2) : i.total, total = arred(i.total - valor, 2);
+      if (sai[k]) voltam.push({ p: i.p, codigo: i.codigo || '', nome: i.nome, un: i.un, cat: i.cat || '', qtd: sai[k], preco: i.preco, valor: valor, custo: i.custo == null ? null : i.custo });
+      if (resta > 0) ficam.push(sai[k] ? Object.assign({}, i, { qtd: resta, total: total, desc: Math.max(0, arred(arred(resta * i.preco, 2) - total, 2)) }) : i);
+    });
+    if (!ficam.length) return { erro: 'Para devolver tudo, cancele a venda.' };
+    const valor = arred(somar(voltam, function (i) { return i.valor; }), 2), tirou = [], pagos = v.pagamentos.map(function (p) { return Object.assign({}, p); });
+    let falta = Math.round(valor * 100);
+    const ordem = function (p) { return p.tipo === 'Fiado' ? 0 : p.forma === d.forma ? 1 : 2; };
+    pagos.filter(function (p) { return p.tipo !== 'Sinal'; }).sort(function (a, b) { return ordem(a) - ordem(b); }).forEach(function (p) {
+      const parte = Math.min(falta, Math.round(p.valor * 100)) / 100, resta = arred(p.valor - parte, 2);
+      if (!(parte > 0)) return;
+      falta -= Math.round(parte * 100);
+      tirou.push({ forma: p.forma, tipo: p.tipo, valor: parte });
+      p.taxa = arred(((p.taxa || 0) * resta) / p.valor, 2);
+      p.valor = resta;
+    });
+    if (falta > 0) return { erro: 'O valor passa do que foi pago na entrega, porque parte veio do sinal. Cancele a venda e refaça.' };
+    const total = arred(somar(ficam, function (i) { return i.total; }), 2), subtotal = arred(somar(ficam, function (i) { return i.total + (i.desc || 0); }), 2);
+    const nova = Object.assign({}, v, {
+      itens: ficam, subtotal: subtotal, desconto: arred(subtotal - total, 2), total: total,
+      custo: arred(somar(ficam, function (i) { return i.custo == null ? 0 : i.custo * i.qtd; }), 4), semCusto: arred(somar(ficam, function (i) { return i.custo == null ? i.total : 0; }), 2),
+      pagamentos: pagos.filter(function (p) { return p.valor > 0; }),
+      devolvidos: feitas.concat({ id: d.id, data: d.data, motivo: d.motivo || '', operador: d.operador || '', liberou: d.liberou || '', destino: d.destino === 'perda' ? 'perda' : 'estoque', itens: voltam, valor: valor, tirou: tirou }),
+    });
+    delete nova.recebido; // o troco dado na hora não bate mais com o que ficou
+    delete nova.troco;
+    return { venda: nova, valor: valor, itens: voltam, tirou: tirou, fiado: arred(somar(tirou, function (p) { return p.tipo === 'Fiado' ? p.valor : 0; }), 2) };
+  }
+  return { arred: arred, emPromocao: emPromocao, precoDe: precoDe, chaveNome: chaveNome, devedor: devedor, devendo: devendo, limiteDe: limiteDe, abater: abater, lerReceita: lerReceita, textoReceita: textoReceita, devolver: devolver };
+})();
+
+/* Quem pode o quê, e o que fica no histórico. "g" mostra como está tudo antes da operação: produto(id), conta(id),
+   caixa(id), venda(id), encomenda(id), cliente(id), usuario(id), config, formas, categorias, aparelho (a
+   identificação dele) e administradores(). */
 const ACESSO = (function () {
   const ADMIN = 'Administrador', USUARIO = 'Usuário';
 
@@ -683,17 +888,26 @@ const ACESSO = (function () {
   const dia = function (v) { return nada(v) ? '' : v.slice(8, 10) + '/' + v.slice(5, 7) + '/' + v.slice(0, 4); };
   const imagem = function (v) { return nada(v) ? '' : 'imagem de ' + decimal((v.length * 0.75) / 1024, 0, 1) + ' KB'; };
   const pago = function (v) { return v ? 'Pago' : 'Pendente'; };
+  const dias = function (v) { return nada(v) ? '' : num(v) + (Number(v) === 1 ? ' dia' : ' dias'); };
+  const diaHora = function (v) { return nada(v) ? '' : dia(v) + ' ' + v.slice(11, 16); };
+  const quanto = function (q, un) { return num(q) + (un === 'un' ? '' : ' ' + un); };
+  const itens = function (l) { return (l || []).map(function (i) { return quanto(i.qtd, i.un) + ' ' + i.nome; }).join(', '); };
+  const receita = function (v) { const r = COMUM.lerReceita(v); return r ? 'rende ' + num(r.rende) + ': ' + itens(r.itens) : ''; };
+  const sinal = function (v) { return v && v.valor > 0 ? reais(v.valor) + ' em ' + v.forma : ''; };
 
   /* ---- o que se compara em cada cadastro: [campo, nome para quem lê, como escrever] ---- */
   const CAMPOS = {
     produto: [['nome', 'Nome', texto], ['codigo', 'Código', texto], ['descricao', 'Descrição', texto], ['categoria', 'Categoria', texto], ['tipo', 'Tipo', texto], ['unidade', 'Unidade', texto],
       ['preco', 'Preço', reais], ['custo', 'Custo', custo], ['margemMinima', 'Margem mínima', pct], ['controla', 'Controla estoque', simNao], ['minimo', 'Estoque mínimo', num],
-      ['barras', 'Código de barras', texto], ['perguntar', 'Pergunta a quantidade', simNao], ['ativo', 'À venda', simNao]],
+      ['barras', 'Código de barras', texto], ['perguntar', 'Pergunta a quantidade', simNao], ['ativo', 'À venda', simNao],
+      ['promoPreco', 'Preço promocional', reais], ['promoDe', 'Promoção de', dia], ['promoAte', 'Promoção até', dia], ['validade', 'Validade', dias], ['receita', 'Ficha técnica', receita]],
     conta: [['tipo', 'Tipo', texto], ['descricao', 'Descrição', texto], ['categoria', 'Categoria', texto], ['valor', 'Valor', reais], ['vencimento', 'Vencimento', dia], ['pago', 'Situação', pago],
       ['pagoEm', 'Pago em', dia], ['forma', 'Forma', texto], ['obs', 'Observação', texto]],
     config: [['nome', 'Nome da padaria', texto], ['endereco', 'Endereço', texto], ['telefone', 'Telefone', texto], ['cnpj', 'CNPJ', texto], ['logo', 'Logo', imagem], ['rodape', 'Frase do cupom', texto],
       ['margemMinima', 'Margem mínima', pct], ['pixTipo', 'Tipo da chave Pix', texto], ['pixChave', 'Chave Pix', texto], ['pixNome', 'Nome no Pix', texto], ['pixCidade', 'Cidade no Pix', texto],
-      ['saldoInicial', 'Saldo de partida', reais], ['saldoData', 'Data do saldo', dia]],
+      ['saldoInicial', 'Saldo de partida', reais], ['saldoData', 'Data do saldo', dia], ['limiteFiado', 'Limite de fiado', reais]],
+    cliente: [['nome', 'Nome', texto], ['telefone', 'Telefone', texto], ['limite', 'Limite de fiado', reais], ['obs', 'Observação', texto]],
+    encomenda: [['cliente', 'Cliente', texto], ['telefone', 'Telefone', texto], ['entrega', 'Entrega', diaHora], ['itens', 'Itens', itens], ['total', 'Total', reais], ['sinal', 'Sinal', sinal], ['obs', 'Observação', texto]],
     usuario: [['nome', 'Nome', texto], ['login', 'Usuário', texto], ['perfil', 'Perfil', texto], ['ativo', 'Ativo', simNao]],
   };
   const LISTAS = {
@@ -739,8 +953,15 @@ const ACESSO = (function () {
     const por = function (acao, tipo, alvo, sobre, mudou) { r.push({ acao: acao, tipo: tipo, alvo: alvo || '', sobre: String(sobre || '').slice(0, 120), mudou: mudou || [] }); };
     switch (op.op) {
       case 'venda': {
-        const v = op.venda || {}, acao = v.liberada || v.semAutorizacao ? 'Vendeu abaixo da margem' : liberou ? 'Vendeu' : ''; // venda comum não entra no histórico, só a que alguém precisou autorizar
-        if (acao) por(acao, 'Venda', v.id, v.numero, so([['Desconto', v.desconto ? reais(v.desconto) : ''], ['Total', reais(v.total)], ['Autorização', v.semAutorizacao ? 'não houve' : '']]));
+        /* venda comum não entra no histórico, só a que alguém precisou autorizar */
+        const v = op.venda || {}, margem = v.liberada || v.semAutorizacao, fiado = v.acimaDoLimite || v.semLimite;
+        const acao = margem ? 'Vendeu abaixo da margem' : fiado ? 'Vendeu fiado acima do limite' : liberou ? 'Vendeu' : '';
+        if (acao) por(acao, 'Venda', v.id, v.numero, so([['Desconto', v.desconto ? reais(v.desconto) : ''], ['Total', reais(v.total)], ['Cliente', fiado ? v.cliente : ''], ['Fiado', margem && fiado ? 'também acima do limite' : ''], ['Autorização', v.semAutorizacao || v.semLimite ? 'não houve' : '']]));
+        break;
+      }
+      case 'devolver': {
+        const v = g.venda(op.venda), x = v ? COMUM.devolver(v, op) : null;
+        if (x && x.venda && !x.repetida) por('Devolveu parte', 'Venda', v.id, v.numero, so([['Itens', itens(x.itens)], ['Valor', reais(x.valor)], ['Abateu do fiado', reais(x.fiado || null)], ['Destino', op.destino === 'perda' ? 'descarte' : 'volta ao estoque'], ['Vendida por', v.operador], ['Motivo', op.motivo]]));
         break;
       }
       case 'cancelar': {
@@ -761,7 +982,8 @@ const ACESSO = (function () {
         if (!mudou.length) break;
         const varios = linhas.length > 1;
         if (linhas.length > 12) mudou.push(['E mais', '', linhas.length - 12 + ' itens']);
-        por(op.tipo, 'Estoque', varios ? '' : linhas[0].p, varios ? linhas.length + ' itens' : mudou[0][0], mudou.concat(so([['Fornecedor', op.fornecedor], ['Motivo', op.motivo || linhas[0].motivo]])));
+        const gasto = (op.consumo || []).slice(0, 12).map(function (l) { const p = g.produto(l.p) || {}; return num(l.qtd) + ' ' + (p.unidade || '') + ' ' + (p.nome || ''); }).join(', ');
+        por(op.tipo, 'Estoque', varios ? '' : linhas[0].p, varios ? linhas.length + ' itens' : mudou[0][0], mudou.concat(so([['Ingredientes usados', gasto], ['Fornecedor', op.fornecedor], ['Motivo', op.motivo || linhas[0].motivo]])));
         break;
       }
       case 'produto': {
@@ -804,6 +1026,24 @@ const ACESSO = (function () {
         }
         break;
       }
+      case 'encomenda': {
+        const x = op.campos || {}, e = g.encomenda(op.alvo), d = e ? mudancas(CAMPOS.encomenda, e, op.de, x) : [], cancela = x.situacao === 'cancelada', f = x.fim || {};
+        if (!e || (op.novo && !d.length)) por('Criou', 'Encomenda', op.alvo, x.numero, so([['Cliente', x.cliente], ['Entrega', diaHora(x.entrega)], ['Itens', itens(x.itens)], ['Total', reais(x.total)], ['Sinal', sinal(x.sinal)], ['Autorização', x.semAutorizacao ? 'não houve, preço abaixo da margem' : '']]));
+        else if (cancela) por('Cancelou', 'Encomenda', op.alvo, e.numero, so([['Cliente', e.cliente], ['Total', reais(e.total)], ['Sinal', e.sinal ? sinal(e.sinal) + (f.sinal === 'fica' ? ', ficou com a padaria' : ', devolvido') : ''], ['Motivo', f.motivo]]));
+        else if (d.length) por('Mudou', 'Encomenda', op.alvo, e.numero, d);
+        break;
+      }
+      case 'cliente': {
+        const x = op.campos || {}, p = g.cliente(op.alvo), d = p ? mudancas(CAMPOS.cliente, p, op.de, x) : [];
+        if (!p || (op.novo && !d.length)) por('Criou', 'Cliente', op.alvo, x.nome, so([['Telefone', x.telefone], ['Limite de fiado', reais(x.limite)]]));
+        else if (d.length) por('Mudou', 'Cliente', op.alvo, (op.de && op.de.nome) || p.nome, d);
+        break;
+      }
+      case 'cliente.excluir': {
+        const p = g.cliente(op.alvo) || op.era;
+        if (p) por('Excluiu', 'Cliente', op.alvo, p.nome, so([['Limite de fiado', reais(p.limite)]]));
+        break;
+      }
       case 'config': {
         const d = mudancas(CAMPOS.config, g.config, op.de, op.campos || {});
         if (d.length) por('Mudou', 'Ajustes', '', '', d);
@@ -844,17 +1084,32 @@ const ACESSO = (function () {
       const c = op.caixa || {}, x = g.caixa(c.id);
       if (x && x.fechamento && !mesmoCaixa(x, c)) return 'Esse caixa já foi fechado, em ' + dia(x.fechamento) + '.';
     }
+    if (op.op === 'encomenda') {
+      const e = g.encomenda(op.alvo);
+      if (e && e.situacao !== 'aberta') return 'A encomenda ' + e.numero + ' já foi ' + e.situacao + '.';
+    }
     if (op.op === 'usuario') {
       const x = g.usuario(op.alvo), c = op.campos || {}, sai = ('ativo' in c && !c.ativo) || ('perfil' in c && c.perfil !== ADMIN);
       if (x && x.ativo && x.perfil === ADMIN && sai && g.administradores() < 2) return 'Precisa ficar pelo menos um administrador ativo.';
     }
     if (!u || u.perfil === ADMIN || liberou) return '';
     switch (op.op) {
-      case 'venda': return (op.venda || {}).liberada ? 'Desconto abaixo da margem precisa de um administrador.' : '';
+      case 'venda': {
+        const v = op.venda || {};
+        return v.liberada ? 'Desconto abaixo da margem precisa de um administrador.' : v.acimaDoLimite ? 'Fiado acima do limite precisa de um administrador.' : '';
+      }
       case 'cancelar': return 'Cancelar venda precisa de um administrador.';
+      case 'devolver': return 'Devolver parte da venda precisa de um administrador.';
+      /* encomenda é do balcão. Mexer em dinheiro que já entrou, não. */
+      case 'encomenda': {
+        const x = op.campos || {}, e = g.encomenda(op.alvo);
+        if (!e) return '';
+        if ('sinal' in x) return 'Mudar o sinal da encomenda precisa de um administrador.';
+        return x.situacao === 'cancelada' && e.sinal ? 'Cancelar encomenda com sinal precisa de um administrador.' : '';
+      }
       case 'estoque':
         if (op.tipo !== 'Produção' && op.tipo !== 'Perda') return op.tipo + ' de estoque precisa de um administrador.';
-        return (op.linhas || []).some(function (l) { return l.custo != null; }) ? 'Mudar o custo precisa de um administrador.' : '';
+        return (op.linhas || []).concat(op.consumo || []).some(function (l) { return l.custo != null; }) ? 'Mudar o custo precisa de um administrador.' : '';
       case 'caixa': {
         const c = op.caixa || {}, x = g.caixa(c.id), movs = c.movs || [];
         if (c.aparelhoId !== g.aparelho) return 'O caixa de outro aparelho é com um administrador.';
@@ -865,6 +1120,9 @@ const ACESSO = (function () {
         const l = op.lancamento || {}, igual = g.conta(l.id), x = igual && op.novo && mesmaConta(igual, l) ? null : igual;
         /* fiado: nasce com a venda e é recebido no balcão, inteiro ou aos poucos */
         if (/^fiado:/.test(l.origem || '') && l.tipo === 'Entrada' && (!x || (x.origem === l.origem && !x.pago && l.valor <= x.valor))) return '';
+        /* sinal: entra uma vez só, com o valor que está na encomenda */
+        const m = /^encomenda:(.+)$/.exec(l.origem || ''), e = m ? g.encomenda(m[1]) : null;
+        if (!x && e && e.situacao === 'aberta' && e.sinal && e.sinal.conta === l.id && e.sinal.valor === l.valor && l.tipo === 'Entrada' && l.pago) return '';
         /* despesa miúda paga com o dinheiro da gaveta deste aparelho */
         const c = !x && l.tipo === 'Saída' && l.pago && l.caixa ? g.caixa(l.caixa) : null;
         return c && c.aparelhoId === g.aparelho ? '' : 'Contas a pagar e a receber são com um administrador.';
@@ -875,12 +1133,12 @@ const ACESSO = (function () {
   }
   return { ADMIN: ADMIN, USUARIO: USUARIO, CAMPOS: CAMPOS, LISTAS: LISTAS, foto: foto, fotoLista: fotoLista, comparar: comparar, compararListas: compararListas, notar: notar, frase: frase, permitido: permitido };
 })();
-/* <<< acesso */
+/* <<< comum */
 
   P.regras = {
-    ACESSO, TIPOS, UNIDADES, TIPOS_FORMA, FORMAS_PADRAO, CATEGORIAS_PADRAO, CONFIG_PADRAO,
-    margem, precoParaMargem, minimoDe, ratear, fechar, controleMargem, descontoMaximo, pagamento, montarVenda, pagoCerto,
-    custoMedio, mexeNoSaldo, estadoVazio, produtoVazio, aplicar, validas, resumo, porDia, ranking, matriz, porHorario, previsao, juntos,
+    ACESSO, COMUM, TIPOS, UNIDADES, TIPOS_FORMA, FORMAS_PADRAO, CATEGORIAS_PADRAO, CONFIG_PADRAO,
+    margem, precoParaMargem, minimoDe, ratear, fechar, controleMargem, descontoMaximo, pagamento, pagamentoSinal, montarVenda, pagoCerto,
+    gastoDaProducao, gastoDaVenda, custoDaReceita, custoMedio, mexeNoSaldo, estadoVazio, produtoVazio, clienteVazio, encomendaVazia, totalEncomenda, encomendado, vencendo, aplicar, validas, resumo, porDia, ranking, matriz, porHorario, previsao, juntos,
     dre, fluxo, agruparFluxo, resumoCaixa, situacaoEstoque, posicaoEstoque, perdasPorProduto, crc16, chavePix, pix,
   };
 })((globalThis.Padaria = globalThis.Padaria || {}));

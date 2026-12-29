@@ -488,7 +488,7 @@ test("logo: só imagem, no tamanho que cabe na célula", async () => {
   igual.equal(m.pedir().tabelas.config.dados.logo, png);
   igual.equal(m.historico().pop()[4], "Logo: imagem de 29,3 KB");
   for (const ruim of ["https://exemplo.com/logo.png", "data:image/svg+xml;base64,AAAA", "data:image/png;base64," + "A".repeat(49000), 'data:image/png;base64,AAAA"><script>']) igual.equal(m.pedir([assinada(m.carlos, { op: "config", campos: { logo: ruim } })]).recusadas.length, 1, ruim.slice(0, 40));
-  m.s.digitar("Configurações", 14, { Valor: "minha logo" });
+  m.s.digitar("Configurações", 15, { Valor: "minha logo" });
   igual.equal(m.pedir().tabelas.config.dados.logo, "");
   igual.deepEqual(m.pedir([assinada(m.carlos, { op: "config", campos: { logo: "" } })]).recusadas, []);
 });

@@ -3,7 +3,7 @@
   "use strict";
   const LOTE = 40; // operações por pedido
   const PAGINA = 800; // vendas, movimentos e alterações por resposta
-  const VERSAO = 2; // do script da planilha
+  const VERSAO = 3; // do script da planilha
   const ESPERAS = [5, 15, 60, 120, 300]; // segundos entre tentativas quando falha
 
   function falha(codigo, mensagem) { const e = new Error(mensagem); e.codigo = codigo; return e; }

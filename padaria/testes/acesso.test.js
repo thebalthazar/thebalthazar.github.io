@@ -1,11 +1,10 @@
 /* Quem pode o quê e o que fica no histórico. O mesmo trecho roda no aparelho e na planilha. */
 "use strict";
-const test = require("node:test"), igual = require("node:assert/strict"), fs = require("node:fs"), path = require("node:path");
+const test = require("node:test"), igual = require("node:assert/strict"), { comum } = require("./versao.js");
 ["util", "regras"].forEach((m) => require("../assets/" + m + ".js"));
 const { regras: R } = globalThis.Padaria, { ACESSO } = R;
 
-const trecho = (a) => { const m = /\/\* >>> acesso[\s\S]*?\/\* <<< acesso \*\//.exec(fs.readFileSync(path.join(__dirname, "..", a), "utf8")); igual.ok(m, a); return m[0]; };
-test("o trecho de acesso é idêntico no aplicativo e na planilha", () => { igual.equal(trecho("assets/regras.js"), trecho("planilha/Codigo.gs")); });
+test("o trecho comum é idêntico no aplicativo e na planilha (senão, rode node testes/versao.js)", () => { igual.equal(comum("assets/regras.js"), comum("planilha/Codigo.gs")); });
 
 test("nenhum campo de cadastro fica fora do histórico", () => {
   const nomes = (k) => ACESSO.CAMPOS[k].map((c) => c[0]);
