@@ -94,6 +94,9 @@
       janelas.set(dlg, d);
       document.body.append(dlg);
       dlg.showModal();
+      /* janela comprida só para ler: sem nada que receba o foco, o teclado não teria como rolar */
+      const corpo = dlg.querySelector(".dialogo-corpo");
+      if (corpo.scrollHeight > corpo.clientHeight && !corpo.querySelector("a[href], button, input, select, textarea, [tabindex]")) corpo.tabIndex = 0;
       const alvo = d.foco ? (typeof d.foco === "string" ? dlg.querySelector(d.foco) : d.foco) : !toque() && dlg.querySelector(".dialogo-corpo input:not([type=checkbox]):not([type=radio]), .dialogo-corpo select, .dialogo-corpo textarea");
       /* sem campo nem botão pronto, o foco fica no título: no X, um Enter do leitor fecharia a janela */
       if (alvo) alvo.focus(); else if (principal && !principal.b.disabled) principal.b.focus(); else titulo.focus();
@@ -138,7 +141,9 @@
     op = op || {};
     const alvo = entrada.entrada || entrada;
     const id = alvo.id || (alvo.id = novoNome("c"));
-    const e = h("div", { class: ["campo", op.classe] }, h("label", { for: id }, rotulo, op.opcional && h("span", { class: "opcional" }, " opcional")), entrada, h("p", { class: "campo-ajuda", hidden: !op.ajuda }, op.ajuda));
+    /* um grupo de opções já traz o próprio nome: "label" só serve para campo de verdade */
+    const nome = alvo.getAttribute("role") === "radiogroup" ? { marca: "span", de: { class: "rotulo" } } : { marca: "label", de: { for: id } };
+    const e = h("div", { class: ["campo", op.classe] }, h(nome.marca, nome.de, rotulo, op.opcional && h("span", { class: "opcional" }, " opcional")), entrada, h("p", { class: "campo-ajuda", hidden: !op.ajuda }, op.ajuda));
     e.dizer = (texto, tipo) => { const p = e.lastChild; trocar(p, texto || op.ajuda || ""); p.hidden = !(texto || op.ajuda); p.className = "campo-ajuda" + (texto && tipo ? " campo-" + tipo : ""); alvo.setAttribute("aria-invalid", String(tipo === "erro")); };
     /* o erro some quando a pessoa começa a corrigir; na captura, para vir antes de quem confere enquanto ela digita */
     alvo.addEventListener("input", () => { if (alvo.getAttribute("aria-invalid") === "true") e.dizer(""); }, true);

@@ -292,9 +292,13 @@
     const maiorNumero = (vendas, letra, m) => vendas.reduce((x, v) => { const n = String(v.numero).split("-"); return n[0] === letra ? Math.max(x, +n[1] || 0) : x; }, m);
     const numero = () => D.aparelho.letra + "-" + String(D.aparelho.contador + 1).padStart(4, "0");
 
+    /* "dona lucia" é a Dona Lúcia do cadastro: o registro leva o nome como está lá, e a planilha não fica com dois */
+    const noCadastro = (nome) => { const k = COMUM.chaveNome(nome), c = k && tabela("clientes").find((x) => COMUM.chaveNome(x.nome) === k); return c ? c.nome : nome; };
+
     /* d: itens, desconto, pagamentos, recebido, troco, cliente, liberada, acimaDoLimite, encomenda */
     D.vender = async (d, liberou) => {
       const ops = await D.executar(() => {
+        d = Object.assign({}, d, d.cliente && { cliente: noCadastro(d.cliente) }, d.pagamentos && { pagamentos: d.pagamentos.map((p) => (p.cliente ? Object.assign({}, p, { cliente: noCadastro(p.cliente) }) : p)) });
         const caixa = D.caixaAberto(), e = d.encomenda ? D.est.encomendas.get(d.encomenda) : null;
         if (d.encomenda && (!e || e.situacao !== "aberta")) throw new Error("Essa encomenda já foi " + (e && e.situacao === "cancelada" ? "cancelada" : "entregue") + ".");
         const v = R.montarVenda(Object.assign({}, d, { id: U.novoId("v"), numero: numero(), data: d.data || agora(), aparelho: D.aparelho.nome, caixa: caixa ? caixa.id : "", consumo: R.gastoDaVenda(d.itens, D.est.produtos) }));
@@ -389,7 +393,7 @@
         const e = id ? D.est.encomendas.get(id) : null, itens = d.itens.map(itemDeEncomenda), quando = agora();
         if (id && !e) throw new Error("Essa encomenda não existe mais.");
         if (!itens.length) throw new Error("A encomenda está sem itens.");
-        const novo = { cliente: String(d.cliente || "").trim(), telefone: String(d.telefone || "").trim(), itens, total: R.totalEncomenda(itens), entrega: d.entrega, obs: String(d.obs || "").trim() };
+        const novo = { cliente: noCadastro(String(d.cliente || "").trim()), telefone: String(d.telefone || "").trim(), itens, total: R.totalEncomenda(itens), entrega: d.entrega, obs: String(d.obs || "").trim() };
         if (e) {
           const muda = {};
           Object.keys(novo).forEach((k) => { if (JSON.stringify(novo[k]) !== JSON.stringify(e[k])) muda[k] = novo[k]; });

@@ -138,7 +138,7 @@ a:not([class]) { color: inherit; text-underline-offset: 3px; }
 .campo { min-width: 0; }
 .campos > * { grid-column: span 12; min-width: 0; }
 .campos > .campo-6 { grid-column: span 6; } .campos > .campo-4 { grid-column: span 4; } .campos > .campo-3 { grid-column: span 3; } .campos > .campo-8 { grid-column: span 8; }
-.campo label:where(:not(.chave)) { display: block; font-weight: 600; font-size: 0.8125rem; margin-bottom: 0.3rem; }
+.campo label:where(:not(.chave)), .campo > .rotulo { display: block; font-weight: 600; font-size: 0.8125rem; margin-bottom: 0.3rem; }
 .opcional { font-weight: 400; color: var(--tinta-3); }
 .campo-ajuda { font-size: 0.8125rem; color: var(--tinta-2); margin-top: 0.3rem; }
 .campo-erro { color: var(--critico); font-weight: 600; }

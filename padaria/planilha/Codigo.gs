@@ -568,11 +568,11 @@ function daVenda_(dono) { return String(dono).split('/')[0]; }
  * @param {GoogleAppsScript.Spreadsheet.Spreadsheet} ss
  * @param {GoogleAppsScript.Properties.Properties} props
  * @param {Object<string, string>} p
- * @returns {{ tocados: string[], mao: { doc: any, nasceu: string }[] }}
+ * @returns {{ tocados: string[], mao: { doc: any, nasceu: string }[], preso: string }}
  */
 function desfazer_(ss, props, p) {
   const n = Number(p.desfazer) || 0;
-  if (!n) return { tocados: [], mao: [] };
+  if (!n) return { tocados: [], mao: [], preso: '' };
   let texto = '';
   for (let k = 0; k < n; k++) texto += p['desfazer' + k] || '';
   const nota = JSON.parse(texto);
@@ -619,7 +619,7 @@ function desfazer_(ss, props, p) {
   apagar_(t, linhasOnde_(pids, function (id) { return !!novos[id]; }));
   SpreadsheetApp.flush();
   props.deleteProperty('desfazer');
-  return { tocados: nota.tocados || [], mao: nota.mao || [] };
+  return { tocados: nota.tocados || [], mao: nota.mao || [], preso: '' };
 }
 function dentro_(lista) { const m = Object.create(null); lista.forEach(function (x) { m[x] = true; }); return m; }
 function linhasOnde_(valores, f) {

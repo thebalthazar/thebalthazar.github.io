@@ -3,7 +3,7 @@
    sete dias sem uso. Por isso, no iPhone, instalar vem antes de tudo. */
 (function (P) {
   "use strict";
-  const ui = P.ui, { h, trocar, icone, botao, aviso, acao, dialogo } = ui;
+  const ui = P.ui, { h, icone, botao, aviso, acao, dialogo } = ui;
 
   const iphone = () => /iPhone|iPod|iPad/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1); // o iPad se apresenta como Mac
   const android = () => /Android/i.test(navigator.userAgent);

@@ -51,6 +51,17 @@ test("cadastro de clientes: vai e volta da planilha, inclusive digitado lá", as
   igual.deepEqual([a.D.est.config.limiteFiado, a.D.fiadoDe("Qualquer").limite], ["", null]);
 });
 
+test("venda e encomenda levam o nome como está no cadastro, mesmo digitado sem acento", async () => {
+  const m = mundo(), a = await padaria(m);
+  await a.D.salvarCliente(null, { nome: "Dona Lúcia" });
+  const v = await fiado(a, "dona  lucia", 10), solta = await fiado(a, "zé novo", 10);
+  igual.deepEqual([v.cliente, v.pagamentos[0].cliente, solta.cliente], ["Dona Lúcia", "Dona Lúcia", "zé novo"]);
+  const e = await a.D.salvarEncomenda(null, { cliente: "DONA LUCIA", telefone: "", itens: [item(produto(a, "Pão"), 50)], entrega: HOJE + "T18:00:00", obs: "" });
+  igual.equal(a.D.est.encomendas.get(e.id || e).cliente, "Dona Lúcia");
+  await a.S.agora();
+  igual.deepEqual([m.linhas("Vendas").map((l) => l.Cliente), m.linhas("Encomendas").map((l) => l.Cliente), a.D.fiadoDe("dona lucia").deve], [["Dona Lúcia", "zé novo"], ["Dona Lúcia"], v.total]);
+});
+
 test("acima do limite, só com autorização; quem é administrador responde por si", async () => {
   const m = mundo(), a = await padaria(m);
   await a.D.salvarCliente(null, { nome: "Zé", limite: 20 });

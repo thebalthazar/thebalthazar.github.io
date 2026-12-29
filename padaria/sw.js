@@ -3,7 +3,7 @@
 
    Mudou algum arquivo? Rode "node testes/versao.js", que atualiza a linha abaixo. É ela
    que faz os aparelhos baixarem a versão nova. */
-const VERSAO = "840c503e7c";
+const VERSAO = "02b85763c0";
 const NOME = "padaria-" + VERSAO;
 const ARQUIVOS = [
   "./",
