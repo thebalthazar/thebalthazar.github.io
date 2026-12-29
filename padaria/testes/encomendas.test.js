@@ -202,3 +202,14 @@ test("a previsão soma o que está encomendado", () => {
   const l = (x.itens || x).find((i) => i.p === "p");
   igual.deepEqual([l.pedido, l.media], [80, 100]);
 });
+
+test("a previsão não conta com o que já tem dono, e lembra do pão que vai no misto quente", () => {
+  const receita = JSON.stringify({ rende: 1, itens: [{ p: "p", nome: "Pão", un: "un", qtd: 1 }] });
+  const produtos = new Map([["p", { id: "p", nome: "Pão", tipo: "Produção própria", ativo: true, controla: true, estoque: 130, unidade: "un" }], ["m", { id: "m", nome: "Misto", tipo: "Produção própria", ativo: true, controla: false, estoque: 0, unidade: "un", receita }]]);
+  const vendas = ["2026-12-08", "2026-12-15", "2026-12-22"].map((d) => ({ id: d, data: d + "T08:00:00", situacao: "ok", itens: [{ p: "p", qtd: 100 }, { p: "m", qtd: 20 }], consumo: [{ p: "p", qtd: 20 }] }));
+  const pedido = (id, entrega, p, qtd) => ({ id, situacao: "aberta", entrega, itens: [{ p, nome: p, un: "un", qtd }] });
+  const x = R.previsao(vendas, produtos, "2026-12-29", [pedido("e1", "2026-12-28T17:30:00", "p", 80), pedido("e2", AMANHA, "m", 30), pedido("e3", "2026-12-30T09:00:00", "p", 500)]).itens;
+  const pao = x.find((i) => i.p === "p"), misto = x.find((i) => i.p === "m");
+  igual.deepEqual([pao.media, pao.pedido, pao.saldo, pao.reservado, pao.produzir], [120, 30, 130, 80, 100]); // 120 do balcão e 30 da encomenda, com 50 dos 130 livres
+  igual.deepEqual([misto.pedido, misto.produzir], [30, 50]);
+});

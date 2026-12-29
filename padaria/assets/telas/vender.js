@@ -15,8 +15,10 @@
   let ordem = new Map(), ordemDe = "";
   let visor = null; // última linha do visor: { nome, valor }
   let troco = null; // depois da venda, o visor mostra o troco até o próximo item
+  let verCupom = false; // no celular, a entrega de uma encomenda já abre no cupom
 
   const guardar = () => P.app.D.guardarPref("carrinho", c).catch(ui.erro);
+  const porEmEspera = () => espera.push({ hora: U.agora(), total: R.fechar(c.itens, descontoDaVenda()).total, cupom: c });
   async function preparar() {
     const D = P.app.D, [a, b, o] = await Promise.all([D.pref("carrinho"), D.pref("espera"), D.pref("procura")]);
     c = a && a.itens ? a : novo();
@@ -52,6 +54,29 @@
     const bruto = r2(i.qtd * i.preco);
     i.desc = !i.dv ? 0 : Math.min(bruto, i.dm === "%" ? r2((bruto * i.dv) / 100) : i.dv);
   }
+
+  /* ---------------- entrega de encomenda ---------------- */
+
+  /* Entregar é vender: os itens vêm com o preço combinado, e o que estava no cupom espera a vez. O cupom leva "de", a
+     encomenda como ela era, para ser refeito se alguém mudar o pedido enquanto ele está parado. */
+  async function trazer(e) {
+    const D = P.app.D, de = JSON.stringify(e.itens), mesma = (x) => x.encomenda === e.id && x.de === de;
+    if (!mesma(c)) {
+      const parada = espera.find((x) => mesma(x.cupom));
+      espera = espera.filter((x) => x.cupom.encomenda !== e.id);
+      if (c.itens.length && c.encomenda !== e.id) porEmEspera();
+      c = parada ? parada.cupom : { desc: null, encomenda: e.id, numero: e.numero, cliente: e.cliente, de, itens: e.itens.map((i) => {
+        const p = D.est.produtos.get(i.p);
+        return Object.assign({ p: i.p, codigo: i.codigo, nome: i.nome, un: i.un, cat: i.cat, qtd: i.qtd, preco: i.preco, custo: p ? p.custo : i.custo, min: p ? p.margemMinima : null, desc: 0 }, i.cheio && { cheio: i.cheio });
+      }) };
+      visor = troco = liberacao = null;
+      await D.guardarPref("espera", espera);
+      await D.guardarPref("carrinho", c);
+    }
+    verCupom = true;
+    P.app.ir("vender");
+  }
+  const pedido = () => (c.encomenda ? P.app.D.est.encomendas.get(c.encomenda) || null : null);
 
   /* ---------------- diálogos do cupom ---------------- */
 
@@ -173,17 +198,18 @@
 
   function pagar(liberada, liberou) {
     const A = P.app, D = A.D, cfg = D.est.config, desconto = descontoDaVenda(), total = R.fechar(c.itens, desconto).total;
-    const formas = C.formasAtivas(), toque = ui.toque(), pagos = [];
+    const formas = C.formasAtivas(), toque = ui.toque(), e = pedido(), pagos = e && e.sinal ? [R.pagamentoSinal(e.sinal, U.hoje())] : [];
+    const acima = new Map(); // de cada fiado que passa do limite, quem autorizou
     const entregue = new Map(); // de cada pagamento em dinheiro, quanto o cliente deu
     let atual = null, vendida = null, tela;
     const falta = () => r2(total - U.soma(pagos, (p) => p.valor));
     const lado = h("div", { class: "pagar-lado" }), centro = h("div", { class: "pagar-lado" }), corpo = h("div", null, h("div", { class: "pagar" }, lado, centro));
-    let confirmarForma = null;
+    let confirmarForma = null, confirmando = false;
 
     const registrar = acao(async () => {
       if (vendida) return;
       const recebido = entregue.size ? r2(U.soma(Array.from(entregue.values()))) : null;
-      vendida = await D.vender({ itens: c.itens, desconto, pagamentos: pagos, recebido, troco: recebido == null ? null : r2(recebido - U.soma(Array.from(entregue.keys()), (p) => p.valor)), cliente: (pagos.find((p) => p.cliente) || {}).cliente || "", liberada }, liberou);
+      vendida = await D.vender({ itens: c.itens, desconto, pagamentos: pagos, recebido, troco: recebido == null ? null : r2(recebido - U.soma(Array.from(entregue.keys()), (p) => p.valor)), cliente: (pagos.find((p) => p.cliente) || {}).cliente || c.cliente || "", encomenda: c.encomenda || "", liberada, acimaDoLimite: acima.size > 0 }, liberou || Array.from(acima.values())[0]);
       c = novo();
       liberacao = null;
       guardar();
@@ -192,18 +218,29 @@
       fim();
       if (P.impressao.opcoes().automatica) P.impressao.venda(vendida).catch(ui.erro);
     });
-    function receber(forma, valor, cliente) {
+    function receber(forma, valor, cliente, por) {
       const p = R.pagamento(forma, Math.min(r2(valor), falta()), U.hoje(), cliente);
       if (forma.tipo === "Dinheiro") entregue.set(p, r2(valor));
       pagos.push(p);
+      if (por) acima.set(p, por);
       atual = null;
       desenhar();
       if (falta() <= 0) registrar();
     }
+    /* Quanto a pessoa deve, contando o que já foi anotado neste mesmo pagamento, e até quanto pode dever */
+    function fiadoDe(nome) {
+      const k = R.COMUM.chaveNome, d = D.fiadoDe(nome);
+      return { deve: r2(d.deve + U.soma(pagos.filter((p) => p.tipo === "Fiado" && k(p.cliente) === k(nome)), (p) => p.valor)), limite: d.limite };
+    }
+    const passaDoLimite = (d, valor) => d.limite != null && d.deve + valor > d.limite + 0.004;
+    function liberarFiado(nome, valor, d) {
+      const texto = nome + (d.deve > 0 ? " já deve " + U.dinheiro(d.deve) + " e" : "") + " pode dever até " + U.dinheiro(d.limite) + ". Com esta venda, passa a dever " + U.dinheiro(d.deve + valor) + ".";
+      return A.adm() ? ui.confirmar({ titulo: "Passar do limite do fiado?", texto, sim: "Vender assim mesmo" }) : A.autorizar("Fiado acima do limite. " + texto);
+    }
     function desenharLado() {
       const f = falta();
       trocar(lado, h("div", { class: "visor" }, h("p", { class: "visor-linha" }, h("span", null, U.plural(c.itens.length, "item", "itens")), desconto > 0 && h("span", null, "desconto " + U.valor(desconto))), h("p", { class: "visor-total" }, h("span", null, pagos.length ? "FALTA" : "TOTAL"), h("strong", null, U.valor(pagos.length ? f : total)))),
-        pagos.length > 0 && h("ul", { class: "pagar-lista" }, pagos.map((p, k) => h("li", null, icone(C.SIMBOLO[p.tipo] || "wallet"), h("span", null, p.forma), U.dinheiro(p.valor), f > 0 && ui.botaoIcone("x", "Tirar " + p.forma, () => { entregue.delete(p); pagos.splice(k, 1); atual = null; desenhar(); })))),
+        pagos.length > 0 && h("ul", { class: "pagar-lista" }, pagos.map((p, k) => h("li", null, icone(C.SIMBOLO[p.tipo] || "wallet"), h("span", null, p.forma), U.dinheiro(p.valor), f > 0 && p.tipo !== "Sinal" && ui.botaoIcone("x", "Tirar " + p.forma, () => { entregue.delete(p); acima.delete(p); pagos.splice(k, 1); atual = null; desenhar(); })))),
         !pagos.length && !atual && h("p", { class: "nota" }, "Para dividir, escolha uma forma e mude o valor. O restante fica para a próxima."));
     }
     function escolha() {
@@ -232,9 +269,10 @@
       } else {
         const qr = h("div", { class: "pix" });
         const chave = f.tipo === "Pix" && cfg.pixChave ? R.chavePix(cfg.pixTipo, cfg.pixChave) : "";
-        let copia = "";
+        let copia = "", dizerFiado = null;
         const mostrar = (v) => {
           valor = v == null ? devido : v;
+          if (dizerFiado) dizerFiado();
           rotulo(valor < devido ? "Receber parte" : f.tipo === "Fiado" ? "Anotar fiado" : f.tipo === "Pix" ? "Pix recebido" : "Confirmar");
           if (!chave) return;
           copia = R.pix({ chave, valor: Math.min(valor, devido), nome: cfg.pixNome || cfg.nome, cidade: cfg.pixCidade });
@@ -242,24 +280,32 @@
         };
         entrada = ui.dinheiro({ valor: devido, aoMudar: mostrar });
         if (f.tipo === "Fiado") {
-          const deve = h("p", { class: "campo-ajuda", hidden: true });
-          quem = ui.sugestoes({ placeholder: "Nome do cliente" }, C.clientesFiado());
-          quem.entrada.addEventListener("input", () => { const g = C.fiados().find((x) => U.normalizar(x.nome) === U.normalizar(quem.ler())); deve.hidden = !g; deve.textContent = g ? "Já deve " + U.dinheiro(g.total) + " em " + U.plural(g.contas.length, "conta", "contas") + "." : ""; });
+          const deve = h("p", { class: "campo-ajuda", "aria-live": "polite" });
+          quem = ui.sugestoes({ placeholder: "Nome do cliente", value: c.cliente || "" }, C.clientes());
+          dizerFiado = () => {
+            const d = fiadoDe(quem.ler()), passa = passaDoLimite(d, valor || 0);
+            deve.hidden = !quem.ler() || (!d.deve && d.limite == null);
+            deve.className = "campo-ajuda" + (passa ? " campo-alerta" : "");
+            deve.textContent = (d.deve > 0 ? "Já deve " + U.dinheiro(d.deve) + ". " : "") + (d.limite == null ? "" : passa ? "Passa do limite de " + U.dinheiro(d.limite) + (A.adm() ? "." : ": vai pedir a senha de um administrador.") : "O limite é " + U.dinheiro(d.limite) + ".");
+          };
+          quem.entrada.addEventListener("input", () => dizerFiado());
           partes.push(campo("Cliente", quem), deve);
         }
         partes.push(campo("Valor", entrada), f.tipo === "Pix" && (chave ? qr : h("p", { class: "nota" }, "Para mostrar o QR code com o valor aqui, cadastre a chave Pix em Ajustes.")));
         if (f.tipo === "Pix") partes.push(h("p", { class: "nota" }, "Confira no aplicativo do banco antes de confirmar: o recebimento não é verificado sozinho."));
         mostrar(devido);
-        confirmarForma = () => {
+        confirmarForma = async () => {
           const v = entrada.ler();
           if (!(v > 0)) throw new Error("Informe o valor.");
           if (v > devido) throw new Error("O valor passa do que falta pagar. Troco só existe em dinheiro.");
           if (quem && !quem.ler()) { quem.entrada.focus(); throw new Error("Diga quem está levando fiado."); }
-          receber(f, v, quem ? quem.ler() : "");
+          const d = quem && fiadoDe(quem.ler()), por = quem && passaDoLimite(d, v) ? await liberarFiado(quem.ler(), v, d) : null;
+          if (por === false) return;
+          receber(f, v, quem ? quem.ler() : "", por);
         };
       }
       trocar(centro, topo, h("div", { class: "pagar-forma" }, partes), ok);
-      if (!toque || quem) (quem || entrada).entrada.focus();
+      if (!toque || (quem && !quem.ler())) (quem && !quem.ler() ? quem : entrada).entrada.focus();
     }
     function pronto() {
       confirmarForma = registrar;
@@ -280,7 +326,11 @@
     return dialogo({
       titulo: "Receber", classe: "dialogo-pagar",
       corpo: (t) => { tela = t; desenhar(); return corpo; },
-      enviar: () => { try { if (confirmarForma) confirmarForma(); } catch (e) { aviso(e.message, { tipo: "alerta" }); } },
+      enviar: async () => {
+        if (confirmando || !confirmarForma) return;
+        confirmando = true;
+        try { await confirmarForma(); } catch (x) { aviso(x.message, { tipo: "alerta" }); } finally { confirmando = false; }
+      },
       tecla: (e) => {
         if (vendida || atual || e.ctrlKey || e.altKey || e.metaKey || falta() <= 0) return;
         const f = /^[1-9]$/.test(e.key) && formas[+e.key - 1];
@@ -421,7 +471,8 @@
             botaoIcone("history", "Últimas vendas", acao(C.ultimasVendas), { "data-foco": "ultimas" }),
             espera.length > 0 && h("button", { type: "button", class: "botao botao-pequeno", onclick: acao(verEspera) }, icone("play"), h("span", null, "Em espera: " + espera.length)),
             n > 0 && [botaoIcone("pause", "Deixar este cupom em espera", acao(pausar)), botaoIcone("trash-2", "Limpar o cupom", acao(limparCupom))]),
-          h("div", { class: "visor", role: "status" }, h("p", { class: "visor-linha" }, h("span", null, troco ? "Troco" : ultima ? ultima.nome : "Caixa livre"), h("span", null, troco ? U.valor(troco) : ultima ? U.valor(ultima.valor) : "")), h("p", { class: "visor-total" }, h("span", null, "TOTAL"), h("strong", null, U.valor(f.total))))),
+          h("div", { class: "visor", role: "status" }, h("p", { class: "visor-linha" }, h("span", null, troco ? "Troco" : ultima ? ultima.nome : "Caixa livre"), h("span", null, troco ? U.valor(troco) : ultima ? U.valor(ultima.valor) : "")), h("p", { class: "visor-total" }, h("span", null, "TOTAL"), h("strong", null, U.valor(f.total)))),
+          c.encomenda && n > 0 && faixaDaEncomenda()),
         itens,
         h("div", { class: "comanda-pe" },
           f.desconto > 0 && h("div", { class: "conta fraco" }, h("span", null, "Subtotal"), h("span", null, U.dinheiro(f.subtotal))),
@@ -434,6 +485,11 @@
       trocar(barra, h("span", null, n ? U.plural(n, "item", "itens") + (ultima ? ", " + ultima.nome : "") : troco ? "Troco " + U.valor(troco) : "Caixa livre"), h("strong", null, U.valor(f.total)), icone("chevron-right"));
       if (!n && raiz.classList.contains("com-comanda")) raiz.classList.remove("com-comanda");
     }
+    function faixaDaEncomenda() {
+      const e = pedido();
+      return h("button", { type: "button", class: "comanda-encomenda", "data-foco": "encomenda", onclick: acao(() => P.telas.encomendas.ver(c.encomenda)) }, icone("calendar-clock"),
+        h("span", null, h("strong", null, "Encomenda " + c.numero.replace("-", "\u2011") + ", " + c.cliente), h("small", null, !e || e.situacao !== "aberta" ? "Já foi " + (e && e.situacao === "cancelada" ? "cancelada" : "entregue") + ". Limpe este cupom." : JSON.stringify(e.itens) !== c.de ? "O pedido mudou. Abra e toque em Entregar para atualizar." : e.sinal ? "Já pagou " + U.dinheiro(e.sinal.valor) + " de sinal" : "Sem sinal")), icone("chevron-right"));
+    }
     /* Margem da venda, só para quem administra: barra até a margem e risco no mínimo */
     function margem(ctl) {
       if (ctl.margem == null) return h("p", { class: "margem" }, h("span", { class: "margem-linha" }, h("span", null, "Margem"), h("span", null, "sem custo cadastrado")));
@@ -445,28 +501,30 @@
     function mudou(novoItem) { comandar(novoItem); marcar(); guardar(); }
 
     async function limparCupom() {
-      if (c.itens.length > 1 && !(await ui.confirmar({ titulo: "Limpar o cupom?", texto: "Os " + c.itens.length + " itens saem da tela. Nada foi vendido ainda.", sim: "Limpar", perigo: true }))) return;
+      if (c.itens.length > 1 && !(await ui.confirmar({ titulo: "Limpar o cupom?", texto: "Os " + c.itens.length + " itens saem da tela. Nada foi vendido ainda" + (c.encomenda ? ", e a encomenda não muda." : "."), sim: "Limpar", perigo: true }))) return;
       c = novo(); visor = troco = null; mudou();
     }
     async function pausar() {
-      espera.push({ hora: U.agora(), total: R.fechar(c.itens, descontoDaVenda()).total, cupom: c });
+      porEmEspera();
       c = novo(); visor = null;
       await D.guardarPref("espera", espera);
       mudou();
       aviso("Cupom em espera. Atenda o próximo e retome quando quiser.");
     }
     async function verEspera() {
-      const k = await dialogo({ titulo: "Cupons em espera", classe: "dialogo-pequeno", corpo: ({ fechar }) => h("ul", { class: "lista-linhas" }, espera.map((x, k) => h("li", null, h("div", null, h("strong", null, U.dinheiro(x.total)), h("small", null, "Desde " + U.hora(x.hora) + ": " + U.juntar(x.cupom.itens.slice(0, 3).map((i) => i.nome)) + (x.cupom.itens.length > 3 ? "..." : ""))), botao("Retomar", { classe: "botao-pequeno", ao: () => fechar(k) })))) });
+      const k = await dialogo({ titulo: "Cupons em espera", classe: "dialogo-pequeno", corpo: ({ fechar }) => h("ul", { class: "lista-linhas" }, espera.map((x, k) => h("li", null, h("div", null, h("strong", null, U.dinheiro(x.total)), h("small", null, (x.cupom.encomenda ? "Encomenda de " + x.cupom.cliente + ", desde " : "Desde ") + U.hora(x.hora) + ": " + U.juntar(x.cupom.itens.slice(0, 3).map((i) => i.nome)) + (x.cupom.itens.length > 3 ? "..." : ""))), botao("Retomar", { classe: "botao-pequeno", ao: () => fechar(k) })))) });
       if (k == null) return;
       const x = espera.splice(k, 1)[0];
-      if (c.itens.length) espera.push({ hora: U.agora(), total: R.fechar(c.itens, descontoDaVenda()).total, cupom: c });
+      if (c.itens.length) porEmEspera();
       c = x.cupom; visor = troco = null;
       await D.guardarPref("espera", espera);
       mudou();
     }
     const cobrar = acao(async () => {
       if (!c.itens.length) { aviso("Adicione um item antes de cobrar.", { tipo: "alerta" }); return; }
-      const ctl = controle(), abaixo = ctl.nivel === "bloqueia", cupom = assinatura();
+      const ctl = controle(), abaixo = ctl.nivel === "bloqueia", cupom = assinatura(), e = pedido();
+      if (c.encomenda && (!e || e.situacao !== "aberta")) { aviso("A encomenda " + c.numero + " já foi " + (e && e.situacao === "cancelada" ? "cancelada" : "entregue") + ". Limpe este cupom.", { tipo: "alerta" }); return; }
+      if (e && e.sinal && ctl.fechamento.total < e.sinal.valor) { aviso("O total ficou menor que o sinal de " + U.dinheiro(e.sinal.valor) + ". Cancele a encomenda, devolvendo o sinal, e venda sem ela.", { tipo: "alerta", tempo: 9000 }); return; }
       if (abaixo && !(liberacao && liberacao.cupom === cupom)) { const por = await liberar(ctl); if (!por) return; liberacao = { cupom, por }; }
       if (!D.caixaAberto() && !(await C.abrirCaixa())) return;
       if (await pagar(abaixo, abaixo ? liberacao.por : null)) { raiz.classList.remove("com-comanda"); mudou(); if (!ui.toque()) busca.focus(); } else comandar();
@@ -488,6 +546,8 @@
     document.addEventListener("keydown", teclas);
 
     fichar(); vitrinar(); comandar();
+    if (verCupom) raiz.classList.add("com-comanda");
+    verCupom = false;
     atualizarOrdem().then((mudouOrdem) => { if (mudouOrdem && raiz.isConnected) { fichar(); vitrinar(); } }).catch(ui.erro);
     if (!ui.toque() && !ui.dialogoAberto()) busca.focus({ preventScroll: true });
     return {
@@ -496,5 +556,5 @@
     };
   }
 
-  P.telas.vender = { montar, preparar, esvaziar, aVenda, etiqueta, codigoPesado, interpretar, notas };
+  P.telas.vender = { montar, preparar, esvaziar, trazer, aVenda, etiqueta, codigoPesado, interpretar, notas };
 })((globalThis.Padaria = globalThis.Padaria || {}));

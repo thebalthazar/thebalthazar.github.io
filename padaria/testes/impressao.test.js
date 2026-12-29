@@ -48,3 +48,34 @@ test("térmica: sem a imagem o cupom sai do mesmo jeito, e nenhum texto passa da
     igual.ok(I.texto(I.cupom(venda(), casa), largura).split("\n").every((l) => l.length <= (largura === 80 ? 48 : 32)));
   }
 });
+
+const encomenda = (muda) => Object.assign({ id: "e1", numero: "EA-007", criada: "2026-12-26T10:20:00", cliente: "Dona Lúcia", telefone: "(31) 95555-0101", entrega: "2026-12-28T17:30:00", obs: "Escrever no bolo: Parabéns, Theo", total: 142.9, operador: "Ana Souza", situacao: "aberta", sinal: { valor: 50, forma: "Pix", conta: "f1" },
+  itens: [{ p: "p1", nome: "Pão francês", un: "un", qtd: 80, preco: 1.1 }, { p: "p2", nome: "Bolo de chocolate inteiro", un: "un", qtd: 1, preco: 54.9 }] }, muda);
+
+test("comanda da encomenda: dia, hora, recado, sinal e quanto falta pagar", () => {
+  const t = I.texto(I.comanda(encomenda(), casa), 80);
+  igual.match(t, /ENCOMENDA EA-007/);
+  igual.match(t, /Entrega +28\/12\/2026 17:30\nsegunda-feira/);
+  igual.match(t, /Pao frances\n +80 un x 1,10 +88,00/);
+  igual.match(t, /Sinal \(Pix\) +-50,00\nFalta pagar +92,90/);
+  igual.match(t, /Obs\.: Escrever no bolo: Parabens, Theo/);
+  igual.doesNotMatch(I.texto(I.comanda(encomenda({ sinal: null }), casa), 80), /Sinal|Falta pagar/);
+  igual.match(I.texto(I.comanda(encomenda({ situacao: "cancelada" }), casa), 80), /CANCELADA/);
+});
+
+test("lista do que fazer: total de cada produto e, embaixo, de quem é", () => {
+  const lista = [{ p: "p1", nome: "Pão francês", un: "un", qtd: 200, de: [{ hora: "07:00", cliente: "Escola Girassol", qtd: 120, obs: "" }, { hora: "17:30", cliente: "Dona Lúcia", qtd: 80, obs: "" }] }, { p: "p2", nome: "Bolo de chocolate inteiro", un: "un", qtd: 1, de: [{ hora: "17:30", cliente: "Dona Lúcia", qtd: 1, obs: "Parabéns, Theo" }] }];
+  const t = I.texto(I.listaParaFazer("2026-12-28", lista), 80);
+  igual.match(t, /segunda-feira, 28\/12\/2026/);
+  igual.match(t, /Pao frances +200 un\n +07:00 Escola Girassol: 120\n +17:30 Dona Lucia: 80/);
+  igual.match(t, /Bolo de chocolate inteiro +1 un\n +17:30 Dona Lucia\. Parabens, Theo/);
+  [I.listaParaFazer("2026-12-28", lista), I.comanda(encomenda(), casa)].forEach((l) => igual.ok(I.texto(l, 58).split("\n").every((x) => x.length <= 32)));
+});
+
+test("cupom de venda com devolução: mostra o que voltou, e o total é o que ficou", () => {
+  const v = R.COMUM.devolver(venda(), { id: "o1", data: "2026-12-28T16:02:00", itens: [{ k: 0, p: "p1", qtd: 2 }], forma: "Dinheiro", destino: "estoque" }).venda;
+  const t = I.texto(I.cupom(v, casa), 80);
+  igual.match(t, /TOTAL +R\$ 24,76/);
+  igual.match(t, /Devolvido em 28\/12\/2026 16:02\n +2 un Pao frances +2,20/);
+  igual.doesNotMatch(t, /Troco/); // o troco de antes não bate com o que ficou
+});

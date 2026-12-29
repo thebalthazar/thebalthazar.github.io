@@ -33,12 +33,34 @@
     const poupou = U.r2(U.soma(v.itens, (x) => (x.cheio > x.preco ? (x.cheio - x.preco) * x.qtd : 0)));
     if (poupou > 0) l.push({ t: "Você economizou R$ " + U.valor(poupou) + " em promoções" });
     if (v.troco > 0) l.push({ e: "Recebido em dinheiro", d: U.valor(v.recebido) }, { e: "Troco", d: U.valor(v.troco), f: 1 });
+    (v.devolvidos || []).forEach((d) => l.push(fio, { t: "Devolvido em " + U.dataHora(d.data), f: 1 }, ...d.itens.map((x) => ({ e: "  " + U.saldo(x.qtd, x.un) + " " + x.nome, d: U.valor(x.valor) }))));
     const fiado = v.pagamentos.find((p) => p.tipo === "Fiado");
     if (fiado) l.push(fio, { t: "Fiado de " + (fiado.cliente || v.cliente) + ", a receber em " + U.dataBR(fiado.recebe) }, { t: "" }, { t: "" }, { t: "Assinatura: ".padEnd(30, "_") });
     l.push(fio);
     if (cfg.rodape) l.push({ t: cfg.rodape, c: 1 });
     l.push({ t: "Não é documento fiscal", c: 1 });
     return l;
+  }
+  /* Fica com o cliente ou vai presa na caixa do bolo */
+  function encomenda(e, cfg) {
+    const l = topo(cfg), dia = U.dia(e.entrega), s = e.sinal;
+    l.push(fio, { t: "ENCOMENDA " + e.numero, c: 1, f: 1, g: 1 });
+    if (e.situacao !== "aberta") l.push({ t: e.situacao === "cancelada" ? "CANCELADA" : "ENTREGUE", c: 1, f: 1 });
+    l.push({ t: e.cliente, f: 1 });
+    if (e.telefone) l.push({ t: "Tel. " + e.telefone });
+    l.push({ e: "Entrega", d: U.dataBR(dia) + " " + U.hora(e.entrega), f: 1 }, { t: U.diaExtenso(dia) }, fio);
+    e.itens.forEach((i) => l.push({ t: i.nome, f: 1 }, { e: "  " + comQtd(i), d: U.valor(U.r2(i.qtd * i.preco)) }));
+    l.push(fio, { e: "TOTAL", d: "R$ " + U.valor(e.total), f: 1, g: 1 });
+    if (s) l.push({ e: "Sinal (" + s.forma + ")", d: "-" + U.valor(s.valor) }, { e: "Falta pagar", d: U.valor(U.r2(e.total - s.valor)), f: 1 });
+    if (e.obs) l.push(fio, { t: "Obs.: " + e.obs, f: 1 });
+    l.push(fio, { t: "Anotada em " + U.dataHora(e.criada) + (e.operador ? " por " + e.operador : ""), c: 1 }, { t: "Não é documento fiscal", c: 1 });
+    return l;
+  }
+  /* Para a produção: quanto de cada coisa e, embaixo, a hora e o cliente de cada pedido */
+  function paraFazer(dia, lista) {
+    const l = [{ t: "PARA FAZER", c: 1, f: 1, g: 1 }, { t: U.diaExtenso(dia) + ", " + U.dataBR(dia), c: 1, f: 1 }, fio];
+    lista.forEach((x) => { l.push({ e: x.nome, d: U.saldo(x.qtd, x.un), f: 1 }); x.de.forEach((d) => l.push({ t: "  " + d.hora + " " + d.cliente + (x.de.length > 1 ? ": " + U.saldo(d.qtd, "") : "") + (d.obs ? ". " + d.obs : "") })); });
+    return l.concat(fio, { t: "Impresso em " + U.dataHora(U.agora()), c: 1 });
   }
   function fechamento(c, r, cfg) {
     const l = topo(cfg), vale = (e, d, op) => l.push(Object.assign({ e, d: U.valor(d) }, op));
@@ -302,5 +324,5 @@
   const venda = (v, op) => imprimir(cupom(v, P.app.D.est.config, op), !(op && op.segunda) && v.pagamentos.some((p) => p.tipo === "Dinheiro"));
   const caixa = (c, r) => imprimir(fechamento(c, r, P.app.D.est.config));
 
-  P.impressao = { PADRAO, cupom, fechamento, teste, folhaCupom, texto, escpos, porta, opcoes, imprimir, venda, caixa, relatorio, letras, etiqueta, etiquetas, naBobina, dizeres, TAMANHOS, comLogo };
+  P.impressao = { PADRAO, cupom, fechamento, teste, comanda: encomenda, listaParaFazer: paraFazer, encomenda: (e) => imprimir(encomenda(e, P.app.D.est.config)), paraFazer: (dia, lista) => imprimir(paraFazer(dia, lista)), folhaCupom, texto, escpos, porta, opcoes, imprimir, venda, caixa, relatorio, letras, etiqueta, etiquetas, naBobina, dizeres, TAMANHOS, comLogo };
 })((globalThis.Padaria = globalThis.Padaria || {}));

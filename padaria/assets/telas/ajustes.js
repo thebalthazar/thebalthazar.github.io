@@ -73,7 +73,7 @@
   /* ================= venda e margem ================= */
   function daVenda(lugar) {
     const A = P.app, D = A.D, c = D.est.config, b = Object.assign({ digitos: 4, conteudo: "preco" }, A.prefs.balanca);
-    const conta = h("p", { class: "nota" }), margem = ui.numero({ casas: 0, casasMax: 1, sufixo: "%", valor: c.margemMinima, aoMudar: () => mudar() });
+    const conta = h("p", { class: "nota" }), margem = ui.numero({ casas: 0, casasMax: 1, sufixo: "%", valor: c.margemMinima, aoMudar: () => mudar() }), limite = ui.dinheiro({ valor: c.limiteFiado === "" ? null : c.limiteFiado, dica: "sem limite" });
     const mudar = () => { const m = margem.ler(); conta.textContent = m >= 0 && m < 100 ? "Exemplo: o que custa R$ 5,00 não sai por menos de " + U.dinheiro(R.precoParaMargem(5, m)) + " sem um administrador." : ""; };
     mudar();
     const teste = ui.texto({ inputmode: "numeric", maxlength: 13, placeholder: "Passe uma etiqueta aqui", oninput: () => ler() }), cTeste = campo("Testar", teste, { ajuda: "A etiqueta tem 13 números e começa com 2." });
@@ -95,6 +95,11 @@
         await D.configurar({ margemMinima: U.r2(m) }); aviso("Margem mínima salva.");
       }), h("div", { class: "separado" }, ui.chave("Mostrar a margem durante a venda", A.prefs.verMargem !== false, { ajuda: "Só administradores veem. Vale para este aparelho.", aoMudar: (v) => A.preferir({ verMargem: v }).catch(ui.erro) }))],
       { sub: "Margem é quanto do preço sobra depois do custo. Desconto que deixe a venda abaixo do mínimo só passa com a senha de um administrador, e fica no histórico. Cada produto pode ter um mínimo próprio." }),
+      ui.cartao("Limite do fiado", formulario([campo("Até quanto cada cliente pode dever", limite, { classe: "campo-6 campo-tudo", ajuda: "Vazio é sem limite." })], async () => {
+        const v = limite.ler();
+        if (v < 0) throw new Error("O limite não pode ser negativo.");
+        await D.configurar({ limiteFiado: v == null ? "" : U.r2(v) }); aviso(v == null ? "Fiado sem limite." : "Limite do fiado salvo.");
+      }), { sub: "Acima do limite, a venda só passa com a senha de um administrador, e fica no histórico. Um cliente pode ter o próprio limite, em Financeiro, Clientes." }),
       ui.cartao("Etiqueta da balança", h("div", { class: "campos" }, campo("Código do produto na etiqueta", digitos, { classe: "campo-6 campo-tudo" }), campo("O que a etiqueta traz", conteudo, { classe: "campo-6 campo-tudo" }), cTeste), { sub: "Para balança que imprime código de barras. O código do item na balança precisa ser o mesmo do cadastro. Vale para este aparelho." }));
   }
 
@@ -126,7 +131,7 @@
     if (r === "ok") aviso("Forma de pagamento salva.");
     if (r === "excluir" && (await ui.confirmar({ titulo: "Excluir " + f.nome + "?", texto: "As vendas já feitas continuam como estão. Se for só por um tempo, desligue em vez de excluir.", sim: "Excluir", perigo: true }))) { await gravar(lista.filter((_, i) => i !== k)); aviso("Forma excluída."); }
   }
-  const DO_SISTEMA = ["Fornecedores", "Fiado recebido"]; // o aplicativo lança nelas sozinho
+  const DO_SISTEMA = ["Fornecedores", "Fiado recebido", "Sinal de encomenda"]; // o aplicativo lança nelas sozinho
   async function categoria(k) {
     const D = P.app.D, lista = D.est.categorias, c = k == null ? { nome: "", tipo: "Saída", resultado: true } : lista[k], fixa = k != null && DO_SISTEMA.indexOf(c.nome) >= 0;
     const usos = k == null ? 0 : Array.from(D.est.financeiro.values()).filter((l) => l.categoria === c.nome).length;
@@ -249,6 +254,10 @@
     switch (op.op) {
       case "venda": return "Venda " + op.venda.numero + ", " + U.dinheiro(op.venda.total);
       case "cancelar": return "Cancelamento de venda";
+      case "devolver": return "Devolução de parte de uma venda";
+      case "encomenda": { const e = D.est.encomendas.get(op.alvo); return "Encomenda " + ((op.campos && op.campos.numero) || (e && e.numero) || op.alvo); }
+      case "cliente": { const c = D.est.clientes.get(op.alvo); return "Cliente " + (de || (c && c.nome) || op.alvo); }
+      case "cliente.excluir": return "Exclusão de cliente";
       case "estoque": return op.tipo + " de estoque, " + U.plural(op.linhas.length, "item", "itens");
       case "produto": return "Produto " + ((op.campos && op.campos.nome) || (p && p.nome) || op.alvo);
       case "produto.excluir": return "Exclusão de produto";
@@ -261,6 +270,8 @@
       default: return "Ajustes";
     }
   }
+  /* venda recusada segura também o fiado e o sinal que dependem dela: resolver uma resolve todos */
+  const comEste = (x) => (x.junto && x.junto.length ? " Junto com este registro: " + U.juntar(x.junto.map(descrever)) + "." : "");
   const autor = (op) => { const u = P.app.D.est.usuarios.get(op.quem); return u ? u.nome : ""; };
 
   function daPlanilha(lugar) {
@@ -341,7 +352,7 @@
           S.mensagem && recado(S.situacao === "erro" ? "critico" : "alerta", "circle-alert", S.mensagem),
           h("p", null, n ? U.plural(n, "registro espera envio", "registros esperam envio") + "." : "Nada esperando envio."))],
         { acoes: [pl.url && h("a", { class: "botao botao-pequeno", href: pl.url, target: "_blank", rel: "noopener noreferrer" }, icone("sheet"), h("span", null, "Abrir planilha")), botao("Sincronizar", { classe: "botao-pequeno", icone: "refresh-cw", desligado: S.situacao === "enviando", ao: acao(async () => { if (await S.agora()) aviso("Planilha em dia."); }) })].filter(Boolean) }),
-        D.problemas.length > 0 && ui.cartao("Registros recusados", h("ul", { class: "lista-linhas lista-quebra" }, D.problemas.map((x, k) => h("li", null, h("div", null, h("strong", null, descrever(x.op) + (autor(x.op) ? ", por " + autor(x.op) : "")), h("small", null, U.dataHora(x.data) + ". " + x.motivo)), x.op.op !== "usuario.senha" && botao(D.sessao ? "Autorizar e enviar" : "Tentar de novo", { classe: "botao-pequeno", ao: acao(async () => { await D.resolverProblema(k, true); await S.agora(); }) }), botao("Descartar", { classe: "botao-pequeno", ao: acao(async () => { if (await ui.confirmar({ titulo: "Descartar este registro?", texto: descrever(x.op) + ". Ele não vai para a planilha e não volta.", sim: "Descartar", perigo: true })) await D.resolverProblema(k, false); }) })))), { sub: "A planilha não aceitou estes registros: o perfil de quem fez não permite, ou algo foi apagado nela. Ao autorizar, o seu nome fica no histórico junto com o de quem fez." }),
+        D.problemas.length > 0 && ui.cartao("Registros recusados", h("ul", { class: "lista-linhas lista-quebra" }, D.problemas.map((x, k) => h("li", null, h("div", null, h("strong", null, descrever(x.op) + (autor(x.op) ? ", por " + autor(x.op) : "")), h("small", null, U.dataHora(x.data) + ". " + x.motivo + comEste(x))), x.op.op !== "usuario.senha" && botao(D.sessao ? "Autorizar e enviar" : "Tentar de novo", { classe: "botao-pequeno", ao: acao(async () => { await D.resolverProblema(k, true); await S.agora(); }) }), botao("Descartar", { classe: "botao-pequeno", ao: acao(async () => { if (await ui.confirmar({ titulo: "Descartar este registro?", texto: descrever(x.op) + "." + comEste(x) + " Não vai para a planilha e não volta.", sim: "Descartar", perigo: true })) await D.resolverProblema(k, false); }) })))), { sub: "A planilha não aceitou estes registros: o perfil de quem fez não permite, ou algo foi apagado nela. Ao autorizar, o seu nome fica no histórico junto com o de quem fez." }),
         D.aparelhos.length > 0 && ui.cartao("Aparelhos ligados", ui.tabela({ legenda: "Aparelhos", densa: true, linhas: D.aparelhos, colunas: [{ t: "Aparelho", v: (a) => [a.nome, a.id === D.aparelho.id && h("small", null, "este")] }, { t: "Vendas com a letra", v: (a) => a.letra }, { t: "Visto em", n: true, v: (a) => U.dataHora(a.visto) }] })));
     }
     const desenhar = () => {

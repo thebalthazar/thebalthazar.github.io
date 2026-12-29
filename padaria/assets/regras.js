@@ -477,20 +477,22 @@
   const paraCima = (v, un) => (U.fracionada(un) ? Math.max(0, Math.ceil(r3(v) * 10 - 1e-9)) / 10 : Math.max(0, Math.ceil(r3(v) - 1e-9)));
 
   const abertas = (encomendas) => encomendas.filter((e) => e.situacao === "aberta");
-  /* O que foi encomendado para um dia, somado por produto */
-  function encomendado(encomendas, alvo) {
+  /* O que está encomendado e não saiu, somado por produto, nos dias em que "serve" diz sim. Com os produtos, conta
+     também o que vai na receita do que é feito na hora: 50 mistos quentes pedem 50 pães. */
+  function somarPedidos(encomendas, serve, produtos) {
     const m = new Map();
-    abertas(encomendas || []).filter((e) => dia(e.entrega) === alvo).forEach((e) => e.itens.forEach((i) => {
+    abertas(encomendas || []).filter((e) => serve(dia(e.entrega))).forEach((e) => e.itens.concat(produtos ? gastoDaVenda(e.itens, produtos) : []).forEach((i) => {
       const x = acumular(m, i.p, () => ({ p: i.p, nome: i.nome, un: i.un, qtd: 0, n: 0 }));
       x.qtd = r3(x.qtd + i.qtd); x.n += 1;
     }));
     return m;
   }
+  const encomendado = (encomendas, alvo) => somarPedidos(encomendas, (d) => d === alvo);
 
-  /* Quanto produzir: média do que saiu no balcão nos últimos 4 dias iguais (as 4 últimas segundas,
-     por exemplo), mais o que está encomendado para o dia, menos o que ainda está na prateleira */
+  /* Quanto produzir: média do que saiu no balcão nos últimos 4 dias iguais (as 4 últimas segundas, por exemplo), mais o
+     que está encomendado para o dia, menos o que está na prateleira e não é de uma encomenda que sai antes */
   function previsao(vendas, produtos, alvo, encomendas) {
-    const pedidos = encomendado(encomendas, alvo);
+    const porId = new Map(Array.from(produtos.values(), (p) => [p.id, p])), pedidos = somarPedidos(encomendas, (d) => d === alvo, porId), antes = somarPedidos(encomendas, (d) => d < alvo, porId);
     vendas = vendas.filter((v) => !v.encomenda); // o que foi encomendado no passado não é procura do balcão
     const dsem = U.semana(alvo);
     const abertos = new Set(validas(vendas).map((v) => dia(v.data)));
@@ -499,7 +501,7 @@
     validas(vendas).forEach((v) => {
       const k = datas.indexOf(dia(v.data));
       if (k < 0) return;
-      v.itens.forEach((i) => { acumular(qtd, i.p, () => datas.map(() => 0))[k] += i.qtd; });
+      v.itens.concat(v.consumo || []).forEach((i) => { acumular(qtd, i.p, () => datas.map(() => 0))[k] += i.qtd; });
     });
     const itens = [];
     produtos.forEach((p) => {
@@ -507,11 +509,12 @@
       if (p.tipo !== "Produção própria" || !p.ativo || !(qtd.has(p.id) || pedido)) return;
       const q = qtd.get(p.id) || [0];
       const media = datas.length ? soma(q) / datas.length : 0;
-      const saldo = p.controla ? Math.max(0, p.estoque || 0) : 0;
+      const reservado = p.controla && antes.has(p.id) ? antes.get(p.id).qtd : 0;
+      const saldo = p.controla ? Math.max(0, (p.estoque || 0) - reservado) : 0;
       const falta = Math.max(0, media + pedido - saldo);
       itens.push({
         p: p.id, nome: p.nome, un: p.unidade, media: r3(media), menor: r3(Math.min.apply(null, q)), maior: r3(Math.max.apply(null, q)), pedido,
-        saldo: p.controla ? r3(p.estoque || 0) : null,
+        saldo: p.controla ? r3(p.estoque || 0) : null, reservado,
         produzir: paraCima(falta, p.unidade),
       });
     });
@@ -690,10 +693,13 @@
     });
   }
 
-  /* O que está na prateleira e vence até "dias" à frente. O que chegou primeiro sai primeiro, então o saldo de
-     agora é formado pelas entradas mais recentes. Entrada sem validade também ocupa o lugar dela na conta. */
+  /* O que está na prateleira e venceu ou está perto de vencer. O que chegou primeiro sai primeiro, então o saldo de
+     agora é formado pelas entradas mais recentes. Entrada sem validade também ocupa o lugar dela na conta.
+     "Perto" depende de quanto a coisa dura: um terço do prazo, até uma semana. Leite avisa dias antes; pão, só no
+     último dia; e o que vence no dia em que é feito só aparece se sobrou, senão a fornada de hoje já nasceria na lista. */
+  const avisarAntes = (vida) => (vida > 0 ? Math.min(7, Math.floor(vida / 3)) : -1);
   function vencendo(produtos, movimentos, hoje, dias) {
-    const ate = U.somaDias(hoje, dias), por = new Map(), r = [];
+    const por = new Map(), r = [];
     movimentos.forEach((m) => { if (m.qtd > 0 && (m.tipo === "Compra" || m.tipo === "Produção")) acumular(por, m.p, () => []).push(m); });
     produtos.forEach((p) => {
       let resta = p.controla ? r3(p.estoque || 0) : 0;
@@ -703,9 +709,15 @@
         const q = Math.min(resta, m.qtd);
         if (!(q > 0)) return;
         resta = r3(resta - q);
-        if (m.vence && m.vence <= ate) lotes.set(m.vence, r3((lotes.get(m.vence) || 0) + q));
+        if (!m.vence) return;
+        const x = acumular(lotes, m.vence, () => ({ qtd: 0, vida: 0 }));
+        x.qtd = r3(x.qtd + q);
+        x.vida = Math.max(x.vida, U.diasEntre(dia(m.data), m.vence));
       });
-      lotes.forEach((qtd, vence) => r.push({ p: p.id, nome: p.nome, un: p.unidade, qtd, vence, dias: U.diasEntre(hoje, vence), custo: p.custo, valor: p.custo == null ? null : r2(qtd * p.custo) }));
+      lotes.forEach((x, vence) => {
+        const faltam = U.diasEntre(hoje, vence);
+        if (faltam <= (dias == null ? avisarAntes(x.vida) : dias)) r.push({ p: p.id, nome: p.nome, un: p.unidade, qtd: x.qtd, vence, dias: faltam, custo: p.custo, valor: p.custo == null ? null : r2(x.qtd * p.custo) });
+      });
     });
     return r.sort((a, b) => (a.vence < b.vence ? -1 : a.vence > b.vence ? 1 : a.nome < b.nome ? -1 : 1));
   }

@@ -5,7 +5,7 @@
   const { h, trocar, icone, aviso, dialogo, campo } = ui;
   P.telas = P.telas || {};
 
-  const SIMBOLO = { Dinheiro: "banknote", Pix: "qr-code", "Cartão": "credit-card", Vale: "ticket", Fiado: "notebook-pen", Outro: "wallet" };
+  const SIMBOLO = { Dinheiro: "banknote", Pix: "qr-code", "Cartão": "credit-card", Vale: "ticket", Fiado: "notebook-pen", Sinal: "calendar-clock", Outro: "wallet" };
   const formasAtivas = () => P.app.D.est.formas.filter((f) => f.ativa);
 
   /* ---------------- procurar produto ---------------- */
@@ -57,18 +57,23 @@
 
   /* ---------------- venda registrada ---------------- */
 
+  /* "50 Pão francês", "1,5 kg Pão de queijo" */
+  const noMeio = (forma) => (/^pix/i.test(forma) ? forma : minuscula(forma)); // "em dinheiro", "em Pix"
+  const quanto = (i) => U.saldo(i.qtd, i.un === "un" ? "" : i.un) + "\u00a0" + i.nome;
   const comoPagou = (v) => U.juntar(Array.from(new Set(v.pagamentos.map((p) => p.forma)))) || "Sem cobrança";
 
   async function verVenda(id) {
     const A = P.app, D = A.D, v = await D.venda(id);
     if (!v) { aviso("Não encontrei essa venda neste aparelho.", { tipo: "alerta" }); return; }
     const linha = (e, d, classe) => h("div", { class: ["conta", classe] }, h("span", null, e), h("span", null, d));
-    const cancelada = v.situacao === "cancelada";
+    const cancelada = v.situacao === "cancelada", pedido = v.encomenda && D.est.encomendas.get(v.encomenda), quemLiberou = v.liberadaPor ? " por " + v.liberadaPor : "";
     const r = await dialogo({
-      titulo: "Venda " + v.numero, sub: [U.dataHora(v.data), v.operador, v.aparelho].filter(Boolean).join(", "),
+      titulo: "Venda " + v.numero, sub: [U.dataHora(v.data), v.operador, v.aparelho].filter(Boolean).join(", "), classe: "dialogo-ficha",
       corpo: h("div", { class: "prosa" },
         cancelada && h("p", { class: "recado recado-critico" }, icone("circle-alert"), h("span", null, "Cancelada em " + U.dataHora(v.cancelada.data) + (v.cancelada.operador ? " por " + v.cancelada.operador : "") + (v.cancelada.liberou ? ", com autorização de " + v.cancelada.liberou : "") + (v.cancelada.motivo ? ". Motivo: " + v.cancelada.motivo : "") + ".")),
-        h("ul", { class: "lista-linhas" }, v.itens.map((i) => h("li", null, h("div", null, h("strong", null, i.nome), h("small", null, U.qtd(i.qtd, i.un) + " × " + U.dinheiro(i.preco) + (i.desc > 0 ? ", desconto de " + U.dinheiro(i.desc) : ""))), h("span", { class: "forte" }, U.dinheiro(i.total))))),
+        (v.devolvidos || []).map((d) => h("p", { class: "recado recado-alerta" }, icone("undo-2"), h("span", null, "Devolução em " + U.dataHora(d.data) + (d.operador ? " por " + d.operador : "") + (d.liberou ? ", com autorização de " + d.liberou : "") + ": " + U.juntar(d.itens.map(quanto)) + ", " + U.dinheiro(d.valor) + ". " + (d.destino === "perda" ? "Foi para o descarte." : "Voltou para a prateleira.") + (d.motivo ? " Motivo: " + d.motivo + "." : "")))),
+        v.encomenda && h("p", { class: "nota" }, "Entrega da encomenda" + (pedido ? " " + pedido.numero + ", anotada em " + U.dataHora(pedido.criada) : "") + "."),
+        h("ul", { class: "lista-linhas" }, v.itens.map((i) => h("li", null, h("div", null, h("strong", null, i.nome), h("small", null, U.qtd(i.qtd, i.un) + " × " + U.dinheiro(i.preco) + (i.cheio > i.preco ? ", em promoção (normal " + U.dinheiro(i.cheio) + ")" : "") + (i.desc > 0 ? ", desconto de " + U.dinheiro(i.desc) : ""))), h("span", { class: "forte" }, U.dinheiro(i.total))))),
         h("div", null,
           v.desconto > 0 && [linha("Subtotal", U.dinheiro(v.subtotal)), linha("Descontos", U.dinheiro(-v.desconto))],
           linha("Total", h("strong", null, U.dinheiro(v.total)), "forte"),
@@ -76,26 +81,73 @@
           v.troco > 0 && linha("Troco para " + U.dinheiro(v.recebido), U.dinheiro(v.troco)),
           A.adm() && v.total > v.semCusto && linha("Lucro bruto", U.dinheiro(U.r2(v.total - v.semCusto - v.custo)) + " (" + U.pct(R.margem(v.total - v.semCusto, v.custo)) + ")", "fraco"),
           v.semAutorizacao && linha("Abaixo da margem", "sem autorização", "negativo"),
-          v.liberada && linha("Abaixo da margem", "autorizada" + (v.liberadaPor ? " por " + v.liberadaPor : ""), "fraco"))),
-      acoes: [!cancelada && { texto: "Cancelar venda", icone: "undo-2", valor: "cancelar" }, { texto: "Imprimir", icone: "printer", valor: "imprimir" }, { texto: "Fechar", principal: true, valor: "" }].filter(Boolean),
+          v.liberada && linha("Abaixo da margem", "autorizada" + quemLiberou, "fraco"),
+          v.semLimite && linha("Fiado acima do limite", "sem autorização", "negativo"),
+          v.acimaDoLimite && linha("Fiado acima do limite", "autorizado" + quemLiberou, "fraco"))),
+      acoes: [!cancelada && { texto: "Cancelar venda", icone: "x", valor: "cancelar" }, !cancelada && (v.itens.length > 1 || v.itens[0].qtd > 1) && { texto: "Devolver parte", icone: "undo-2", valor: "devolver" }, { texto: "Imprimir", icone: "printer", valor: "imprimir" }, { texto: "Fechar", principal: true, valor: "" }].filter(Boolean),
     });
     if (r === "imprimir") await P.impressao.venda(v, { segunda: true });
     if (r === "cancelar") await cancelarVenda(v);
+    if (r === "devolver") await devolverParte(v);
   }
 
-  async function cancelarVenda(v) {
-    const A = P.app, outro = A.D.caixaDeOutro(v);
-    if (outro) {
-      await dialogo({ titulo: "Cancele pelo outro aparelho", classe: "dialogo-pequeno", corpo: h("div", { class: "prosa" }, h("p", null, "Esta venda foi paga em dinheiro no caixa de “" + outro.aparelho + "”, que ainda está aberto. O dinheiro está naquela gaveta."), h("p", null, "Cancele por lá. Se aquele aparelho não está mais em uso, feche antes o caixa dele, na tela Caixa.")), acoes: [{ texto: "Entendi", principal: true }] });
-      return false;
+  /* Uma parte volta e a venda continua valendo pelo resto. Quem faz a conta é a mesma regra que a planilha confere. */
+  async function devolverParte(v) {
+    if (await noOutroCaixa(v, "Devolva")) return false;
+    const A = P.app, liberou = await A.autorizar("Devolver parte da venda " + v.numero + ", de " + U.dinheiro(v.total) + ".");
+    if (!liberou) return false;
+    const volta = v.itens.map(() => 0), formas = Array.from(new Set(v.pagamentos.filter((p) => p.tipo !== "Fiado" && p.tipo !== "Sinal" && p.valor > 0).map((p) => p.forma)));
+    const forma = ui.escolha(formas, formas[0], { onchange: () => mostrar() }), motivo = ui.sugestoes({ placeholder: "Escolha ou escreva" }, ["Produto com problema", "Cliente desistiu", "Item trocado", "Erro no registro"]);
+    let destino = "estoque";
+    const itens = () => volta.map((qtd, k) => ({ k, p: v.itens[k].p, qtd })).filter((i) => i.qtd > 0);
+    const calcular = () => (itens().length ? R.COMUM.devolver(v, { id: "previa", data: U.agora(), itens: itens(), forma: forma.ler() }) : null);
+    const conta = h("div", { "aria-live": "polite" }), linha = (e, d, classe) => h("div", { class: ["conta", classe] }, h("span", null, e), h("strong", null, d));
+    function mostrar() {
+      const x = calcular();
+      trocar(conta, !x ? h("p", { class: "nota" }, "Escolha o que está voltando.") : x.erro ? h("p", { class: "campo-ajuda campo-erro" }, x.erro)
+        : x.tirou.map((p) => linha(p.tipo === "Fiado" ? "Sai do fiado" : "Devolver em " + noMeio(p.forma), U.dinheiro(p.valor), p.tipo === "Fiado" ? null : "forte")),
+      x && !x.erro && x.tirou.some((p) => p.tipo === "Cartão" || p.tipo === "Vale") && h("p", { class: "nota" }, "Cartão precisa de estorno na maquininha."));
     }
+    const quantas = (i, k) => {
+      /* uma dezena se conta nos botões; daí para cima é melhor digitar */
+      if (U.fracionada(i.un) || i.qtd > 12) return ui.numero({ casas: 0, casasMax: 3, peso: /^(kg|l)$/i.test(i.un), sufixo: i.un, dica: "0", rotulo: "Quanto volta de " + i.nome, aoMudar: (q) => { volta[k] = q > 0 ? U.r3(q) : 0; mostrar(); } });
+      const n = h("b", null, "0"), menos = h("button", { type: "button", disabled: true, "aria-label": "Menos um " + i.nome, onclick: () => por(-1) }, icone("minus")), mais = h("button", { type: "button", "aria-label": "Mais um " + i.nome, onclick: () => por(1) }, icone("plus"));
+      const por = (d) => { volta[k] = U.r3(Math.max(0, Math.min(i.qtd, volta[k] + d))); n.textContent = U.saldo(volta[k], ""); menos.disabled = !volta[k]; mais.disabled = volta[k] >= i.qtd; mostrar(); };
+      return h("div", { class: "passos" }, menos, n, mais);
+    };
+    mostrar();
+    const ok = await dialogo({
+      titulo: "Devolver parte da venda " + v.numero, sub: "O resto da venda continua valendo.", foco: ".botao-icone",
+      corpo: h("div", { class: "prosa" }, h("ul", { class: "lista-linhas" }, v.itens.map((i, k) => h("li", null, h("div", null, h("strong", null, i.nome), h("small", null, "Levou " + U.qtd(i.qtd, i.un) + " por " + U.dinheiro(i.total))), quantas(i, k)))),
+        h("div", { class: "campo" }, h("p", { class: "rotulo" }, "O produto"), ui.segmentos([{ v: "estoque", t: "Volta para a prateleira" }, { v: "perda", t: "Vai para o descarte" }], destino, (x) => { destino = x; }, "Para onde vai o produto")),
+        formas.length > 1 && campo("Devolver por", forma), campo("Motivo", motivo, { opcional: true }), conta),
+      acoes: [{ texto: "Voltar", valor: false }, { texto: "Registrar devolução", principal: true, ao: async () => {
+        const x = calcular();
+        if (!x || x.erro) throw new Error(x ? x.erro : "Escolha o que está voltando.");
+        await A.D.devolver(v.id, { itens: itens(), forma: forma.ler(), destino, motivo: motivo.ler() }, liberou);
+        return U.juntar(x.tirou.map((p) => U.dinheiro(p.valor) + (p.tipo === "Fiado" ? " saem do fiado" : " em " + noMeio(p.forma)))) + ".";
+      } }],
+    });
+    if (ok) aviso("Devolução registrada: " + ok, { tempo: 8000, acao: { texto: "Imprimir", ao: () => A.D.venda(v.id).then((n) => P.impressao.venda(n, { segunda: true })).catch(ui.erro) } });
+    return !!ok;
+  }
+
+  /* O dinheiro está na gaveta de outro aparelho, com o caixa ainda aberto: é lá que se mexe nele */
+  async function noOutroCaixa(v, verbo) {
+    const outro = P.app.D.caixaDeOutro(v);
+    if (outro) await dialogo({ titulo: verbo + " pelo outro aparelho", classe: "dialogo-pequeno", corpo: h("div", { class: "prosa" }, h("p", null, "Esta venda foi paga em dinheiro no caixa de “" + outro.aparelho + "”, que ainda está aberto. O dinheiro está naquela gaveta."), h("p", null, verbo + " por lá. Se aquele aparelho não está mais em uso, feche antes o caixa dele, na tela Caixa.")), acoes: [{ texto: "Entendi", principal: true }] });
+    return !!outro;
+  }
+  async function cancelarVenda(v) {
+    const A = P.app;
+    if (await noOutroCaixa(v, "Cancele")) return false;
     const liberou = await A.autorizar("Cancelar a venda " + v.numero + ", de " + U.dinheiro(v.total) + ".");
     if (!liberou) return false;
     const motivo = ui.sugestoes({ placeholder: "Escolha ou escreva" }, ["Erro no registro", "Cliente desistiu", "Produto com problema", "Pagamento não aprovado"]);
     /* o que o cliente já pagou, na hora ou depois, quando era fiado */
     const fiado = Array.from(A.D.est.financeiro.values()).filter((l) => l.origem === "fiado:" + v.id && l.tipo === "Entrada"), pagou = new Map();
     v.pagamentos.filter((p) => p.tipo !== "Fiado" && p.valor > 0).concat(fiado.filter((l) => l.pago)).forEach((p) => pagou.set(p.forma, U.r2((pagou.get(p.forma) || 0) + p.valor)));
-    const devolver = Array.from(pagou).map((x) => U.dinheiro(x[1]) + " em " + (x[0] || "dinheiro").toLowerCase()), deve = U.soma(fiado.filter((l) => !l.pago), (l) => l.valor);
+    const devolver = Array.from(pagou).map((x) => U.dinheiro(x[1]) + " em " + noMeio(x[0] || "dinheiro")), deve = U.soma(fiado.filter((l) => !l.pago), (l) => l.valor);
     const ok = await dialogo({
       titulo: "Cancelar a venda " + v.numero + "?", classe: "dialogo-pequeno",
       corpo: h("div", { class: "prosa" }, h("p", null, "Os itens voltam para o estoque e a venda sai dos relatórios. O registro continua guardado como cancelado."),
@@ -113,7 +165,7 @@
       colunas: [
         { t: "Venda", v: (v) => [v.numero, h("small", null, op && op.comData ? U.dataHora(v.data) : U.hora(v.data))] },
         { t: "Itens", so: "medio", v: (v) => U.resumir(v.itens.map((i) => i.nome), 2) },
-        { t: "Pagamento", v: (v) => (v.situacao === "cancelada" ? ui.selo("Cancelada", "critico") : comoPagou(v)) },
+        { t: "Pagamento", v: (v) => (v.situacao === "cancelada" ? ui.selo("Cancelada", "critico") : [comoPagou(v), v.devolvidos && h("small", null, "com devolução de " + U.dinheiro(U.soma(v.devolvidos, (d) => d.valor)))]) },
         { t: "Total", n: true, v: (v) => h("span", { class: "riscar" }, U.dinheiro(v.total)) },
       ],
     }, op));
@@ -132,7 +184,8 @@
     Estoque: { Compra: "lançou compra de", "Produção": "lançou produção de", Perda: "lançou perda de", Contagem: "contou", "Saldo inicial": "informou o saldo de", "Acertou o saldo": "acertou o saldo de" },
     Conta: { Criou: "lançou", "Lançou": "lançou", Mudou: "mudou a conta", Excluiu: "excluiu a conta", Pagou: "pagou", Recebeu: "recebeu" },
     Caixa: { Abriu: "abriu o caixa", Fechou: "fechou o caixa", Sangria: "retirou dinheiro da gaveta", Suprimento: "colocou dinheiro na gaveta" },
-    Venda: { Vendeu: "fez a venda", Cancelou: "cancelou a venda", "Vendeu abaixo da margem": "vendeu abaixo da margem na venda" },
+    Venda: { Vendeu: "fez a venda", Cancelou: "cancelou a venda", "Vendeu abaixo da margem": "vendeu abaixo da margem na venda", "Vendeu fiado acima do limite": "vendeu fiado acima do limite na venda", "Devolveu parte": "recebeu de volta parte da venda" },
+    Encomenda: { Criou: "anotou a encomenda", Mudou: "mudou a encomenda", Cancelou: "cancelou a encomenda" }, Cliente: { Criou: "cadastrou o cliente", Mudou: "mudou o cliente", Excluiu: "excluiu o cliente" },
     "Usuário": { Criou: "criou o acesso de", Mudou: "mudou o acesso de", "Deu código novo": "deu código novo a", "Trocou a senha": "trocou a senha de", "Recuperou o acesso": "recuperou o acesso de", "Gerou código de recuperação": "gerou código de recuperação para" },
     Ajustes: { Mudou: "mudou" }, Dados: { Enviou: "enviou", Restaurou: "restaurou" },
   };
@@ -144,7 +197,7 @@
     const verbo = (FEITO[r.tipo] || {})[r.acao] || minuscula(r.acao || "mexeu em");
     if (r.tipo === "Caixa") return [verbo, ""];
     if (r.tipo === "Ajustes") return [verbo + (r.sobre ? "" : " os ajustes"), r.sobre ? minuscula(r.sobre) : ""];
-    return [verbo, r.tipo === "Dados" ? minuscula(r.sobre || "") : r.tipo === "Venda" ? junto(r.sobre) : r.sobre];
+    return [verbo, r.tipo === "Dados" ? minuscula(r.sobre || "") : r.tipo === "Venda" || r.tipo === "Encomenda" ? junto(r.sobre) : r.sobre];
   }
   /* valor curto não se parte no fim da linha: "R$ 5,00", "12 un", "A-0036" */
   const junto = (t) => (t && t.length < 18 ? t.replace(/ /g, "\u00a0").replace(/-/g, "\u2011") : t);
@@ -209,11 +262,19 @@
     lista.forEach((g) => g.contas.sort((a, b) => (a.vencimento < b.vencimento ? -1 : 1)));
     return lista.sort((a, b) => b.total - a.total);
   }
-  /* Quem já comprou fiado, para o nome sair sempre igual */
-  function clientesFiado() {
-    const m = new Map();
-    P.app.D.est.financeiro.forEach((l) => { const x = /^Fiado de (.+), venda /.exec(l.descricao || ""); if (x) m.set(U.normalizar(x[1]), x[1]); });
+  /* Quem já está no cadastro, já encomendou ou já comprou fiado, para o nome sair sempre igual */
+  function clientes() {
+    const est = P.app.D.est, m = new Map(), por = (nome) => { const k = R.COMUM.chaveNome(nome); if (k && !m.has(k)) m.set(k, nome); };
+    est.clientes.forEach((c) => por(c.nome));
+    est.encomendas.forEach((e) => por(e.cliente));
+    est.financeiro.forEach((l) => { const x = /^Fiado de (.+), venda /.exec(l.descricao || ""); if (x) por(x[1]); });
     return Array.from(m.values()).sort((a, b) => a.localeCompare(b, "pt-BR"));
+  }
+  /* O telefone do cadastro ou, sem ele, o da encomenda mais recente */
+  function telefoneDe(nome) {
+    const est = P.app.D.est, k = R.COMUM.chaveNome(nome), tem = (x) => R.COMUM.chaveNome(x) === k;
+    const c = Array.from(est.clientes.values()).find((x) => tem(x.nome) && x.telefone);
+    return c ? c.telefone : (Array.from(est.encomendas.values()).filter((e) => tem(e.cliente) && e.telefone).sort((x, y) => (x.criada < y.criada ? 1 : -1))[0] || { telefone: "" }).telefone;
   }
 
   /* QR code em SVG, com a margem branca que a câmera precisa */
@@ -227,5 +288,5 @@
     return h("svg", { viewBox: "0 0 " + (n + 8) + " " + (n + 8), role: "img", "aria-label": "QR code", "shape-rendering": "crispEdges" }, h("rect", { width: n + 8, height: n + 8, fill: "#fff" }), h("path", { d, fill: "#000" }));
   };
 
-  P.comum = { SIMBOLO, formasAtivas, procurar, buscaProduto, comoPagou, verVenda, cancelarVenda, tabelaVendas, ultimasVendas, abrirCaixa, fiados, clientesFiado, feito, frase, nomeDe, variosAparelhos, listaAlteracoes, historicoDe };
+  P.comum = { SIMBOLO, formasAtivas, procurar, buscaProduto, quanto, comoPagou, verVenda, cancelarVenda, devolverParte, tabelaVendas, ultimasVendas, abrirCaixa, fiados, clientes, telefoneDe, feito, frase, nomeDe, variosAparelhos, listaAlteracoes, historicoDe };
 })((globalThis.Padaria = globalThis.Padaria || {}));

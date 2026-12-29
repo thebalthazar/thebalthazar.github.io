@@ -4,9 +4,10 @@
   const U = P.util, ui = P.ui, { ACESSO } = P.regras;
   const { h, trocar, icone, botao, aviso, acao, dialogo } = ui;
 
-  /* g: só para administrador. extra: no celular fica em "Mais"; "adm", só para quem administra */
+  /* g: só para administrador. extra: no celular fica em "Mais"; "adm", só para quem administra. n: o número que aparece em cima do desenho */
   const TELAS = [
     { v: "vender", t: "Vender", i: "shopping-basket" },
+    { v: "encomendas", t: "Encomendas", i: "calendar-clock", extra: "adm", n: () => P.telas.encomendas.paraHoje() },
     { v: "produtos", t: "Produtos", i: "tag", g: true, extra: true },
     { v: "etiquetas", t: "Etiquetas", i: "tags", extra: true },
     { v: "estoque", t: "Estoque", i: "package" },
@@ -101,13 +102,14 @@
     const D = A.D, S = A.S;
     faixas();
     if (naPorta) return;
+    const conta = (n) => n > 0 && h("b", { class: "nav-n", "aria-label": U.plural(n, "encomenda para hoje", "encomendas para hoje") }, n > 99 ? "99" : n), escondidas = U.soma(visiveis().filter((t) => noMais(t) && t.n), (t) => t.n());
     const elo = (t) => h("a", { href: "#" + t.v, class: noMais(t) && "nav-extra", "aria-current": t.v === telaAtual ? "page" : null, onclick: (e) => { if (t.v === telaAtual && location.hash === "#" + t.v) { e.preventDefault(); navegar(); } } },
-      h("span", { class: "nav-ico" }, icone(t.i)), h("span", null, t.t));
+      h("span", { class: "nav-ico" }, icone(t.i), conta(t.n ? t.n() : 0)), h("span", null, t.t));
     const s = SITUACAO[S.situacao], fila = D.fila.length, eu = D.sessao;
     const texto = S.situacao === "offline" && fila ? "Sem conexão, " + U.num(fila) + " na fila" : S.situacao === "enviando" && S.restam ? "Recebendo, faltam " + U.num(S.restam) : s[1];
     const maisAtual = TELAS.some((t) => noMais(t) && t.v === telaAtual);
     trocar($("trilho"), visiveis().map(elo),
-      h("button", { type: "button", class: ["nav-mais", maisAtual && "atual"], onclick: acao(mais) }, h("span", { class: "nav-ico" }, S.situacao === "erro" || S.situacao === "offline" ? icone(s[0]) : eu ? P.entrada.rosto(eu.nome) : icone("menu")), h("span", null, "Mais")),
+      h("button", { type: "button", class: ["nav-mais", maisAtual && "atual"], onclick: acao(mais) }, h("span", { class: "nav-ico" }, S.situacao === "erro" || S.situacao === "offline" ? icone(s[0]) : eu ? P.entrada.rosto(eu.nome) : icone("menu"), conta(escondidas)), h("span", null, "Mais")),
       h("div", { class: "trilho-pe" },
         h("button", { type: "button", class: "situacao situacao-" + S.situacao, title: S.mensagem || (D.conexao && D.conexao.ultima ? "Última sincronização: " + U.dataHora(D.conexao.ultima) : ""), onclick: acao(verSituacao) }, icone(s[0]), texto),
         eu && h("button", { type: "button", class: "quem", title: "Trocar de usuário, trocar a senha ou sair", onclick: acao(P.entrada.pessoa) }, P.entrada.rosto(eu.nome), h("span", null, h("strong", null, eu.nome), h("small", null, eu.perfil)))));
@@ -127,7 +129,7 @@
   }
   async function mais() {
     const opcao = (valor, figura, titulo, texto) => ({ fechar }) => h("button", { type: "button", class: "opcao", onclick: () => fechar(valor) }, figura, h("strong", null, titulo), icone("chevron-right"), h("span", null, texto));
-    const eu = A.D.sessao, s = SITUACAO[A.S.situacao], opcoes = visiveis().filter(noMais).map((t) => opcao(t.v, icone(t.i), t.t, { produtos: "Preços, promoções, custos e cadastro", etiquetas: "Preço, promoção e embalado para imprimir", financeiro: "Contas a pagar, a receber e fiado", usuarios: "Quem entra, com que senha e o que pode", ajustes: "Padaria, impressão, planilha e cópia" }[t.v]));
+    const eu = A.D.sessao, s = SITUACAO[A.S.situacao], opcoes = visiveis().filter(noMais).map((t) => opcao(t.v, icone(t.i), t.t, { encomendas: "Pedidos com dia e hora de entrega", produtos: "Preços, promoções, custos e cadastro", etiquetas: "Preço, promoção e embalado para imprimir", financeiro: "Contas a pagar, a receber e fiado", usuarios: "Quem entra, com que senha e o que pode", ajustes: "Padaria, impressão, planilha e cópia" }[t.v]));
     if (A.adm() || A.D.conexao) opcoes.push(opcao("situacao", icone(s[0]), s[1], A.D.conexao ? (A.D.fila.length ? U.plural(A.D.fila.length, "registro na fila", "registros na fila") : "Nada na fila") : "Ligar à planilha do Google"));
     if (eu) opcoes.push(opcao("pessoa", P.entrada.rosto(eu.nome), eu.nome, "Trocar de usuário, trocar a senha ou sair"));
     const r = await dialogo({ titulo: "Mais", classe: "dialogo-pequeno", corpo: (d) => h("div", { class: "opcoes" }, opcoes.map((f) => f(d))) });
