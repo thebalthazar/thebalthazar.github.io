@@ -216,6 +216,8 @@
       nomeAparelho: P.instalacao.nome(), trava: travas ? (f) => travas.request("padaria", f) : undefined, canal: canal ? (v) => canal.postMessage(v) : undefined,
     }));
     await D.abrir();
+    const horaDaPlanilha = () => U.acertar((D.conexao || {}).acerto);
+    horaDaPlanilha();
     A.prefs = (await D.pref("aparelho")) || {};
     const S = (A.S = P.criarSincronia(D, { trava: travas ? (f) => travas.request("padaria-rede", { ifAvailable: true }, (l) => (l ? f() : undefined)) : undefined }));
     A.acesso = P.criarAcesso(D, { canal: canal ? () => canal.postMessage("sessao") : undefined, apresentar: S.apresentar });
@@ -227,6 +229,7 @@
 
     let pedido = 0;
     D.ouvir((m) => {
+      horaDaPlanilha();
       if (m.motivo) aviso(m.motivo, { tipo: "alerta", tempo: 9000 });
       if (m.sessao) { if (!D.sessao) fecharDialogos(); contarTrava(); }
       moldar();

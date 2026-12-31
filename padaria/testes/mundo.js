@@ -13,16 +13,17 @@ function mundo() {
   m.planilha = criarPlanilha({ relogio: () => m.t });
   m.planilha.instalar();
   m.novo = async (nome, bd) => {
-    const a = { nome, bd: bd || banco.memoria(), rede: "boa" };
+    const a = { nome, bd: bd || banco.memoria(), rede: "boa", adianta: 0, ida: 700, volta: 0 }; // adianta: quanto o relógio dele está à frente, em ms
     a.reabrir = async () => {
-      a.D = await criarDados(a.bd, { nomeAparelho: nome, relogio: () => new Date(m.t) }).abrir();
+      a.D = await criarDados(a.bd, { nomeAparelho: nome, relogio: () => new Date(m.t + a.adianta) }).abrir();
       a.C = criarAcesso(a.D, { voltas: 50, relogio: () => m.t, apresentar: (id, k) => a.S.apresentar(id, k) });
       a.avisos = [];
       a.D.ouvir((x) => { if (x.motivo) a.avisos.push(x.motivo); });
       a.S = criarSincronia(a.D, { manual: true, conferir: (x) => x, buscar: async (url, o) => {
-        m.t += 700;
+        m.t += a.ida;
         if (a.rede === "fora") throw new TypeError("Failed to fetch");
         const txt = JSON.stringify(m.planilha.enviar(o.body));
+        m.t += a.volta;
         if (a.rede === "perde") { a.rede = "boa"; throw new TypeError("Failed to fetch"); }
         return { ok: true, text: async () => txt };
       } });

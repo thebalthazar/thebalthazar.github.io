@@ -286,13 +286,14 @@ test("a gravação que para no meio, em qualquer passo, com outro aparelho fecha
 
 /* ---------------- sorteio ---------------- */
 
-/* Três aparelhos, duas gavetas (o Celular usa a do Balcão), rede que cai, resposta que se perde e planilha que para no
-   meio. No fim, cada fechamento é refeito do zero, com tudo o que aconteceu até aquela hora, e tem de dar o mesmo. */
+/* Três aparelhos, duas gavetas (o Celular usa a do Balcão), rede que cai, resposta que se perde, relógios diferentes e
+   planilha que para no meio. No fim, cada fechamento é refeito do zero, com tudo o que aconteceu até aquela hora, e tem de dar o mesmo. */
 function sorteador(semente) { let s = semente; return () => { s = (s * 1664525 + 1013904223) % 4294967296; return s / 4294967296; }; }
 async function sortear(semente, passos) {
   const rnd = sorteador(semente), um = (l) => l[Math.floor(rnd() * l.length)], int = (a, b) => a + Math.floor(rnd() * (b - a + 1));
   const m = mundo(), a0 = await padaria(m), feitos = {}, aps = [a0, await outro(m, "Celular", "carlos", "forno-quente"), await outro(m, "Tablet", "carlos", "forno-quente")];
   await aps[1].D.usarGaveta(a0.D.gavetaDaqui());
+  if (semente % 2) for (const a of aps) { a.adianta = int(-280, 280) * 1000; await a.S.agora(); } // relógios que não concordam
   for (let k = 0; k < passos; k++) {
     m.t += int(1000, 90000);
     const a = um(aps), D = a.D, c = D.caixaAberto(), x = rnd(), fez = (n) => { feitos[n] = (feitos[n] || 0) + 1; };

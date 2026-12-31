@@ -34,7 +34,7 @@
     let fimDele = dia;
     if (agora === "Férias" || agora === "Afastamento") while (u.dias[U.somaDias(fimDele, 1)] === agora) fimDele = U.somaDias(fimDele, 1);
     const turno = P.equipe.campoTurno(COMUM.turno(agora) ? agora : costume(dia)), ate = ui.data(fimDele, { min: dia, max: U.somaDias(dia, 365) }), cAte = campo("Até o dia", ate, { classe: "campo-6 campo-tudo", ajuda: "Para um dia só, deixe como está." });
-    const quem = ui.escolha(com.map((x) => ({ v: x.id, t: x.nome + " (" + (dizer(x, R.diaDaPessoa(x, dia)) || "sem horário") + ")" })), "", { "aria-label": "Trocar com" }), cQuem = campo("Trocar o dia com", quem, { ajuda: "Cada pessoa fica com o que era da outra neste dia." });
+    const quem = ui.escolha(com.map((x) => ({ v: x.id, t: x.nome + " (" + (dizer(x, R.diaDaPessoa(x, dia)) || "sem horário") + ")" })), ""), cQuem = campo("Trocar o dia com", quem, { ajuda: "Cada pessoa fica com o que era da outra neste dia." });
     const efeito = h("p", { class: "nota", "aria-live": "polite" }), que = ui.segmentos(QUE.map((x) => ({ v: x[0], t: x[1] })), COMUM.turno(agora) ? "turno" : agora || null, () => mostrar(), "O que acontece neste dia");
     ate.addEventListener("input", () => mostrar());
     /* Vários dias: férias e afastamento contam corridos. Folga, falta e outro horário só mudam os dias em que a pessoa trabalha. */

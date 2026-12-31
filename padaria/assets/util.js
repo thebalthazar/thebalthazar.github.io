@@ -73,11 +73,13 @@
   /* ---------------- datas (sempre texto local, sem fuso) ---------------- */
   const dois = (n) => String(n).padStart(2, "0");
   const diaDe = (d) => d.getFullYear() + "-" + dois(d.getMonth() + 1) + "-" + dois(d.getDate());
+  let acerto = 0; // segundos somados ao relógio do aparelho para a tela andar com o da planilha (dados.js diz quantos)
+  const relogio = () => new Date(Date.now() + acerto * 1000), acertar = (s) => { acerto = s || 0; };
   const agora = (d) => {
-    d = d || new Date();
+    d = d || relogio();
     return diaDe(d) + "T" + dois(d.getHours()) + ":" + dois(d.getMinutes()) + ":" + dois(d.getSeconds());
   };
-  const hoje = () => diaDe(new Date());
+  const hoje = () => diaDe(relogio());
   function objData(txt) {
     const m = /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2})(?::(\d{2}))?)?/.exec(String(txt || ""));
     return m ? new Date(+m[1], +m[2] - 1, +m[3], +(m[4] || 0), +(m[5] || 0), +(m[6] || 0)) : null;
@@ -163,7 +165,7 @@
 
   P.util = {
     arred, r2, r3, r4, soma, num, valor, dinheiro, custoTxt, pct, curto, unidade, qtd, saldo, fracionada, lerNumero, lerPeso,
-    agora, hoje, dia, objData, somaDias, somaMeses, diasEntre, semana, inicioMes, fimMes, dataBR, dataCurta, hora, dataHora,
+    agora, hoje, acertar, dia, objData, somaDias, somaMeses, diasEntre, semana, inicioMes, fimMes, dataBR, dataCurta, hora, dataHora,
     DIAS, DIAS_PL, MESES, diaExtenso, mesExtenso, normalizar, semAcento, plural, juntar, resumir, aleatorio, novoId, csv, ouvirLeitor,
   };
 })((globalThis.Padaria = globalThis.Padaria || {}));

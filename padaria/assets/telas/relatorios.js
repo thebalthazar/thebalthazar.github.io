@@ -279,8 +279,17 @@
   const PASSO = 60, MUITAS_LINHAS = 600;
   const filtroAlteracoes = { quem: "", tipo: "", limite: PASSO };
   const mudouPreco = (r) => r.tipo === "Produto" && r.acao === "Mudou" && r.mudou.some((m) => m[0] === "Preço");
-  const TIPOS = [["preco", "Mudanças de preço", mudouPreco], ["liberou", "Com autorização", (r) => !!r.liberou]].concat([["Produto", "Produtos"], ["Estoque", "Estoque"], ["Conta", "Contas"], ["Caixa", "Caixa"], ["Venda", "Vendas"], ["Encomenda", "Encomendas"], ["Cliente", "Clientes"], ["Funcionário", "Funcionários"], ["Escala", "Escala"], ["Ajustes", "Ajustes"], ["Dados", "Cópia e envio"]].map((t) => [t[0], t[1], (r) => r.tipo === t[0]]));
+  const sangria = (r) => r.tipo === "Caixa" && r.acao === "Sangria";
+  const TIPOS = [["preco", "Mudanças de preço", mudouPreco], ["liberou", "Com autorização", (r) => !!r.liberou], ["sangria", "Sangrias", sangria]].concat([["Produto", "Produtos"], ["Estoque", "Estoque"], ["Conta", "Contas"], ["Caixa", "Caixa"], ["Venda", "Vendas"], ["Encomenda", "Encomendas"], ["Cliente", "Clientes"], ["Funcionário", "Funcionários"], ["Escala", "Escala"], ["Ajustes", "Ajustes"], ["Dados", "Cópia e envio"]].map((t) => [t[0], t[1], (r) => r.tipo === t[0]]));
   const chaveDe = (r) => r.quem || r.nome; // o que foi digitado direto na planilha não tem quem, só o nome "Planilha"
+  /* Quanto dinheiro saiu da gaveta no período, e com quem */
+  function numerosDaSangria(lista) {
+    const valor = (r) => U.lerNumero((r.mudou.find((m) => m[0] === "Valor") || [])[2]) || 0, por = new Map();
+    lista.forEach((r) => por.set(C.nomeDe(r), U.r2((por.get(C.nomeDe(r)) || 0) + valor(r))));
+    const mais = Array.from(por).sort((a, b) => b[1] - a[1])[0] || ["ninguém no período", 0], maior = lista.slice().sort((a, b) => valor(b) - valor(a))[0];
+    return [ui.numeroGrande("Sangrias", U.num(lista.length), por.size ? "de " + U.plural(por.size, "pessoa", "pessoas") : ""), ui.numeroGrande("Dinheiro retirado", U.dinheiro(U.soma(lista, valor)), "no período"),
+      ui.numeroGrande("Quem mais retirou", U.dinheiro(mais[1]), mais[0]), ui.numeroGrande("Maior retirada", U.dinheiro(maior ? valor(maior) : 0), maior ? C.nomeDe(maior) + ", " + U.dataCurta(maior.data) + " às " + U.hora(maior.data) : "nenhuma no período")];
+  }
   const alteracoes = {
     titulo: "Alterações",
     async carregar(de, ate) { filtroAlteracoes.limite = PASSO; return { de, ate, todas: (await P.app.D.alteracoes(de, ate)).reverse() }; },
@@ -298,8 +307,8 @@
       const topo = [
         !papel && h("div", { class: "filtros" }, sel("Toda a equipe", "Pessoa", "quem", Array.from(nomes).map((n) => ({ v: n[0], t: n[1] })).sort((a, b) => a.t.localeCompare(b.t, "pt-BR"))), sel("Todos os tipos", "Tipo", "tipo", tipos.map((t) => ({ v: t[0], t: t[1] })))),
         papel && (f.quem || f.tipo) && h("p", null, "Só ", [f.quem && nomes.get(f.quem), f.tipo && tipos.find((t) => t[0] === f.tipo)[1].toLowerCase()].filter(Boolean).join(", "), "."),
-        h("div", { class: "numeros" }, ui.numeroGrande("Alterações", U.num(lista.length), pessoas ? "de " + U.plural(pessoas, "pessoa", "pessoas") : ""), ui.numeroGrande("Preços mudados", U.num(precos.size), precos.size ? U.resumir(Array.from(precos), 2) : "nenhum no período"),
-          ui.numeroGrande("Vendas canceladas", U.num(canceladas), "no período"), ui.numeroGrande("Com autorização", U.num(lista.filter((r) => r.liberou).length), "liberadas por um administrador")),
+        h("div", { class: "numeros" }, f.tipo === "sangria" ? numerosDaSangria(lista) : [ui.numeroGrande("Alterações", U.num(lista.length), pessoas ? "de " + U.plural(pessoas, "pessoa", "pessoas") : ""), ui.numeroGrande("Preços mudados", U.num(precos.size), precos.size ? U.resumir(Array.from(precos), 2) : "nenhum no período"),
+          ui.numeroGrande("Vendas canceladas", U.num(canceladas), "no período"), ui.numeroGrande("Com autorização", U.num(lista.filter((r) => r.liberou).length), "liberadas por um administrador")]),
       ];
       if (!lista.length) return pecas(topo.concat(ui.cartao(null, ui.vazio("Nada com esse filtro no período."))));
       if (papel) {

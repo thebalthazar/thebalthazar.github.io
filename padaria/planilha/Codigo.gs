@@ -2019,7 +2019,7 @@ function alterar_(tab, p, campo, valor) {
   if (p[campo] === valor) return;
   p[campo] = valor;
   if (!p.linha) return;
-  const s = { controla: 1, ativo: 1, perguntar: 1, sangria: 1 }, d = { promoDe: 1, promoAte: 1, admissao: 1 }, oculta = { contado: 1, receita: 1 };
+  const s = { controla: 1, ativo: 1, perguntar: 1 }, d = { promoDe: 1, promoAte: 1, admissao: 1 }, oculta = { contado: 1, receita: 1 };
   mudar_(tab.t, p.linha, oculta[campo] ? '_' + campo : campo, s[campo] ? (valor ? 'Sim' : 'Não') : d[campo] ? paraData_(valor, tab.fuso) : valor);
   if (campo === 'preco' || campo === 'custo') mudar_(tab.t, p.linha, 'margem', margem_(p.preco, p.custo));
 }
@@ -2043,6 +2043,9 @@ function excluir_(tab, id) {
 
 /* ======================= funcionários ======================= */
 
+/* Quem é administrador sempre pode retirar, e a coluna diz isso. A permissão guardada é a de quem é Usuário. */
+function fazSangria_(u) { return u.perfil === ACESSO.ADMIN || u.sangria ? 'Sim' : 'Não'; }
+
 /* A senha não chega aqui. "_acesso" guarda com que conferir a senha, e vai para os aparelhos; "_segredo"
    guarda a chave que confere a assinatura, e não sai da planilha. */
 function usuario_(c, op, carga) {
@@ -2054,7 +2057,7 @@ function usuario_(c, op, carga) {
   if (login && c.usuarios.lista.some(function (o) { return o !== u && o.login === login; })) throw new Error('Já existe alguém com o usuário "' + login + '".');
   if (op.k) conferirChave_(op.acesso, op.k);
   if (!u) {
-    u = { id: texto_(op.alvo, 60), nome: nome, funcao: texto_(x.funcao, 40), telefone: texto_(x.telefone, 30), admissao: data_(x.admissao), login: login, perfil: perfil_(x.perfil), ativo: x.ativo !== false, sangria: x.sangria === true,
+    u = { id: texto_(op.alvo, 60), nome: nome, funcao: texto_(x.funcao, 40), telefone: texto_(x.telefone, 30), admissao: data_(x.admissao), login: login, perfil: perfil_(x.perfil), ativo: x.ativo !== false, sangria: x.sangria === true && perfil_(x.perfil) !== ACESSO.ADMIN,
       horarios: COMUM.lerHorarios(x.horarios), dias: carga ? COMUM.juntarDias({}, x.dias, c.agora) : {}, acesso: acesso_(op.acesso), segredo: op.k ? { k: op.k } : {} };
     if (!u.login && u.perfil !== ACESSO.SEM) u.login = loginLivre_(c.usuarios.lista, nome);
     if (!ACESSO.entra(u)) u.segredo.ate = c.agora;
@@ -2067,10 +2070,13 @@ function usuario_(c, op, carga) {
   if ('funcao' in x) alterar_(c.usuarios, u, 'funcao', texto_(x.funcao, 40));
   if ('telefone' in x) alterar_(c.usuarios, u, 'telefone', texto_(x.telefone, 30));
   if ('admissao' in x) alterar_(c.usuarios, u, 'admissao', data_(x.admissao));
-  if ('sangria' in x) alterar_(c.usuarios, u, 'sangria', x.sangria === true);
   if ('horarios' in x) { u.horarios = COMUM.lerHorarios(x.horarios); guardarEscala_(c, u); }
   const entrava = ACESSO.entra(u);
   if ('perfil' in x) alterar_(c.usuarios, u, 'perfil', perfil_(x.perfil));
+  if ('sangria' in x || 'perfil' in x) {
+    u.sangria = u.perfil !== ACESSO.ADMIN && ('sangria' in x ? x.sangria === true : u.sangria);
+    if (u.linha) mudar_(c.usuarios.t, u.linha, 'sangria', fazSangria_(u));
+  }
   if ('ativo' in x) alterar_(c.usuarios, u, 'ativo', x.ativo !== false);
   if (ACESSO.entra(u) !== entrava) {
     if (entrava) u.segredo.ate = c.agora; else delete u.segredo.ate;
@@ -2176,6 +2182,7 @@ function lerUsuarios_(c) {
     if (!nome) return;
     const linha = k + 2, u = { id: texto_(v('_id'), 60), nome: nome, funcao: texto_(v('funcao'), 40), telefone: texto_(v('telefone'), 30), admissao: data_(v('admissao'), c.fuso), login: login_(v('login')), perfil: perfil_(v('perfil')),
       ativo: sim_(v('ativo'), true), sangria: sim_(v('sangria'), false), horarios: COMUM.lerHorarios(json_(v('_horarios'))), dias: COMUM.juntarDias({}, json_(v('_dias')), ''), acesso: json_(v('_acesso')), segredo: json_(v('_segredo')) || {}, linha: linha };
+    if (u.perfil === ACESSO.ADMIN) u.sangria = false;
     if (!u.id || r.porId[u.id]) { // linha nova, ou copiada de outra: não herda a senha
       u.id = 'u-' + Utilities.getUuid().replace(/-/g, '').slice(0, 16);
       u.acesso = null;
@@ -2187,7 +2194,7 @@ function lerUsuarios_(c) {
     if (texto_(v('login'), 60) !== u.login) mudar_(t, linha, 'login', u.login);
     if (texto_(v('perfil'), 20) !== u.perfil) mudar_(t, linha, 'perfil', u.perfil);
     if (!texto_(v('ativo'), 10)) mudar_(t, linha, 'ativo', 'Sim');
-    if (!texto_(v('sangria'), 10)) mudar_(t, linha, 'sangria', 'Não');
+    if (texto_(v('sangria'), 10) !== fazSangria_(u)) mudar_(t, linha, 'sangria', fazSangria_(u));
     const horario = COMUM.textoHorarios(u.horarios);
     if (texto_(v('horario'), 5000) !== horario) mudar_(t, linha, 'horario', horario);
     if (ACESSO.entra(u) === !!u.segredo.ate) { // desligado ou religado à mão
@@ -2571,7 +2578,7 @@ function gravar_(c, vendas, movs, notas) {
 
   const U = c.usuarios;
   acrescentar_(U.t, U.lista.filter(function (u) { return !u.linha; }).map(function (u) {
-    return Object.assign({ nome: u.nome, funcao: u.funcao, telefone: u.telefone, admissao: paraData_(u.admissao, c.fuso), login: u.login, perfil: u.perfil, sangria: u.sangria ? 'Sim' : 'Não', ativo: u.ativo ? 'Sim' : 'Não', _id: u.id, _acesso: JSON.stringify(u.acesso), _segredo: JSON.stringify(u.segredo) }, linhaEscala_(c, u));
+    return Object.assign({ nome: u.nome, funcao: u.funcao, telefone: u.telefone, admissao: paraData_(u.admissao, c.fuso), login: u.login, perfil: u.perfil, sangria: fazSangria_(u), ativo: u.ativo ? 'Sim' : 'Não', _id: u.id, _acesso: JSON.stringify(u.acesso), _segredo: JSON.stringify(u.segredo) }, linhaEscala_(c, u));
   }));
   gravarMudancas_(U.t);
 

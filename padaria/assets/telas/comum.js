@@ -267,7 +267,7 @@
     Array.from(D.est.caixas.values()).sort((a, b) => (!a.fechamento === !b.fechamento ? (a.abertura < b.abertura ? 1 : -1) : a.fechamento ? 1 : -1)).forEach((c) => { const k = R.COMUM.gavetaDe(c); if (k !== D.aparelho.id && !m.has(k)) m.set(k, c); });
     return m;
   }
-  function nomeGaveta() { const D = P.app.D, c = D.gavetaDaqui() === D.aparelho.id ? null : gavetas().get(D.gaveta); return D.gavetaDaqui() === D.aparelho.id ? "uma gaveta de dinheiro só dele" : c ? "a mesma gaveta de dinheiro de “" + c.aparelho + "”" : "a gaveta de dinheiro de outro aparelho"; }
+  function nomeGaveta() { const D = P.app.D, c = D.gavetaDaqui() === D.aparelho.id ? null : gavetas().get(D.gaveta); return D.gavetaDaqui() === D.aparelho.id ? "a própria gaveta de dinheiro" : c ? "a mesma gaveta de dinheiro de “" + c.aparelho + "”" : "a gaveta de dinheiro de outro aparelho"; }
   /* No balcão com uma gaveta só, o computador e o celular vendem no mesmo caixa. Com duas gavetas, cada uma tem o seu. */
   async function escolherGaveta(mudando) {
     const D = P.app.D;

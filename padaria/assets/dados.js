@@ -65,7 +65,12 @@
   P.criarDados = function (bd, op) {
     op = op || {};
     const ouvintes = new Set();
-    const relogio = op.relogio || (() => new Date());
+    /* O relógio do aparelho, com o acerto que vem da planilha. Uns minutos de diferença são comuns e bastariam para trocar
+       a ordem entre aparelhos: a venda de antes do fechamento pareceria ter sido feita depois dele. */
+    const doAparelho = op.relogio || (() => new Date());
+    const relogio = () => new Date(doAparelho().getTime() + ((D.conexao || {}).acerto || 0) * 1000);
+    const parede = (d) => Date.parse(U.agora(d) + "Z") / 1000; // a hora que se lê no relógio, em segundos
+    let partiu = 0; // quando o último pedido saiu, pelo relógio do aparelho
     const hoje = () => U.dia(U.agora(relogio()));
     let vez = Promise.resolve();
     let ultima = 0;
@@ -81,7 +86,7 @@
     let base = {};
     const D = {
       est: R.estadoVazio(), aparelho: null, conexao: null, fila: [], problemas: [], marcas: {}, cursor: 0, aparelhos: [], exemplo: false, iniciado: false, temporario: !!bd.temporario,
-      desvio: 0, // minutos que o relógio daqui está adiante (+) ou atrás (-) do da planilha
+      desvio: 0, // minutos que o relógio daqui está adiante (+) ou atrás (-) do da planilha, quando é demais para acertar sozinho
       sessao: null, // quem está usando: { id, nome, perfil, k, prova }
       gaveta: "", // a gaveta de dinheiro que este aparelho usa, quando não é a dele: o nome dela é o do aparelho que a abriu primeiro
       HISTORICO,
@@ -559,6 +564,22 @@
 
     /* ---------------- conversa com a planilha ---------------- */
 
+    /* A planilha leu a hora entre a saída e a chegada do pedido. Se ela não cabe aí, o relógio daqui está errado, e passa a
+       ser somado o mínimo que a faz caber. De 5 minutos para cima pode ser fuso ou data: não se corrige, e a tela avisa. */
+    function acertarRelogio(hora) {
+      const dela = Date.parse(hora + "Z") / 1000, chegou = parede(doAparelho());
+      const x = Math.min(Math.max(D.conexao.acerto || 0, dela - chegou), dela - Math.min(partiu, chegou)), pouco = Math.abs(x) < 300;
+      D.desvio = pouco ? 0 : Math.round(-x / 60);
+      D.conexao = Object.assign({}, D.conexao, { acerto: pouco ? x : 0 });
+    }
+    /* O que este aparelho já viu aconteceu antes do que ele registrar a seguir, mesmo que tenha sido no mesmo segundo */
+    function ver(horas) {
+      const d = relogio(), aqui = parede(d);
+      horas.forEach((x) => { const falta = x ? Date.parse(x + "Z") / 1000 - aqui : NaN; if (falta < 30) ultima = Math.max(ultima, Math.floor(d.getTime() / 1000) + falta); });
+    }
+    const horasDaVenda = (v) => [v.data, (v.cancelada || {}).data].concat((v.devolvidos || []).map((x) => x.data));
+    const horasDoCaixa = (c) => [c.abertura, c.fechamento].concat((c.movs || []).map((x) => x.data));
+
     /* A tentativa é anotada antes de sair: se a resposta se perder, o reenvio avisa a
        planilha para conferir se já recebeu, e nada entra duas vezes. */
     D.prepararEnvio = (max) => emFila(async () => {
@@ -577,6 +598,7 @@
         await bd.mudar({ por: { fila: lote }, kv: { versao: versao + 1 } }); // outra janela relê a fila antes de usar
         versao += 1;
       }
+      partiu = parede(doAparelho());
       return ops;
     });
 
@@ -618,7 +640,9 @@
       const contador = maiorNumero(nova ? (await bd.todos("vendas")).concat(r.vendas) : r.vendas, letra, nova ? 0 : D.aparelho.contador);
       if (nova || contador !== D.aparelho.contador) lote.kv.aparelho = D.aparelho = Object.assign({}, D.aparelho, { letra, contador });
       D.aparelhos = lote.kv.aparelhos = r.aparelhos || [];
-      if (r.agora) D.desvio = Math.round((Date.parse(U.agora(relogio()) + "Z") - Date.parse(r.agora + "Z")) / 60000);
+      if (r.agora) acertarRelogio(r.agora);
+      const vieram = (k) => (r.tabelas[k] || { dados: [] }).dados;
+      ver([r.agora].concat(vieram("produtos").map((p) => p.contado), ...vieram("caixas").map(horasDoCaixa), ...r.vendas.map(horasDaVenda)));
       D.conexao = lote.kv.conexao = Object.assign({}, D.conexao, { planilha: r.planilha, ultima: U.agora(relogio()) });
       montar();
       await gravar(lote, { remoto: true, vendas: r.vendas, movimentos: r.movimentos, alteracoes: lote.por.alteracoes, tabelas: Object.keys(r.tabelas).concat((r.encomendas || []).length ? "encomendas" : []) });

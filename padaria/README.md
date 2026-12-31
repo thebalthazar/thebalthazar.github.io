@@ -83,7 +83,7 @@ Também funciona aberto direto da pasta (`index.html`), em um computador só, se
 
 ## O que fica registrado
 
-Relatórios > Alterações mostra o que mudou, o valor antes e depois, quem fez, quando, em que aparelho e quem autorizou. Entram preços, promoções e cadastro de produtos, compra, contagem, produção e perda, contas, abertura, fechamento e sangria do caixa, encomendas, clientes, cancelamentos, devoluções, descontos abaixo da margem, fiado acima do limite, funcionários, escala e ajustes. A venda comum não aparece ali porque já leva o nome de quem vendeu. O que for mudado à mão na planilha entra com o nome "Planilha".
+Relatórios > Alterações mostra o que mudou, o valor antes e depois, quem fez, quando, em que aparelho e quem autorizou. Entram preços, promoções e cadastro de produtos, compra, contagem, produção e perda, contas, abertura, fechamento e sangria do caixa, encomendas, clientes, cancelamentos, devoluções, descontos abaixo da margem, fiado acima do limite, funcionários, escala e ajustes. O filtro Sangrias soma quanto saiu da gaveta e com quem. A venda comum não aparece ali porque já leva o nome de quem vendeu. O que for mudado à mão na planilha entra com o nome "Planilha".
 
 ## Caixa
 
@@ -130,6 +130,8 @@ Em três casos a planilha aceita e marca, em vez de recusar, porque o fato já a
 Um aparelho que ficou sem internet pode entregar registros assinados com uma senha que já mudou, ou de quem já saiu da equipe. Nesse caso só entra o trabalho do balcão: venda, estoque, caixa, fiado e encomenda. Preço, cadastro, funcionários, escala, contas e ajustes precisam da senha de hoje. O que a planilha recusa fica guardado no aparelho, com o motivo, e um administrador autoriza ou descarta.
 
 Cada aparelho tem uma letra na numeração das vendas (A-0001, B-0001), por isso dois podem vender ao mesmo tempo sem repetir número. A mesma conta recebida em dois aparelhos, um deles sem internet, entra uma vez só: vale a primeira, e a segunda espera um administrador.
+
+Quem decide a ordem das vendas é o relógio da planilha. Cada aparelho calcula, a cada conversa, quanto o seu está adiantado ou atrasado e corrige diferenças de menos de cinco minutos. A partir daí não corrige e avisa, porque o mais provável é a hora do aparelho estar errada.
 
 ## Segurança
 

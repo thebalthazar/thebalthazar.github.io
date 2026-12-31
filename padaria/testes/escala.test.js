@@ -147,3 +147,23 @@ test("escala que não faz sentido é recusada pela planilha, e o que for digitad
   const u = alguem(a, "Ana");
   igual.deepEqual([u.horarios, u.dias, u.sangria, u.admissao, u.ativo], [[], {}, true, "", true]);
 });
+
+test("na planilha, a coluna Faz sangria diz o que vale: quem é administrador sempre pode", async () => {
+  const m = mundo(), a = await padaria(m), linha = (nome) => 2 + m.linhas("Funcionários").findIndex((l) => l.Nome === nome), faz = () => m.linhas("Funcionários").map((l) => [l.Nome, l.Acesso, l["Faz sangria"]]);
+  const pode = (nome) => R.ACESSO.retira(alguem(a, nome));
+  await a.S.agora();
+  igual.deepEqual(faz(), [["Carlos", "Administrador", "Sim"], ["Ana", "Usuário", "Não"]]);
+  const antes = m.historico().length;
+  m.planilha.digitar("Funcionários", linha("Carlos"), { "Faz sangria": "Não" }); // não muda nada, e a planilha volta a dizer o certo
+  await a.S.agora();
+  igual.deepEqual([faz()[0][2], pode("Carlos"), m.historico().length], ["Sim", true, antes]);
+  await a.C.mudarUsuario(alguem(a, "Ana").id, { perfil: "Administrador", sangria: false }); await a.S.agora();
+  igual.deepEqual([faz()[1], pode("Ana")], [["Ana", "Administrador", "Sim"], true]);
+  await a.C.mudarUsuario(alguem(a, "Ana").id, { perfil: "Usuário", sangria: false }); await a.S.agora();
+  igual.deepEqual([faz()[1], pode("Ana")], [["Ana", "Usuário", "Não"], false]);
+  /* deixar de ser administrador à mão: vale o que está escrito na linha, e o histórico conta as duas coisas */
+  await a.C.mudarUsuario(alguem(a, "Ana").id, { perfil: "Administrador", sangria: false }); await a.S.agora();
+  m.planilha.digitar("Funcionários", linha("Ana"), { Acesso: "Usuário" }); await a.S.agora();
+  igual.deepEqual([faz()[1], pode("Ana")], [["Ana", "Usuário", "Sim"], true]);
+  igual.match(JSON.stringify(m.linhas("Alterações").at(-1)), /Planilha.*Acesso: Administrador → Usuário.*Faz sangria: Não → Sim/);
+});
