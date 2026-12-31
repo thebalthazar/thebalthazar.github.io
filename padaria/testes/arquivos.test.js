@@ -55,6 +55,13 @@ test("quem observa o tamanho de uma caixa só desenha no quadro seguinte", () =>
   assert.ok(achou > 0);
 });
 
+/* O navegador dá altura própria a todo popover. No iPhone e no Safari ela vira a tela inteira, e o aviso de "venda registrada" cobria tudo. */
+test("quem abre como popover diz a própria altura", () => {
+  const css = ler("assets/estilo.css"), classes = scripts.flatMap((a) => Array.from(ler(a).matchAll(/class: "([\w-]+)"[^}]*popover:/g), (m) => m[1]));
+  assert.ok(classes.length > 0);
+  classes.forEach((c) => assert.match(css, new RegExp("^\\." + c + " \\{[^}]*; height: auto;", "m"), c));
+});
+
 test("pacote para publicar: leva o aplicativo inteiro, sem testes nem README, e o zip abre", () => {
   const { conteudo, zipar } = require("./pacote.js"), zlib = require("node:zlib"), lista = conteudo();
   arquivos().concat("index.html", "sw.js", "assets/LICENCA-Lucide.txt").forEach((a) => assert.ok(lista.includes(a), a));
