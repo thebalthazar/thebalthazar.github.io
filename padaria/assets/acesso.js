@@ -3,7 +3,7 @@
    Os erros dizem de que campo são ("campo"), para a tela mostrar no lugar certo. */
 (function (P) {
   "use strict";
-  const U = P.util, S = P.senha, { ACESSO } = P.regras;
+  const U = P.util, S = P.senha, { ACESSO, COMUM } = P.regras;
   const MINIMO = 6; // letras da senha
   const TENTATIVAS = 5, ESPERA = 30; // depois de errar tanto, espera tantos segundos
   const TRAVA = 15; // minutos parado até pedir a senha de novo, se a padaria não escolher outro tempo
@@ -55,7 +55,7 @@
       try { if (!g) D.sair(); else if (!D.entrarComo(g.id, g.k)) { await D.recarregar(); D.entrarComo(g.id, g.k); } } finally { espelhando = false; }
     };
     /* Quem já entrou neste aparelho, do mais recente ao mais antigo: vira botão na tela de entrada */
-    C.recentes = async () => ((await D.pref("entraram")) || []).map((id) => D.est.usuarios.get(id)).filter((u) => u && u.ativo);
+    C.recentes = async () => ((await D.pref("entraram")) || []).map((id) => D.est.usuarios.get(id)).filter(ACESSO.entra);
 
     async function abrir(id, k) {
       if (!D.entrarComo(id, k)) throw erro("login", "Não consegui entrar. Tente de novo.");
@@ -65,7 +65,7 @@
 
     /* ---------------- entrar ---------------- */
 
-    C.achar = (login) => { const l = limparLogin(login); return usuarios().find((u) => u.login === l) || null; };
+    C.achar = (login) => { const l = limparLogin(login); return (l && usuarios().find((u) => u.login === l)) || null; };
     C.espera = () => Math.max(0, Math.ceil((ate - relogio()) / 1000));
     function errou(campo, texto) {
       erros += 1;
@@ -80,7 +80,8 @@
       const u = C.achar(login);
       if (!u) throw erro("login", "Não existe esse usuário. Confira se está escrito como no cadastro.");
       if (!u.ativo) throw erro("login", "O acesso de " + u.nome + " está desligado. Um administrador pode ligar de novo.");
-      if (!u.acesso) throw erro("login", u.nome + " ainda não tem senha. Um administrador gera o código do primeiro acesso no menu Usuários.");
+      if (!ACESSO.entra(u)) throw erro("login", u.nome + " está no cadastro, mas sem acesso ao aplicativo. Um administrador pode dar, no menu Funcionários.");
+      if (!u.acesso) throw erro("login", u.nome + " ainda não tem senha. Um administrador gera o código do primeiro acesso no menu Funcionários.");
       if (!senha) throw erro("senha", "Escreva a senha.");
       const k = await S.conferir(u.acesso.trocar || !u.acesso.voltas ? S.limparCodigo(senha) : senha, u.acesso);
       if (!k) throw errou("senha", u.acesso.trocar ? "Não confere. " + u.nome + " recebeu um código novo de um administrador, e é ele que entra aqui." : "A senha não confere.");
@@ -95,10 +96,10 @@
       return { id: u.id, nome: u.nome };
     };
     C.sair = () => D.sair();
-    /* Um administrador autoriza uma única coisa, sem trocar quem está usando */
-    C.liberar = async (login, senha) => {
+    /* Outra pessoa põe a senha dela para uma única coisa, sem trocar quem está usando */
+    async function emprestar(login, senha, pode, recusa) {
       const { u, k } = await chave(login, senha);
-      if (u.perfil !== ACESSO.ADMIN) throw erro("login", u.nome + " não é administrador.");
+      if (!pode(u)) throw erro("login", u.nome + recusa);
       if (u.acesso.trocar) throw erro("senha", u.nome + " precisa entrar uma vez e criar a senha antes de autorizar.");
       /* Cadastro feito antes de a planilha ser ligada: ela ainda não tem com que conferir esta assinatura. A chave
          vai direto para lá, sem passar pela fila, que fica gravada no aparelho de outra pessoa. */
@@ -106,7 +107,10 @@
         try { await op.apresentar(u.id, k); } catch (e) { throw erro("senha", e.codigo === "rede" ? "A planilha ainda não conhece a senha de " + u.nome + ". Nesta primeira vez, autorizar depende de internet." : e.message); }
       }
       return { id: u.id, nome: u.nome, k };
-    };
+    }
+    C.liberar = (login, senha) => emprestar(login, senha, (u) => u.perfil === ACESSO.ADMIN, " não é administrador.");
+    /* Sangria: a retirada fica no nome de quem pôs a senha */
+    C.paraRetirar = (login, senha) => emprestar(login, senha, ACESSO.retira, " não está entre quem pode fazer sangria. Um administrador autoriza no menu Funcionários.");
 
     /* ---------------- senha ---------------- */
 
@@ -140,7 +144,7 @@
       podeTentar();
       const u = C.achar(login), rec = u && u.acesso && u.acesso.rec;
       if (!u) throw erro("login", "Não existe esse usuário. Confira se está escrito como no cadastro.");
-      if (!u.ativo || u.perfil !== ACESSO.ADMIN || !rec) throw erro("login", u.nome + " não tem código de recuperação. Um administrador gera uma senha nova no menu Usuários.");
+      if (!u.ativo || u.perfil !== ACESSO.ADMIN || !rec) throw erro("login", u.nome + " não tem código de recuperação. Um administrador gera uma senha nova no menu Funcionários.");
       const kr = await S.derivar(S.limparCodigo(codigo), { sal: rec.sal, voltas: 0 });
       if (S.prova(kr) !== rec.prova) throw errou("codigo", "O código não confere.");
       const s = await novaSenha(u, senha), proxima = await novaRecuperacao();
@@ -173,6 +177,9 @@
         /* o nome vai em cada venda: dois iguais, ninguém sabe quem foi */
         if (usuarios().some((u) => u.id !== id && u.nome.toLowerCase() === r.nome.toLowerCase())) throw erro("nome", "Já existe alguém com esse nome. Use também o sobrenome.");
       }
+      ["funcao", "telefone"].forEach((k) => { if (k in r) r[k] = String(r[k] || "").replace(/\s+/g, " ").trim().slice(0, 40); });
+      if ("admissao" in r && r.admissao && !COMUM.ehDia(r.admissao)) throw erro("admissao", "Confira a data.");
+      if ("horarios" in r) r.horarios = COMUM.lerHorarios(r.horarios);
       if ("login" in r) {
         const l = limparLogin(r.login), outro = C.achar(l);
         if (l.length < 2) throw erro("login", "Use pelo menos 2 letras ou números, sem espaço.");
@@ -194,16 +201,27 @@
       return n.codigo;
     };
     const comCodigo = async () => { const codigo = S.codigo(CODIGO), s = await S.nova(codigo, voltas); s.acesso.trocar = true; return { codigo: S.mostrarCodigo(codigo), acesso: s.acesso, k: s.k }; };
-    /* Devolve o código do primeiro acesso, que só aparece esta vez */
+    /* d: nome, perfil, login e, se houver, funcao, telefone, admissao, sangria e horarios. Quem entra no aplicativo recebe
+       um código de primeiro acesso, que só aparece esta vez. Quem não entra não tem nem usuário nem código. */
     C.criarUsuario = async (d) => {
-      const campos = conferirCadastro({ nome: d.nome, login: d.login }), n = await comCodigo();
-      await D.executar([{ op: "usuario", alvo: U.novoId("u"), campos: Object.assign(campos, { perfil: d.perfil === ACESSO.ADMIN ? ACESSO.ADMIN : ACESSO.USUARIO, ativo: true }), acesso: n.acesso, k: n.k }]);
-      return n.codigo;
+      const perfil = [ACESSO.ADMIN, ACESSO.SEM].indexOf(d.perfil) >= 0 ? d.perfil : ACESSO.USUARIO, entra = perfil !== ACESSO.SEM, campos = {};
+      ["nome", "funcao", "telefone", "admissao", "horarios"].concat(entra ? "login" : []).forEach((k) => { if (k in d || k === "nome" || k === "login") campos[k] = d[k]; });
+      const certo = conferirCadastro(campos), n = entra ? await comCodigo() : null;
+      if (perfil === ACESSO.USUARIO && d.sangria) certo.sangria = true;
+      await D.executar([Object.assign({ op: "usuario", alvo: U.novoId("u"), campos: Object.assign(certo, { perfil, ativo: true }) }, n && { acesso: n.acesso, k: n.k })]);
+      return n ? n.codigo : "";
     };
+    /* Devolve o código do primeiro acesso, quando a mudança foi dar acesso a quem nunca teve */
     C.mudarUsuario = async (id, campos) => {
-      const u = D.est.usuarios.get(id), r = conferirCadastro(campos, id), muda = {};
-      Object.keys(r).forEach((k) => { if (u[k] !== r[k]) muda[k] = r[k]; });
-      if (Object.keys(muda).length) await D.executar([{ op: "usuario", alvo: id, campos: muda }]);
+      const u = D.est.usuarios.get(id), c = Object.assign({}, campos), muda = {};
+      if (c.perfil === ACESSO.SEM) delete c.login; // sem acesso, o usuário que a pessoa tinha fica guardado
+      const r = conferirCadastro(c, id);
+      Object.keys(r).forEach((k) => { if (JSON.stringify(u[k]) !== JSON.stringify(r[k])) muda[k] = r[k]; });
+      if (!Object.keys(muda).length) return "";
+      const fica = Object.assign({}, u, muda), n = ACESSO.entra(fica) && !u.acesso ? await comCodigo() : null;
+      if (ACESSO.entra(fica) && !fica.login) throw erro("login", "Escolha o usuário com que a pessoa vai entrar.");
+      await D.executar([{ op: "usuario", alvo: id, campos: muda }].concat(n ? { op: "usuario.senha", alvo: id, acesso: n.acesso, k: n.k } : []));
+      return n ? n.codigo : "";
     };
     C.codigoNovo = async (id) => {
       const n = await comCodigo();

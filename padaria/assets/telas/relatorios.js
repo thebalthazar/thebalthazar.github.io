@@ -279,7 +279,7 @@
   const PASSO = 60, MUITAS_LINHAS = 600;
   const filtroAlteracoes = { quem: "", tipo: "", limite: PASSO };
   const mudouPreco = (r) => r.tipo === "Produto" && r.acao === "Mudou" && r.mudou.some((m) => m[0] === "Preço");
-  const TIPOS = [["preco", "Mudanças de preço", mudouPreco], ["liberou", "Com autorização", (r) => !!r.liberou]].concat([["Produto", "Produtos"], ["Estoque", "Estoque"], ["Conta", "Contas"], ["Caixa", "Caixa"], ["Venda", "Vendas"], ["Encomenda", "Encomendas"], ["Cliente", "Clientes"], ["Usuário", "Usuários"], ["Ajustes", "Ajustes"], ["Dados", "Cópia e envio"]].map((t) => [t[0], t[1], (r) => r.tipo === t[0]]));
+  const TIPOS = [["preco", "Mudanças de preço", mudouPreco], ["liberou", "Com autorização", (r) => !!r.liberou]].concat([["Produto", "Produtos"], ["Estoque", "Estoque"], ["Conta", "Contas"], ["Caixa", "Caixa"], ["Venda", "Vendas"], ["Encomenda", "Encomendas"], ["Cliente", "Clientes"], ["Funcionário", "Funcionários"], ["Escala", "Escala"], ["Ajustes", "Ajustes"], ["Dados", "Cópia e envio"]].map((t) => [t[0], t[1], (r) => r.tipo === t[0]]));
   const chaveDe = (r) => r.quem || r.nome; // o que foi digitado direto na planilha não tem quem, só o nome "Planilha"
   const alteracoes = {
     titulo: "Alterações",

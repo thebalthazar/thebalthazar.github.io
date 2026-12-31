@@ -1,4 +1,4 @@
-/* Padaria: ajustes. Dados da casa e logo, margem, formas de pagamento, impressão, planilha e cópia. Os usuários estão em equipe.js. */
+/* Padaria: ajustes. Dados da casa e logo, margem, formas de pagamento, impressão, planilha e cópia. As pessoas estão em equipe.js. */
 (function (P) {
   "use strict";
   const U = P.util, R = P.regras, ui = P.ui, C = P.comum;
@@ -263,7 +263,10 @@
       case "produto.excluir": return "Exclusão de produto";
       case "lancamento": return "Conta " + (l.descricao || l.categoria) + ", " + U.dinheiro(l.valor);
       case "lancamento.excluir": return "Exclusão de conta";
-      case "caixa": return "Caixa de " + U.dataHora(op.caixa.abertura);
+      case "caixa": return "Abertura do caixa, em " + U.dataHora(op.caixa.abertura);
+      case "caixa.mov": return op.mov.tipo + " de " + U.dinheiro(op.mov.valor);
+      case "caixa.fechar": return "Fechamento do caixa, em " + U.dataHora(op.fim.fechamento);
+      case "escala": return "Escala de " + de;
       case "usuario": return "Cadastro de " + de;
       case "usuario.senha": return "Senha de " + de;
       case "importar": return "Envio dos dados deste aparelho";

@@ -9,8 +9,8 @@ test("primeiro acesso: administrador criado, e daí em diante só com sessão", 
   igual.match(a.recuperacao, /^[0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4}$/);
   igual.match(a.codigo, /^[0-9A-Z]{4}-[0-9A-Z]{4}$/);
   igual.deepEqual([a.D.sessao.nome, a.D.sessao.perfil, a.D.est.config.nome], ["Carlos", "Administrador", "Padaria do Zé"]);
-  igual.deepEqual(await local(a), [["Carlos", "Criou", "Usuário", "Carlos", "Usuário: carlos; Perfil: Administrador", ""], ["Carlos", "Mudou", "Ajustes", "", "Nome da padaria: Padaria do Zé", ""],
-    ["Carlos", "Criou", "Produto", "Pão", "Preço: R$ 0,80; Custo: R$ 0,30", ""], ["Carlos", "Saldo inicial", "Estoque", "Pão", "Pão: 0 un → 200 un", ""], ["Carlos", "Criou", "Usuário", "Ana", "Usuário: ana; Perfil: Usuário", ""]]);
+  igual.deepEqual(await local(a), [["Carlos", "Criou", "Funcionário", "Carlos", "Usuário: carlos; Acesso: Administrador", ""], ["Carlos", "Mudou", "Ajustes", "", "Nome da padaria: Padaria do Zé", ""],
+    ["Carlos", "Criou", "Produto", "Pão", "Preço: R$ 0,80; Custo: R$ 0,30", ""], ["Carlos", "Saldo inicial", "Estoque", "Pão", "Pão: 0 un → 200 un", ""], ["Carlos", "Criou", "Funcionário", "Ana", "Usuário: ana; Acesso: Usuário", ""]]);
   a.C.sair();
   igual.equal(a.D.sessao, null);
   await recusa(vende(a, "Pão", 1), /Entre com o seu usuário/);
@@ -372,7 +372,7 @@ test("equipe: nomes e usuários não se repetem, código novo derruba a senha", 
   await a.C.mudarUsuario(ana, { nome: "Ana Lima", login: "ana.lima", perfil: ACESSO.USUARIO });
   const codigo = await a.C.codigoNovo(ana);
   await a.S.agora();
-  igual.deepEqual(m.historico().slice(-2).map((x) => x.slice(0, 5)), [["Carlos", "Mudou", "Usuário", "Ana", "Nome: Ana → Ana Lima; Usuário: ana → ana.lima"], ["Carlos", "Deu código novo", "Usuário", "Ana Lima", ""]]);
+  igual.deepEqual(m.historico().slice(-2).map((x) => x.slice(0, 5)), [["Carlos", "Mudou", "Funcionário", "Ana", "Nome: Ana → Ana Lima; Usuário: ana → ana.lima"], ["Carlos", "Deu código novo", "Funcionário", "Ana Lima", ""]]);
   await recusa(a.C.entrar("ana.lima", a.codigo), /código novo/);
   await entra(a, "ana.lima", codigo, "pao-na-chapa");
   await vende(a, "Pão", 1);
@@ -442,7 +442,7 @@ test("o que foi feito antes de haver equipe vai para a planilha na frente do pri
   a.rede = "boa";
   await a.S.agora();
   igual.deepEqual(a.D.problemas, []);
-  igual.deepEqual(m.historico().map((x) => x.slice(0, 5)), [["", "Enviou", "Dados", "O que havia no aparelho", ""], ["", "Criou", "Produto", "Pão", "Preço: R$ 1,00"], ["Carlos", "Criou", "Usuário", "Carlos", "Usuário: carlos; Perfil: Administrador"], ["Carlos", "Mudou", "Produto", "Pão", "Preço: R$ 1,00 → R$ 2,00"]]);
+  igual.deepEqual(m.historico().map((x) => x.slice(0, 5)), [["", "Enviou", "Dados", "O que havia no aparelho", ""], ["", "Criou", "Produto", "Pão", "Preço: R$ 1,00"], ["Carlos", "Criou", "Funcionário", "Carlos", "Usuário: carlos; Acesso: Administrador"], ["Carlos", "Mudou", "Produto", "Pão", "Preço: R$ 1,00 → R$ 2,00"]]);
 });
 
 test("salvar sem mudar nada não gera registro nem aparece no histórico", async () => {

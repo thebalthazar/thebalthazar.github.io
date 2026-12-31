@@ -394,7 +394,7 @@
     const tecla = h("kbd", null, "F3");
     const fichas = h("div", { class: "fichas", role: "group", "aria-label": "Categorias" });
     const vitrine = h("div", { class: "vitrine", role: "group", "aria-label": "Produtos" });
-    const comanda = h("section", { class: "comanda", "aria-label": "Cupom" }), barra = h("button", { type: "button", class: "barra-cupom", onclick: () => { raiz.classList.add("com-comanda"); comanda.querySelector("button").focus({ preventScroll: true }); } });
+    const comanda = h("section", { class: "comanda", "aria-label": "Cupom" }), barra = h("button", { type: "button", class: "barra-cupom", onclick: (e) => { if (barra.classList.contains("fechado")) { abrirAgora(e); return; } raiz.classList.add("com-comanda"); comanda.querySelector("button").focus({ preventScroll: true }); } });
     const raiz = h("div", { class: "vender" }, h("h1", { class: "so-leitor" }, "Vender"), h("div", { class: "balcao" }, h("div", { class: "balcao-topo" }, h("div", { class: "busca" }, icone("search"), busca, limpar, tecla)), fichas, vitrine), comanda, barra);
     el.append(raiz);
 
@@ -465,10 +465,13 @@
       await escolher(p, qtd);
     });
 
+    /* Sem caixa aberto não há venda: é a primeira coisa a fazer no dia, e a tela diz isso antes do primeiro cliente */
+    const abrirAgora = acao(async () => { if (await C.abrirCaixa() && !ui.toque()) busca.focus(); });
     function comandar(novoItem) {
       const ctl = controle(), f = ctl.fechamento, n = c.itens.length, caixa = D.caixaAberto();
       const foco = comanda.contains(document.activeElement) ? document.activeElement.getAttribute("data-foco") : null;
       const rolagem = comanda.querySelector(".comanda-itens"), onde = rolagem ? rolagem.scrollTop : 0;
+      const fechado = !caixa && !n && !troco;
       const ultima = visor || (n ? { nome: c.itens[n - 1].nome, valor: f.linhas[n - 1].bruto } : null);
       const noCupom = new Map();
       c.itens.forEach((i) => noCupom.set(i.p, r3((noCupom.get(i.p) || 0) + i.qtd)));
@@ -483,14 +486,14 @@
             : botaoIcone("trash-2", "Tirar " + i.nome, () => { c.itens.splice(k, 1); visor = null; mudou(); }, { "data-foco": "tirar" + k }),
           h("span", { class: "comanda-valor" }, U.valor(l.liquido)));
       };
-      const itens = h("div", { class: "comanda-itens" }, n ? h("ul", null, c.itens.map(linha)) : ui.vazio(troco ? null : "Toque em um produto, digite o nome ou use o leitor de código de barras."));
+      const itens = h("div", { class: "comanda-itens" }, n ? h("ul", null, c.itens.map(linha)) : fechado ? h("div", { class: "caixa-convite" }, icone("lock"), h("h2", null, "O caixa está fechado"), h("p", null, C.semCaixa()), botao("Abrir o caixa", { tipo: "principal", icone: "lock-open", ao: abrirAgora })) : ui.vazio(troco ? null : "Toque em um produto, digite o nome ou use o leitor de código de barras."));
       trocar(comanda,
         h("div", { class: "comanda-topo" },
           h("div", { class: "comanda-acoes" }, botao("Produtos", { icone: "chevron-left", classe: "voltar-vitrine botao-pequeno", ao: () => raiz.classList.remove("com-comanda") }), h("p", null, n ? U.plural(n, "item", "itens") : caixa ? (caixa.operador ? "Caixa de " + caixa.operador : "Caixa aberto") : "Caixa fechado"),
             botaoIcone("history", "Últimas vendas", acao(C.ultimasVendas), { "data-foco": "ultimas" }),
             espera.length > 0 && h("button", { type: "button", class: "botao botao-pequeno", onclick: acao(verEspera) }, icone("play"), h("span", null, "Em espera: " + espera.length)),
             n > 0 && [botaoIcone("pause", "Deixar este cupom em espera", acao(pausar)), botaoIcone("trash-2", "Limpar o cupom", acao(limparCupom))]),
-          h("div", { class: "visor", role: "status" }, h("p", { class: "visor-linha" }, h("span", null, troco ? "Troco" : ultima ? ultima.nome : "Caixa livre"), h("span", null, troco ? U.valor(troco) : ultima ? U.valor(ultima.valor) : "")), h("p", { class: "visor-total" }, h("span", null, "TOTAL"), h("strong", null, U.valor(f.total)))),
+          h("div", { class: "visor", role: "status" }, h("p", { class: "visor-linha" }, h("span", null, troco ? "Troco" : ultima ? ultima.nome : caixa ? "Caixa livre" : "Caixa fechado"), h("span", null, troco ? U.valor(troco) : ultima ? U.valor(ultima.valor) : "")), h("p", { class: "visor-total" }, h("span", null, "TOTAL"), h("strong", null, U.valor(f.total)))),
           c.encomenda && n > 0 && faixaDaEncomenda()),
         itens,
         h("div", { class: "comanda-pe" },
@@ -501,7 +504,9 @@
       const rola = comanda.querySelector(".comanda-itens");
       if (novoItem === n - 1) rola.scrollTop = rola.scrollHeight; else rola.scrollTop = onde;
       if (foco) { const e = comanda.querySelector('[data-foco="' + foco + '"]') || comanda.querySelector('[data-foco="cobrar"]'); if (e) e.focus({ preventScroll: true }); }
-      trocar(barra, h("span", null, n ? U.plural(n, "item", "itens") + (ultima ? ", " + ultima.nome : "") : troco ? "Troco " + U.valor(troco) : "Caixa livre"), h("strong", null, U.valor(f.total)), icone("chevron-right"));
+      barra.classList.toggle("fechado", fechado);
+      if (fechado) trocar(barra, icone("lock"), h("span", null, "O caixa está fechado"), h("b", null, "Abrir"));
+      else trocar(barra, h("span", null, n ? U.plural(n, "item", "itens") + (ultima ? ", " + ultima.nome : "") : troco ? "Troco " + U.valor(troco) : caixa ? "Caixa livre" : "Caixa fechado"), h("strong", null, U.valor(f.total)), icone("chevron-right"));
       if (!n && raiz.classList.contains("com-comanda")) raiz.classList.remove("com-comanda");
     }
     function faixaDaEncomenda() {

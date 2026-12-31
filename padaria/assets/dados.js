@@ -14,8 +14,8 @@
   const TABELAS = ["produtos", "financeiro", "caixas", "formas", "categorias", "config", "usuarios", "clientes", "encomendas"];
   const MAPAS = { produtos: 1, financeiro: 1, caixas: 1, usuarios: 1, clientes: 1, encomendas: 1 };
   const MEXE = { venda: ["produtos", "encomendas"], cancelar: ["produtos", "encomendas", "financeiro"], devolver: ["produtos", "financeiro"], estoque: ["produtos"], produto: ["produtos"], "produto.excluir": ["produtos"],
-    lancamento: ["financeiro"], "lancamento.excluir": ["financeiro"], caixa: ["caixas"], config: ["config"], formas: ["formas"], categorias: ["categorias"],
-    usuario: ["usuarios"], "usuario.senha": ["usuarios"], "usuario.chave": ["usuarios"], cliente: ["clientes"], "cliente.excluir": ["clientes"], encomenda: ["encomendas"] };
+    lancamento: ["financeiro"], "lancamento.excluir": ["financeiro"], caixa: ["caixas"], "caixa.mov": ["caixas"], "caixa.fechar": ["caixas"], config: ["config"], formas: ["formas"], categorias: ["categorias"],
+    usuario: ["usuarios"], escala: ["usuarios"], "usuario.senha": ["usuarios"], "usuario.chave": ["usuarios"], cliente: ["clientes"], "cliente.excluir": ["clientes"], encomenda: ["encomendas"] };
   const HISTORICO = 400; // dias de vendas que cada aparelho guarda ao se ligar à planilha
   const ENTREGUES = 90; // dias que uma encomenda encerrada ainda fica no aparelho; na planilha ela fica para sempre
 
@@ -31,9 +31,10 @@
     } else if (o.op === "lancamento") {
       const l = o.lancamento, x = g.conta(l.id);
       if (x) o.de = pegar(x, ["descricao", "categoria", "tipo"].concat(ACESSO.CAMPOS.conta.map((c) => c[0]).filter((k) => x[k] !== l[k]))); else o.novo = true;
-    } else if (o.op === "caixa") {
-      const x = g.caixa(o.caixa.id);
-      o.faz = !x ? "abrir" : o.caixa.fechamento && !x.fechamento ? "fechar" : "mexer";
+    } else if (o.op === "escala") {
+      const dias = (g.usuario(o.alvo) || {}).dias || {};
+      o.de = {};
+      Object.keys(o.dias).forEach((d) => { o.de[d] = dias[d] || ""; });
     } else if (o.op === "produto.excluir") o.era = pegar(g.produto(o.alvo) || {}, ["nome", "preco"]);
     else if (o.op === "cliente.excluir") o.era = pegar(g.cliente(o.alvo) || {}, ["nome", "limite"]);
     else if (o.op === "lancamento.excluir") o.era = pegar(g.conta(o.alvo) || {}, ["descricao", "categoria", "tipo", "valor", "vencimento"]);
@@ -52,12 +53,9 @@
       if (!g.encomenda(o.alvo)) Object.assign(o.campos, { operador: eu.nome, quem: eu.id });
       if (o.campos.fim) o.campos.fim.quem = eu.nome;
     } else if (o.op === "estoque") o.operador = eu.nome;
-    else if (o.op === "caixa") {
-      const c = o.caixa, x = g.caixa(c.id);
-      c.operador = x ? x.operador : eu.nome;
-      (c.movs || []).slice(x ? (x.movs || []).length : 0).forEach((m) => { m.por = eu.nome; });
-      if (c.fechamento && !(x && x.fechamento)) c.fechou = eu.nome;
-    }
+    else if (o.op === "caixa") o.caixa.operador = eu.nome;
+    else if (o.op === "caixa.mov") o.mov.por = eu.nome;
+    else if (o.op === "caixa.fechar") o.fim.fechou = eu.nome;
   }
   /* Troca de senha recusada não se repete: a pessoa troca de novo. A chave não precisa ficar guardada. */
   const semChave = (o) => { if (o.op !== "usuario.senha") return o; const r = Object.assign({}, o); delete r.k; delete r.kr; return r; };
@@ -85,6 +83,7 @@
       est: R.estadoVazio(), aparelho: null, conexao: null, fila: [], problemas: [], marcas: {}, cursor: 0, aparelhos: [], exemplo: false, iniciado: false, temporario: !!bd.temporario,
       desvio: 0, // minutos que o relógio daqui está adiante (+) ou atrás (-) do da planilha
       sessao: null, // quem está usando: { id, nome, perfil, k, prova }
+      gaveta: "", // a gaveta de dinheiro que este aparelho usa, quando não é a dele: o nome dela é o do aparelho que a abriu primeiro
       HISTORICO,
     };
 
@@ -108,7 +107,7 @@
     const tabela = (k) => (MAPAS[k] ? Array.from(D.est[k].values()) : D.est[k]);
 
     async function carregar() {
-      const g = await bd.ler(TABELAS.concat(["aparelho", "conexao", "problemas", "marcas", "cursor", "aparelhos", "exemplo", "versao", "iniciado"]));
+      const g = await bd.ler(TABELAS.concat(["aparelho", "conexao", "problemas", "marcas", "cursor", "aparelhos", "exemplo", "versao", "iniciado", "pref.gaveta"]));
       base = {};
       TABELAS.forEach((k) => { base[k] = g[k]; });
       D.fila = (await bd.todos("fila")).sort((a, b) => a.n - b.n);
@@ -120,6 +119,7 @@
       D.aparelhos = g.aparelhos || [];
       D.exemplo = !!g.exemplo;
       D.iniciado = !!g.iniciado;
+      D.gaveta = g["pref.gaveta"] || "";
       versao = g.versao || 0;
       montar();
       conferirSessao();
@@ -165,7 +165,7 @@
     /* Entra quem tem a chave certa. acesso.js tira a chave da senha. */
     D.entrarComo = (id, k) => {
       const u = D.est.usuarios.get(id);
-      if (!u || !u.ativo || !u.acesso || P.senha.prova(k) !== u.acesso.prova) return false;
+      if (!ACESSO.entra(u) || !u.acesso || P.senha.prova(k) !== u.acesso.prova) return false;
       D.sessao = { id, nome: u.nome, perfil: u.perfil, k, prova: u.acesso.prova };
       avisar({ sessao: true });
       return true;
@@ -175,7 +175,7 @@
     function conferirSessao() {
       const s = D.sessao, u = s && D.est.usuarios.get(s.id);
       if (!s) return;
-      const motivo = !u ? "Seu usuário não está mais na lista. Entre de novo." : !u.ativo ? "O acesso de " + u.nome + " foi desligado." : !u.acesso || u.acesso.prova !== s.prova ? "A senha de " + u.nome + " mudou. Entre de novo." : "";
+      const motivo = !u ? "Seu usuário não está mais na lista. Entre de novo." : !ACESSO.entra(u) ? "O acesso de " + u.nome + " foi desligado." : !u.acesso || u.acesso.prova !== s.prova ? "A senha de " + u.nome + " mudou. Entre de novo." : "";
       if (motivo) D.sair(motivo);
       else if (u.nome !== s.nome || u.perfil !== s.perfil) { D.sessao = Object.assign({}, s, { nome: u.nome, perfil: u.perfil }); avisar({ sessao: true }); }
     }
@@ -192,7 +192,7 @@
     /* O que ACESSO consulta para decidir quem pode e para escrever o histórico */
     const olhar = (vendas) => ({
       produto: (id) => D.est.produtos.get(id), encomenda: (id) => D.est.encomendas.get(id), cliente: (id) => D.est.clientes.get(id), conta: (id) => D.est.financeiro.get(id), caixa: (id) => D.est.caixas.get(id), venda: (id) => vendas.get(id), usuario: (id) => D.est.usuarios.get(id),
-      config: D.est.config, formas: D.est.formas, categorias: D.est.categorias, aparelho: D.aparelho.id, administradores: () => D.administradores().length,
+      config: D.est.config, formas: D.est.formas, categorias: D.est.categorias, administradores: () => D.administradores().length,
     });
     /* A hora do registro. Não passa à frente de agora(): só repete o último segundo dado, se for o caso. */
     const momento = () => { const t = Math.floor(relogio().getTime() / 1000); return U.agora(new Date((t < ultima && ultima - t < 30 ? ultima : t) * 1000)); };
@@ -207,7 +207,8 @@
     }
 
     /* "ops" pode ser uma função, chamada quando já é a vez desta mudança.
-       liberou: o administrador que autorizou com a senha dele. como: quem assina, quando ainda não há sessão. */
+       liberou: o administrador que autorizou com a senha dele. como: quem assina, quando não é quem está usando o
+       aparelho (a sangria sai no nome de quem digitou a senha) ou quando ainda não há sessão. */
     D.executar = (ops, liberou, como) => emFila(async () => {
       if (typeof ops === "function") ops = await ops();
       if (!ops.length) return ops;
@@ -215,15 +216,17 @@
       const lote = { kv: {}, por: { vendas: [], movimentos: [], alteracoes: [], fila: [] } }, envio = [];
       const vendas = new Map(), mudaram = new Set(), sessao = D.sessao;
       ops = ops.map((o) => Object.assign(JSON.parse(JSON.stringify(o)), { id: o.id || U.novoId("o"), em: momento() }, quem && { quem: quem.id })); // cópia: ninguém mexe no que já foi assinado
+      /* a conta só tem o dia. A hora em que o dinheiro passou pela gaveta diz de que lado do fechamento ela está. */
+      ops.forEach((o) => { if (o.op === "lancamento") o.lancamento.hora = o.lancamento.pago && o.lancamento.caixa ? o.lancamento.hora || o.em : ""; });
       ops.slice(1).forEach((o) => { o.com = ops[0].id; }); // o que vem junto só vale com o primeiro: venda recusada não deixa fiado para trás
       try {
         for (const o of ops) {
           const eu = quem ? D.est.usuarios.get(quem.id) || null : null, g = olhar(vendas);
-          if (D.est.usuarios.size && !(eu && eu.ativo) && !sozinha(o)) throw falha("entrar", "Entre com o seu usuário para continuar.");
+          if (D.est.usuarios.size && !ACESSO.entra(eu) && !sozinha(o)) throw falha("entrar", "Entre com o seu usuário para continuar.");
           if ((o.op === "cancelar" || o.op === "devolver") && !vendas.has(o.venda)) vendas.set(o.venda, await bd.um("vendas", o.venda));
           completar(o, g);
           if (eu) nomear(o, eu, adm, g);
-          const recusa = ACESSO.permitido(o, sozinha(o) ? null : eu, adm, g);
+          const recusa = ACESSO.permitido(o, sozinha(o) ? null : eu, adm && D.est.usuarios.get(adm.id), g);
           if (recusa) throw falha("permissao", recusa);
           const notas = ACESSO.notar(o, g, !!adm), antes = o.op === "devolver" ? vendas.get(o.venda) : null;
           const d = R.aplicar(D.est, o);
@@ -288,7 +291,15 @@
 
     /* ---------------- vender ---------------- */
 
-    D.caixaAberto = () => tabela("caixas").find((c) => !c.fechamento && c.aparelhoId === D.aparelho.id) || null;
+    /* A gaveta de dinheiro em uso aqui é a deste aparelho ou, quando o balcão é um só, a de outro */
+    D.gavetaDaqui = () => D.gaveta || D.aparelho.id;
+    const destaGaveta = (c) => COMUM.gavetaDe(c) === D.gavetaDaqui();
+    D.usarGaveta = (id) => emFila(() => { D.gaveta = id; return gravar({ kv: { "pref.gaveta": id } }, { tudo: true }); });
+    D.caixasAbertos = () => tabela("caixas").filter((c) => !c.fechamento).sort((a, b) => (a.abertura < b.abertura ? -1 : 1));
+    D.caixaAberto = () => { const l = D.caixasAbertos().filter(destaGaveta); return l.find((c) => c.aparelhoId === D.aparelho.id) || l[0] || null; };
+    /* O último fechamento desta gaveta: diz quanto ficou nela */
+    D.ultimoFechamento = () => tabela("caixas").filter((c) => c.fechamento && destaGaveta(c)).sort((a, b) => (a.fechamento < b.fechamento ? 1 : -1))[0] || null;
+    D.quemRetira = () => tabela("usuarios").filter(ACESSO.retira);
     const maiorNumero = (vendas, letra, m) => vendas.reduce((x, v) => { const n = String(v.numero).split("-"); return n[0] === letra ? Math.max(x, +n[1] || 0) : x; }, m);
     const numero = () => D.aparelho.letra + "-" + String(D.aparelho.contador + 1).padStart(4, "0");
 
@@ -321,14 +332,14 @@
        aquela ainda aberta, faria as duas fecharem erradas. */
     D.caixaDeOutro = (v) => {
       const c = v.caixa ? D.est.caixas.get(v.caixa) : null;
-      return c && !c.fechamento && c.aparelhoId !== D.aparelho.id && v.pagamentos.some((p) => p.tipo === "Dinheiro" && p.valor > 0) ? c : null;
+      return c && !c.fechamento && c !== D.caixaAberto() && v.pagamentos.some((p) => p.tipo === "Dinheiro" && p.valor > 0) ? c : null;
     };
 
     /* Dinheiro devolvido de uma venda feita em outro caixa, que já fechou, sai da gaveta de agora */
     function daGaveta(lista, v, pagos, quando) {
       const caixa = D.caixaAberto(), valor = r2(U.soma(pagos.filter((p) => p.tipo === "Dinheiro"), (p) => p.valor));
       if (!caixa || v.caixa === caixa.id || !(valor > 0)) return;
-      lista.push({ op: "caixa", caixa: Object.assign({}, caixa, { movs: (caixa.movs || []).concat({ tipo: "Sangria", valor, data: quando, motivo: "Devolução da venda " + v.numero }) }) });
+      lista.push({ op: "caixa.mov", alvo: caixa.id, mov: { id: U.novoId("g"), tipo: "Sangria", valor, data: quando, motivo: "Devolução da venda " + v.numero } });
     }
 
     /* Cancelar devolve o estoque, tira o fiado em aberto e, quando o dinheiro saiu de um
@@ -479,28 +490,31 @@
 
     /* ---------------- caixa e financeiro ---------------- */
 
-    D.abrirCaixa = (fundo, operador) => D.executar(() => {
-      if (D.caixaAberto()) throw new Error("O caixa deste aparelho já está aberto.");
-      return [{ op: "caixa", caixa: { id: U.novoId("c"), aparelho: D.aparelho.nome, aparelhoId: D.aparelho.id, operador: operador || "", abertura: agora(), fundo: r2(fundo), movs: [], fechamento: "" } }];
+    /* "havia" é o que ficou na gaveta no último fechamento. Se a contagem de agora não bate com ele, o histórico mostra. */
+    D.abrirCaixa = (fundo) => D.executar(() => {
+      if (D.caixaAberto()) throw new Error("O caixa já está aberto.");
+      const antes = D.ultimoFechamento();
+      return [{ op: "caixa", caixa: Object.assign({ id: U.novoId("c"), aparelho: D.aparelho.nome, aparelhoId: D.aparelho.id, gaveta: D.gavetaDaqui(), operador: "", abertura: agora(), fundo: r2(fundo), movs: [], fechamento: "" }, antes && { havia: COMUM.naGaveta(antes) }) }];
     });
     const caixaVivo = (id) => { const c = D.est.caixas.get(id); if (!c || c.fechamento) throw new Error("Esse caixa já foi fechado."); return c; };
-    D.mexerCaixa = (id, tipo, valor, motivo) => D.executar(() => {
-      const c = caixaVivo(id);
+    /* como: quem digitou a senha da sangria. Quando não é quem está usando o aparelho, os dois nomes ficam registrados.
+       Depois de fechado, ainda dá para levar o que ficou na gaveta, até alguém abrir o caixa seguinte. */
+    D.mexerCaixa = (id, tipo, valor, motivo, como) => D.executar(() => {
+      const c = D.est.caixas.get(id), s = D.sessao;
+      if (!c || (c.fechamento && (c !== D.ultimoFechamento() || D.caixaAberto()))) throw new Error("Esse caixa já foi fechado.");
       if ((c.movs || []).length >= 200) throw new Error("Este caixa já tem 200 sangrias e suprimentos. Feche e abra outro.");
-      return [{ op: "caixa", caixa: Object.assign({}, c, { movs: (c.movs || []).concat({ tipo, valor: r2(valor), data: agora(), motivo: String(motivo || "").slice(0, 100) }) }) }];
-    });
-    D.resumoCaixa = async (c) => R.resumoCaixa(c, await bd.periodo("vendas", c.abertura, hoje()), tabela("financeiro"));
+      return [{ op: "caixa.mov", alvo: id, mov: Object.assign({ id: U.novoId("g"), tipo, valor: r2(valor), data: agora(), motivo: String(motivo || "").slice(0, 100) }, como && s && s.id !== como.id && { acesso: s.nome }) }];
+    }, null, como);
+    D.resumoCaixa = async (c) => COMUM.resumoCaixa(c, await bd.periodo("vendas", c.abertura, hoje()), tabela("financeiro"));
     D.fecharCaixa = (id, contado, obs) => D.executar(async () => {
-      const c = caixaVivo(id);
-      const r = await D.resumoCaixa(c);
-      return [{ op: "caixa", caixa: Object.assign({}, c, { fechamento: agora(), contado: r2(contado), esperado: r.esperado, diferenca: r2(contado - r.esperado), obs: obs || "",
-        resumo: { n: r.n, total: r.total, formas: r.formas, dinheiro: r.dinheiro, suprimentos: r.suprimentos, sangrias: r.sangrias, recebidos: r.recebidos, pagos: r.pagos, contas: r.contas.slice(0, 100) } }) }];
+      const r = await D.resumoCaixa(caixaVivo(id));
+      return [{ op: "caixa.fechar", alvo: id, fim: Object.assign({ fechamento: agora(), obs: obs || "" }, COMUM.fimDoCaixa(r, contado)) }];
     });
 
     /* "vezes" repete a conta nos meses seguintes: aluguel, salário, parcela */
-    D.lancar = (l, vezes) => D.executar(() => Array.from({ length: Math.max(1, vezes || 1) }, (_, k) => ({ op: "lancamento", lancamento: Object.assign(
+    D.lancar = (l, vezes, como) => D.executar(() => Array.from({ length: Math.max(1, vezes || 1) }, (_, k) => ({ op: "lancamento", lancamento: Object.assign(
       { categoria: "", descricao: "", forma: "", obs: "", origem: "", caixa: "" }, l,
-      { id: l.id && !k ? l.id : U.novoId("f"), valor: r2(l.valor), vencimento: k ? U.somaMeses(l.vencimento, k) : l.vencimento, pago: k ? false : !!l.pago, pagoEm: k || !l.pago ? "" : l.pagoEm || l.vencimento }) })));
+      { id: l.id && !k ? l.id : U.novoId("f"), valor: r2(l.valor), vencimento: k ? U.somaMeses(l.vencimento, k) : l.vencimento, pago: k ? false : !!l.pago, pagoEm: k || !l.pago ? "" : l.pagoEm || l.vencimento }) })), null, como);
     D.quitar = (id, d) => D.executar(() => {
       const l = D.est.financeiro.get(id), caixa = d.doCaixa && emDinheiro(d.forma) ? D.caixaAberto() : null;
       if (!l) throw new Error("Essa conta não existe mais. Alguém deve ter excluído em outro aparelho.");
@@ -525,6 +539,13 @@
       });
       if (resta > 0) throw new Error("O valor é maior que o fiado em aberto.");
       return lista;
+    });
+    /* dias: { "aaaa-mm-dd": "Folga", um turno, ou "" para voltar ao horário de costume } */
+    D.escalar = (pessoa, dias) => D.executar(() => {
+      const u = D.est.usuarios.get(pessoa), muda = {};
+      if (!u) throw new Error("Essa pessoa não está mais na lista.");
+      Object.keys(dias).forEach((d) => { if ((dias[d] || "") !== ((u.dias || {})[d] || "")) muda[d] = dias[d] || ""; });
+      return Object.keys(muda).length ? [{ op: "escala", alvo: pessoa, dias: muda }] : [];
     });
     D.excluirLancamento = (id) => D.executar([{ op: "lancamento.excluir", alvo: id }]);
     /* Aqui também só vai o que mudou. Registro que não muda nada não sai daqui: ele não apareceria no
@@ -607,8 +628,8 @@
     /* Recomeça do zero, mantendo a identidade do aparelho */
     function limpo(kv) {
       base = {};
-      Object.assign(D, { conexao: null, fila: [], problemas: [], marcas: {}, cursor: 0, aparelhos: [], exemplo: false, desvio: 0 });
-      const lote = { limpar: ["vendas", "movimentos", "alteracoes", "fila"], kv: { conexao: undefined, problemas: undefined, marcas: undefined, cursor: undefined, aparelhos: undefined, exemplo: undefined } };
+      Object.assign(D, { conexao: null, fila: [], problemas: [], marcas: {}, cursor: 0, aparelhos: [], exemplo: false, desvio: 0, gaveta: "" });
+      const lote = { limpar: ["vendas", "movimentos", "alteracoes", "fila"], kv: { conexao: undefined, problemas: undefined, marcas: undefined, cursor: undefined, aparelhos: undefined, exemplo: undefined, "pref.gaveta": undefined } };
       TABELAS.forEach((k) => { lote.kv[k] = undefined; });
       Object.assign(lote.kv, kv);
       return lote;

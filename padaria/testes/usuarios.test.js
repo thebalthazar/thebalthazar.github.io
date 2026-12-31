@@ -48,12 +48,12 @@ test("o primeiro usuário nasce administrador, e a partir daí nada entra sem as
   igual.equal(r.recusadas.length, 2);
   igual.match(r.recusadas[0].motivo, /antes de haver usuários/);
   igual.equal(m.s.linhas("Produtos")[0]["Preço"], 1);
-  igual.deepEqual(m.s.linhas("Usuários").map((l) => [l.Nome, l["Usuário"], l.Perfil, l.Ativo]), [["Carlos", "carlos", "Administrador", "Sim"]]);
+  igual.deepEqual(m.s.linhas("Funcionários").map((l) => [l.Nome, l["Usuário"], l.Acesso, l.Ativo]), [["Carlos", "carlos", "Administrador", "Sim"]]);
   /* a chave não sai da planilha */
   const txt = JSON.stringify(m.pedir());
   igual.ok(!txt.includes(carlos.k));
-  igual.deepEqual(m.usuario("u1"), { id: "u1", nome: "Carlos", login: "carlos", perfil: "Administrador", ativo: true, acesso: carlos.acesso, temChave: true });
-  igual.deepEqual(m.historico(), [["", "Criou", "Produto", "Pão", "Preço: R$ 1,00", ""], ["Carlos", "Criou", "Usuário", "Carlos", "Usuário: carlos; Perfil: Administrador", ""]]);
+  igual.deepEqual(m.usuario("u1"), { id: "u1", nome: "Carlos", funcao: "", telefone: "", admissao: "", login: "carlos", perfil: "Administrador", sangria: false, ativo: true, horarios: [], dias: {}, acesso: carlos.acesso, temChave: true });
+  igual.deepEqual(m.historico(), [["", "Criou", "Produto", "Pão", "Preço: R$ 1,00", ""], ["Carlos", "Criou", "Funcionário", "Carlos", "Usuário: carlos; Acesso: Administrador", ""]]);
 });
 
 test("cada um assina o que faz, e a venda leva o nome de quem assinou", async () => {
@@ -149,7 +149,7 @@ test("código dado pelo administrador derruba a senha na hora, e vira senha pró
   const k = await S.conferir(S.limparCodigo(S.mostrarCodigo(codigo)), m.usuario("u2").acesso), nova = await S.nova("Senha da Ana", 50);
   igual.deepEqual(m.pedir([assinada({ id: "u2", k }, { op: "usuario.senha", alvo: "u2", acesso: nova.acesso, k: nova.k })]).recusadas, []);
   igual.equal(m.usuario("u2").acesso.trocar, undefined);
-  igual.deepEqual(m.historico().slice(-2).map((l) => l.slice(0, 4)), [["Carlos", "Deu código novo", "Usuário", "Ana"], ["Ana", "Trocou a senha", "Usuário", "Ana"]]);
+  igual.deepEqual(m.historico().slice(-2).map((l) => l.slice(0, 4)), [["Carlos", "Deu código novo", "Funcionário", "Ana"], ["Ana", "Trocou a senha", "Funcionário", "Ana"]]);
 });
 
 test("quem sai da equipe perde o acesso, mas o que já tinha vendido entra", async () => {
@@ -180,7 +180,7 @@ test("código de recuperação devolve o acesso ao administrador uma vez só", a
   igual.deepEqual(m.pedir([op(kr)]).recusadas, []);
   igual.deepEqual(m.pedir([assinada({ id: "u1", k: nova.k }, produto("p1", { nome: "Pão", preco: 1 }))]).recusadas, []);
   igual.equal(m.pedir([op(kr)]).recusadas.length, 1); // o código usado não serve de novo
-  igual.deepEqual(m.historico()[1], ["Carlos", "Recuperou o acesso", "Usuário", "Carlos", "", ""]);
+  igual.deepEqual(m.historico()[1], ["Carlos", "Recuperou o acesso", "Funcionário", "Carlos", "", ""]);
 });
 
 test("código de recuperação antigo morre quando outra pessoa redefine a senha, e segue valendo quando é a própria", async () => {
@@ -216,7 +216,7 @@ test("pelo menu da planilha, o dono devolve o acesso mesmo sem código nenhum", 
   m.t += 60000;
   igual.equal(m.pedir([assinada(m.carlos, produto("p1", { preco: 4 }), null, {}), assinada(m.carlos, produto("p1", { preco: 4 }), null, {})].slice(0, 1).map((x) => Object.assign(x, assinada(m.carlos, produto("p1", { preco: 4 }, { em: "2026-12-10T12:01:00" }))))).recusadas.length, 1);
   igual.deepEqual(m.pedir([assinada({ id: "u1", k }, produto("p1", { preco: 4 }))]).recusadas, []);
-  igual.deepEqual(m.historico().filter((l) => l[1] === "Deu código novo").map((l) => l.slice(0, 4)), [["Planilha", "Deu código novo", "Usuário", "Carlos"]]);
+  igual.deepEqual(m.historico().filter((l) => l[1] === "Deu código novo").map((l) => l.slice(0, 4)), [["Planilha", "Deu código novo", "Funcionário", "Carlos"]]);
   /* dois administradores: pergunta de quem é; cancelar não muda nada */
   m.pedir([assinada({ id: "u1", k }, { op: "usuario", alvo: "u2", campos: { perfil: ACESSO.ADMIN } })]);
   m.s.respostas = ["Aná"];
@@ -234,27 +234,27 @@ test("pelo menu da planilha, o dono devolve o acesso mesmo sem código nenhum", 
 
 test("usuário digitado na planilha aparece no aplicativo à espera do código; perfil e ativo valem o que está lá", async () => {
   const m = await equipe();
-  m.s.digitar("Usuários", 4, { Nome: "Ana Souza" });
-  m.s.digitar("Usuários", 5, { Nome: "João", Perfil: "adm" });
+  m.s.digitar("Funcionários", 4, { Nome: "Ana Souza" });
+  m.s.digitar("Funcionários", 5, { Nome: "João", Acesso: "adm" });
   const us = m.pedir().tabelas.usuarios.dados;
   igual.deepEqual(us.map((u) => [u.nome, u.login, u.perfil, u.ativo, !!u.acesso]), [["Carlos", "carlos", "Administrador", true, true], ["Ana", "ana", "Usuário", true, true], ["Ana Souza", "ana2", "Usuário", true, false], ["João", "joao", "Administrador", true, false]]);
-  igual.deepEqual(m.s.linhas("Usuários").map((l) => [l["Usuário"], l.Perfil, l.Ativo]).slice(2), [["ana2", "Usuário", "Sim"], ["joao", "Administrador", "Sim"]]);
-  igual.deepEqual(m.historico().slice(-2), [["Planilha", "Criou", "Usuário", "Ana Souza", "Usuário: ana2; Perfil: Usuário", ""], ["Planilha", "Criou", "Usuário", "João", "Usuário: joao; Perfil: Administrador", ""]]);
+  igual.deepEqual(m.s.linhas("Funcionários").map((l) => [l["Usuário"], l.Acesso, l.Ativo]).slice(2), [["ana2", "Usuário", "Sim"], ["joao", "Administrador", "Sim"]]);
+  igual.deepEqual(m.historico().slice(-2), [["Planilha", "Criou", "Funcionário", "Ana Souza", "Usuário: ana2; Acesso: Usuário", ""], ["Planilha", "Criou", "Funcionário", "João", "Usuário: joao; Acesso: Administrador", ""]]);
   /* linha copiada não leva a senha junto */
-  m.s.digitar("Usuários", 6, Object.assign({}, m.s.linhas("Usuários")[0], { Nome: "Clone" }));
+  m.s.digitar("Funcionários", 6, Object.assign({}, m.s.linhas("Funcionários")[0], { Nome: "Clone" }));
   const clone = m.pedir().tabelas.usuarios.dados.pop();
   igual.deepEqual([clone.login, clone.acesso, clone.temChave], ["carlos2", null, false]);
   /* desligado à mão */
-  m.s.digitar("Usuários", 3, { Ativo: "Não" });
+  m.s.digitar("Funcionários", 3, { Ativo: "Não" });
   igual.match(m.pedir([assinada(m.ana, { op: "venda", venda: venda("v1"), em: "2026-12-10T12:00:09" })]).recusadas[0].motivo, /não tem mais acesso/);
-  igual.deepEqual(m.historico().pop(), ["Planilha", "Mudou", "Usuário", "Ana", "Ativo: Sim → Não", ""]);
+  igual.deepEqual(m.historico().pop(), ["Planilha", "Mudou", "Funcionário", "Ana", "Ativo: Sim → Não", ""]);
 });
 
 test("nome de usuário não se repete, e chave que não combina com a senha é recusada", async () => {
   const m = await equipe(), outra = await pessoa("u3", "Bia", ACESSO.USUARIO);
   igual.match(m.pedir([assinada(m.carlos, criar(Object.assign({}, outra, { login: "ANA" })))]).recusadas[0].motivo, /Já existe alguém com o usuário "ana"/);
   igual.match(m.pedir([assinada(m.carlos, criar(Object.assign({}, outra, { k: "a".repeat(64) })))]).recusadas[0].motivo, /incompleta/);
-  igual.equal(m.s.linhas("Usuários").length, 2);
+  igual.equal(m.s.linhas("Funcionários").length, 2);
   /* criada sem chave (aparelho ainda desligado da planilha): a chave chega quando ela entra */
   igual.deepEqual(m.pedir([assinada(m.carlos, criar(outra, { k: undefined }))]).recusadas, []);
   igual.equal(m.usuario("u3").temChave, false);
@@ -419,7 +419,7 @@ test("carga inicial entra inteira ou não entra: uma conta ruim não deixa produ
     if (muda) muda(o);
     return assinada(carlos, o);
   };
-  const m = mundo(), tudo = () => ["Produtos", "Vendas", "Financeiro", "Usuários"].map((aba) => m.s.linhas(aba).length), nome = () => m.pedir().tabelas.config.dados.nome;
+  const m = mundo(), tudo = () => ["Produtos", "Vendas", "Financeiro", "Funcionários"].map((aba) => m.s.linhas(aba).length), nome = () => m.pedir().tabelas.config.dados.nome;
   [[(o) => o.financeiro.push({ id: "f2", valor: 0 }), /sem valor/], [(o) => { o.financeiro[0].valor = 1e12; }, /sem valor/], [(o) => { o.config.logo = "data:image/png;base64,***"; }, /logo/], [(o) => { o.formas = [{ nome: " " }]; }, /Lista vazia/],
     [(o) => { o.chaves.u1 = "0".repeat(64); }, /incompleta/], [(o) => { o.vendas.push(Object.assign(venda("v2"), { total: "x" })); }, /valor inválido/]].forEach(([muda, motivo]) => {
     const r = m.pedir([carga(muda)]);
@@ -526,7 +526,7 @@ test("logo: só imagem, no tamanho que cabe na célula", async () => {
   igual.equal(m.pedir().tabelas.config.dados.logo, png);
   igual.equal(m.historico().pop()[4], "Logo: imagem de 29,3 KB");
   for (const ruim of ["https://exemplo.com/logo.png", "data:image/svg+xml;base64,AAAA", "data:image/png;base64," + "A".repeat(49000), 'data:image/png;base64,AAAA"><script>']) igual.equal(m.pedir([assinada(m.carlos, { op: "config", campos: { logo: ruim } })]).recusadas.length, 1, ruim.slice(0, 40));
-  m.s.digitar("Configurações", 15, { Valor: "minha logo" });
+  m.s.digitar("Configurações", 2 + m.s.linhas("Configurações").findIndex((l) => /^Logo/.test(l.Item)), { Valor: "minha logo" });
   igual.equal(m.pedir().tabelas.config.dados.logo, "");
   igual.deepEqual(m.pedir([assinada(m.carlos, { op: "config", campos: { logo: "" } })]).recusadas, []);
 });

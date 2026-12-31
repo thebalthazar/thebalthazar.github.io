@@ -8,10 +8,10 @@
   const rico = (texto) => M.pedacos(texto).map((p) => (p.t === "texto" ? p.v : h("strong", { class: p.t === "fora" && !/\s/.test(p.v) ? "inteiro" : null }, p.v)));
   const recado = (figura, classe, texto) => h("p", { class: ["recado", classe] }, icone(figura), h("span", null, rico(texto)));
   const grade = (cab, linhas) => ui.tabela({ leve: true, linhas, colunas: cab.map((t, k) => ({ t, v: (x) => rico(x[k]) })) });
-  const DIZ = { sim: "Sim", com: "Com autorização", nao: "Não" };
-  /* a tabela de permissões sai da tela Usuários: uma só, para as duas nunca discordarem */
+  const DIZ = { sim: "Sim", com: "Com autorização", senha: "Se tiver permissão", nao: "Não" }, PEDE = { com: "Com a senha de um administrador", senha: "Com a senha de quem pode fazer sangria", nao: "Só um administrador faz" };
+  /* a tabela de permissões sai da tela Funcionários: uma só, para as duas nunca discordarem */
   const perfis = (quem) => h("div", { class: "perfis" }, quem === "usuario"
-    ? grade(["O que você quer fazer", "Como fica"], P.equipe.PODE.filter((x) => x[1] !== "sim").map((x) => [x[0], x[1] === "com" ? "Com a senha de um administrador" : "Só um administrador faz"]))
+    ? grade(["O que você quer fazer", "Como fica"], P.equipe.PODE.filter((x) => x[1] !== "sim").map((x) => [x[0], PEDE[x[1]]]))
     : grade(["O que", "Usuário", "Administrador"], P.equipe.PODE.map((x) => [x[0], DIZ[x[1]], "Sim"])));
 
   function bloco(b, foto) {

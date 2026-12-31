@@ -65,26 +65,38 @@
   function fechamento(c, r, cfg) {
     const l = topo(cfg), vale = (e, d, op) => l.push(Object.assign({ e, d: U.valor(d) }, op));
     l.push(fio, { t: c.fechamento ? "FECHAMENTO DE CAIXA" : "CAIXA ABERTO, PARCIAL", c: 1, f: 1 }, { e: "Aparelho", d: c.aparelho });
-    if (c.operador) l.push({ e: "Atendimento", d: c.operador });
-    l.push({ e: "Abertura", d: U.dataHora(c.abertura) });
-    if (c.fechamento) l.push({ e: "Fechamento", d: U.dataHora(c.fechamento) });
+    l.push({ e: "Abriu", d: U.dataHora(c.abertura) }, { t: "  " + c.operador });
+    if (c.fechamento) l.push({ e: "Fechou", d: U.dataHora(c.fechamento) }, { t: "  " + (c.fechou || c.operador) });
     l.push(fio, { t: U.plural(r.n, "venda", "vendas"), f: 1 });
     r.formas.forEach((f) => vale(f.nome + " (" + f.n + ")", f.valor));
     vale("Total vendido", r.total, { f: 1 });
     l.push(fio, { t: "Dinheiro na gaveta", f: 1 });
-    vale("Fundo de troco", c.fundo);
+    vale("Começou com", c.fundo, { f: 1 });
     vale("Vendas em dinheiro", r.dinheiro);
     if (r.suprimentos) vale("Suprimentos", r.suprimentos);
-    if (r.recebidos) vale("Contas recebidas", r.recebidos);
+    if (r.recebidos) vale("Fiado e contas recebidos", r.recebidos);
     if (r.sangrias) l.push({ e: "Sangrias", d: "-" + U.valor(r.sangrias) });
     if (r.pagos) l.push({ e: "Contas pagas", d: "-" + U.valor(r.pagos) });
-    vale("Esperado", c.fechamento ? c.esperado : r.esperado, { f: 1 });
-    if (c.fechamento) { vale("Contado", c.contado, { f: 1 }); vale(c.diferenca < 0 ? "Falta" : c.diferenca > 0 ? "Sobra" : "Diferença", Math.abs(c.diferenca), { f: 1 }); }
-    (c.movs || []).map((m) => [U.hora(m.data) + " " + m.tipo, m.valor, m.motivo]).concat((r.contas || []).map((x) => [x.tipo === "Entrada" ? "Conta recebida" : "Conta paga", x.valor, x.descricao]))
+    vale(c.fechamento ? "Devia ter" : "Deve ter agora", c.fechamento ? c.esperado : r.esperado, { f: 1 });
+    if (c.fechamento) {
+      const ficou = COMUM.naGaveta(c);
+      vale("Terminou com", c.contado, { f: 1 });
+      vale(c.diferenca < 0 ? "Falta" : c.diferenca > 0 ? "Sobra" : "Diferença", Math.abs(c.diferenca), { f: 1 });
+      if (ficou !== c.contado) { l.push({ e: "Retirado depois de fechar", d: "-" + U.valor(c.contado - ficou) }); vale("Ficou na gaveta", ficou, { f: 1 }); }
+    }
+    (c.movs || []).map((m) => [U.hora(m.data) + " " + m.tipo, m.valor, [m.por, m.motivo].filter(Boolean).join(", ")]).concat((r.contas || []).map((x) => [x.tipo === "Entrada" ? "Conta recebida" : "Conta paga", x.valor, x.descricao]))
       .forEach((m, k) => { if (!k) l.push(fio); l.push({ e: m[0], d: U.valor(m[1]) }); if (m[2]) l.push({ t: "  " + m[2] }); });
     if (c.obs) l.push(fio, { t: "Obs.: " + c.obs });
     l.push(fio, { t: "Impresso em " + U.dataHora(U.agora()), c: 1 });
     return l;
+  }
+  /* Vai junto com o dinheiro para o cofre ou o banco, com a assinatura de quem levou */
+  function sangria(c, m, cfg) {
+    const l = topo(cfg), tirou = m.tipo === "Sangria";
+    l.push(fio, { t: tirou ? "SANGRIA DO CAIXA" : "SUPRIMENTO DO CAIXA", c: 1, f: 1 }, { e: "Data", d: U.dataHora(m.data) }, { e: "Aparelho", d: c.aparelho }, { e: "VALOR", d: "R$ " + U.valor(m.valor), f: 1, g: 1 }, { e: tirou ? "Retirou" : "Colocou", d: m.por, f: 1 });
+    if (m.acesso) l.push({ e: "No acesso de", d: m.acesso });
+    if (m.motivo) l.push({ t: "Motivo: " + m.motivo });
+    return l.concat({ t: "" }, { t: "" }, { t: "Assinatura: ".padEnd(30, "_") }, fio, { t: "Não é documento fiscal", c: 1 });
   }
   const teste = (cfg) => topo(cfg).concat(fio, { t: "Teste de impressão", c: 1, f: 1 }, { t: "ção, é, ã, R$ 1.234,56" }, { e: "Esquerda", d: "Direita" }, { e: "TOTAL", d: "R$ 9,90", f: 1, g: 1 }, fio, { t: "Se as duas pontas da linha acima couberam no papel, a largura está certa.", c: 1 });
 
@@ -125,11 +137,11 @@
     return "size: " + largura + "mm " + Math.max(mm, 40) + "mm; margin: 0";
   });
 
-  /* Relatório em folha A4. blocos: nós já montados */
+  /* Relatório em folha A4. blocos: nós já montados. deitada: a folha na horizontal */
   function relatorio(d) {
     const cfg = P.app.D.est.config;
     return imprimirNo(h("div", { class: "folha" }, h("header", null, cfg.logo && h("img", { src: cfg.logo, alt: "" }), h("div", null, h("p", { class: "folha-casa" }, cfg.nome || "Padaria"), h("h1", null, d.titulo)), h("p", null, d.periodo, h("br"), "Impresso em " + U.dataHora(U.agora()))), d.blocos),
-      'size: A4; margin: 13mm 12mm 16mm; @bottom-right { content: "Página " counter(page) " de " counter(pages); font: 8pt sans-serif; color: #6b5a4f; }');
+      (d.deitada ? "size: A4 landscape; margin: 11mm 11mm 13mm;" : "size: A4; margin: 13mm 12mm 16mm;") + ' @bottom-right { content: "Página " counter(page) " de " counter(pages); font: 8pt sans-serif; color: #6b5a4f; }');
   }
 
   /* ---------------- etiquetas e plaquinhas ---------------- */
@@ -323,6 +335,7 @@
   }
   const venda = (v, op) => imprimir(cupom(v, P.app.D.est.config, op), !(op && op.segunda) && v.pagamentos.some((p) => p.tipo === "Dinheiro"));
   const caixa = (c, r) => imprimir(fechamento(c, r, P.app.D.est.config));
+  const retirada = (c, m) => imprimir(sangria(c, m, P.app.D.est.config));
 
-  P.impressao = { PADRAO, cupom, fechamento, teste, comanda: encomenda, listaParaFazer: paraFazer, encomenda: (e) => imprimir(encomenda(e, P.app.D.est.config)), paraFazer: (dia, lista) => imprimir(paraFazer(dia, lista)), folhaCupom, texto, escpos, porta, opcoes, imprimir, venda, caixa, relatorio, letras, etiqueta, etiquetas, naBobina, dizeres, TAMANHOS, comLogo };
+  P.impressao = { PADRAO, cupom, fechamento, teste, comanda: encomenda, listaParaFazer: paraFazer, encomenda: (e) => imprimir(encomenda(e, P.app.D.est.config)), paraFazer: (dia, lista) => imprimir(paraFazer(dia, lista)), folhaCupom, texto, escpos, porta, opcoes, imprimir, venda, caixa, comprovante: sangria, sangria: retirada, relatorio, letras, etiqueta, etiquetas, naBobina, dizeres, TAMANHOS, comLogo };
 })((globalThis.Padaria = globalThis.Padaria || {}));

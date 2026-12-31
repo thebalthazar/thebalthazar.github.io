@@ -42,6 +42,7 @@
     nome: "", endereco: "", telefone: "", cnpj: "", logo: "", rodape: "Obrigado pela preferência!",
     margemMinima: 30, pixTipo: "", pixChave: "", pixNome: "", pixCidade: "",
     saldoInicial: 0, saldoData: "", limiteFiado: "", // vazio: sem limite
+    horasSemana: "", // vazio: o limite da lei na data
   };
 
   /* ================= margem ================= */
@@ -265,6 +266,8 @@
     promoPreco: null, promoDe: "", promoAte: "", validade: null, receita: "",
   });
   const clienteVazio = (id) => ({ id, nome: "", telefone: "", limite: null, obs: "" });
+  /* horarios: a semana de costume, com a data em que começou a valer. dias: o que foge dela, dia por dia. */
+  const pessoaVazia = (id) => ({ id, nome: "", funcao: "", telefone: "", admissao: "", login: "", perfil: ACESSO.USUARIO, ativo: true, sangria: false, horarios: [], dias: {}, acesso: null, temChave: false });
   const encomendaVazia = (id) => ({ id, numero: "", criada: "", cliente: "", telefone: "", itens: [], total: 0, entrega: "", obs: "", sinal: null, situacao: "aberta", venda: "", fim: null, operador: "", quem: "", aparelho: "" });
   const totalEncomenda = (itens) => r2(soma(itens, (i) => r2(i.qtd * i.preco)));
 
@@ -306,10 +309,12 @@
       case "lancamento": est.financeiro.set(op.lancamento.id, op.lancamento); break;
       case "lancamento.excluir": est.financeiro.delete(op.alvo); break;
       case "caixa": est.caixas.set(op.caixa.id, op.caixa); break;
+      case "caixa.mov": case "caixa.fechar": { const c = COMUM.mudarCaixa(Array.from(est.caixas.values()), op); if (c) est.caixas.set(c.id, c); break; }
       case "config": est.config = Object.assign({}, est.config, op.campos); break;
       case "formas": est.formas = op.lista; break;
       case "categorias": est.categorias = op.lista; break;
-      case "usuario": est.usuarios.set(op.alvo, Object.assign({ id: op.alvo, nome: "", login: "", perfil: ACESSO.USUARIO, ativo: true, acesso: op.acesso || null, temChave: !!op.k }, est.usuarios.get(op.alvo), op.campos)); break;
+      case "usuario": est.usuarios.set(op.alvo, Object.assign(pessoaVazia(op.alvo), { acesso: op.acesso || null, temChave: !!op.k }, est.usuarios.get(op.alvo), op.campos)); break;
+      case "escala": { const u = est.usuarios.get(op.alvo); if (u) est.usuarios.set(u.id, Object.assign({}, u, { dias: COMUM.juntarDias(u.dias, op.dias, op.em) })); break; }
       case "usuario.senha": case "usuario.chave": {
         const u = est.usuarios.get(op.alvo);
         if (!u) break;
@@ -636,33 +641,6 @@
     return Array.from(m.values());
   }
 
-  /* Gaveta: o que deveria haver em dinheiro */
-  function resumoCaixa(caixa, vendas, lancamentos) {
-    const doCaixa = validas(vendas).filter((v) => v.caixa === caixa.id);
-    const formas = new Map();
-    let dinheiro = 0;
-    doCaixa.forEach((v) => v.pagamentos.forEach((p) => {
-      const f = acumular(formas, p.forma, () => ({ nome: p.forma, valor: 0, n: 0 }));
-      f.valor = r2(f.valor + p.valor); f.n += 1;
-      if (p.tipo === "Dinheiro") dinheiro += p.valor;
-    }));
-    const movs = caixa.movs || [];
-    const suprimentos = r2(soma(movs.filter((m) => m.tipo === "Suprimento"), (m) => m.valor));
-    const sangrias = r2(soma(movs.filter((m) => m.tipo === "Sangria"), (m) => m.valor));
-    const ligados = (lancamentos || []).filter((l) => l.caixa === caixa.id && l.pago);
-    const recebidos = r2(soma(ligados.filter((l) => l.tipo === "Entrada"), (l) => l.valor));
-    const pagos = r2(soma(ligados.filter((l) => l.tipo !== "Entrada"), (l) => l.valor));
-    dinheiro = r2(dinheiro);
-    return {
-      n: doCaixa.length, total: r2(soma(doCaixa, (v) => v.total)), descontos: r2(soma(doCaixa, (v) => v.desconto)),
-      canceladas: vendas.filter((v) => v.caixa === caixa.id && v.situacao === "cancelada").length,
-      formas: Array.from(formas.values()).sort((a, b) => b.valor - a.valor),
-      fundo: r2(caixa.fundo), dinheiro, suprimentos, sangrias, recebidos, pagos,
-      contas: ligados.map((l) => ({ tipo: l.tipo === "Entrada" ? "Entrada" : "Saída", descricao: String(l.descricao || l.categoria || "").slice(0, 60), valor: l.valor })),
-      esperado: r2(caixa.fundo + dinheiro + suprimentos + recebidos - sangrias - pagos),
-    };
-  }
-
   /* ================= relatório de estoque ================= */
 
   function situacaoEstoque(p) {
@@ -873,14 +851,163 @@ const COMUM = (function () {
     delete nova.troco;
     return { venda: nova, valor: valor, itens: voltam, tirou: tirou, fiado: arred(somar(tirou, function (p) { return p.tipo === 'Fiado' ? p.valor : 0; }), 2) };
   }
-  return { arred: arred, emPromocao: emPromocao, precoDe: precoDe, chaveNome: chaveNome, devedor: devedor, devendo: devendo, limiteDe: limiteDe, abater: abater, lerReceita: lerReceita, textoReceita: textoReceita, devolver: devolver };
+
+  /* ---- caixa ---- */
+  /* A gaveta tem o nome do aparelho que a abriu primeiro. Outro aparelho pode usar a mesma, e é por ela que um caixa
+     continua de onde o anterior parou. */
+  function gavetaDe(c) { return c.gaveta || c.aparelhoId || ''; }
+  /* Em que caixa entra o que aconteceu às "quando": no que estava em uso, se ele ainda estava aberto. Se outro aparelho
+     já o tinha fechado, no que foi aberto depois na mesma gaveta. Sem nenhum, fica nele mesmo. */
+  function caixaDe(lista, id, quando) {
+    const c = lista.filter(function (x) { return x.id === id; })[0];
+    if (!c || !c.fechamento || quando <= c.fechamento) return c || null;
+    return lista.filter(function (x) { return x.id !== id && gavetaDe(x) === gavetaDe(c) && x.abertura >= c.fechamento && x.abertura <= quando && (!x.fechamento || quando <= x.fechamento); })
+      .sort(function (a, b) { return a.abertura < b.abertura ? -1 : 1; })[0] || c;
+  }
+  /* Quanto há na gaveta de um caixa fechado: o que foi contado, menos o que alguém levou em seguida */
+  function naGaveta(c) {
+    return arred((c.contado || 0) + somar(c.movs || [], function (m) { return m.data <= c.fechamento ? 0 : m.tipo === 'Sangria' ? -m.valor : m.valor; }), 2);
+  }
+  /* A venda como estava naquela hora: o cancelamento e a devolução feitos depois não mudam um caixa que já tinha fechado */
+  function naHora(v, quando) {
+    const depois = (v.devolvidos || []).filter(function (d) { return d.data > quando; }), valia = v.situacao === 'cancelada' && !!v.cancelada && v.cancelada.data > quando;
+    if (!quando || (!valia && !depois.length)) return v;
+    const pagos = v.pagamentos.map(function (p) { return Object.assign({}, p); });
+    let total = v.total;
+    depois.forEach(function (d) {
+      total = arred(total + d.valor, 2);
+      d.tirou.forEach(function (p) {
+        const x = pagos.filter(function (y) { return y.forma === p.forma; })[0];
+        if (x) x.valor = arred(x.valor + p.valor, 2); else pagos.push({ forma: p.forma, tipo: p.tipo, valor: p.valor });
+      });
+    });
+    return Object.assign({}, v, { situacao: valia ? 'ok' : v.situacao, total: total, pagamentos: pagos });
+  }
+  /* A conta do caixa: quanto entrou, quanto saiu e quanto devia ter em dinheiro. O que veio depois do fechamento não entra. */
+  function resumoCaixa(c, vendas, contas) {
+    const antes = function (x) { return !c.fechamento || x.data <= c.fechamento; }, total = function (lista, f) { return arred(somar(lista, f || function (x) { return x.valor; }), 2); };
+    const todas = vendas.filter(function (v) { return v.caixa === c.id && antes(v); }).map(function (v) { return naHora(v, c.fechamento); }), ok = todas.filter(function (v) { return v.situacao !== 'cancelada'; }), formas = [], vivo = [];
+    ok.forEach(function (v) {
+      v.pagamentos.forEach(function (p) {
+        let f = formas.filter(function (x) { return x.nome === p.forma; })[0];
+        if (!f) { f = { nome: p.forma, valor: 0, n: 0 }; formas.push(f); }
+        f.valor = arred(f.valor + p.valor, 2);
+        f.n += 1;
+        if (p.tipo === 'Dinheiro') vivo.push(p);
+      });
+    });
+    const movs = (c.movs || []).filter(antes), ligadas = (contas || []).filter(function (l) { return l.caixa === c.id && l.pago && (!l.hora || antes({ data: l.hora })); });
+    const r = {
+      n: ok.length, total: total(ok, function (v) { return v.total; }), descontos: total(ok, function (v) { return v.desconto; }), canceladas: todas.length - ok.length,
+      formas: formas.sort(function (a, b) { return b.valor - a.valor; }), fundo: arred(c.fundo, 2), dinheiro: total(vivo),
+      suprimentos: total(movs.filter(function (m) { return m.tipo === 'Suprimento'; })), sangrias: total(movs.filter(function (m) { return m.tipo === 'Sangria'; })),
+      recebidos: total(ligadas.filter(function (l) { return l.tipo === 'Entrada'; })), pagos: total(ligadas.filter(function (l) { return l.tipo !== 'Entrada'; })),
+      contas: ligadas.map(function (l) { return { tipo: l.tipo === 'Entrada' ? 'Entrada' : 'Saída', descricao: String(l.descricao || l.categoria || '').slice(0, 60), valor: l.valor }; }),
+    };
+    return Object.assign(r, { esperado: arred(r.fundo + r.dinheiro + r.suprimentos + r.recebidos - r.sangrias - r.pagos, 2) });
+  }
+  /* O que fica guardado com o fechamento */
+  function fimDoCaixa(r, contado) {
+    return { contado: arred(contado, 2), esperado: r.esperado, diferenca: arred(contado - r.esperado, 2),
+      resumo: { n: r.n, total: r.total, formas: r.formas, dinheiro: r.dinheiro, suprimentos: r.suprimentos, sangrias: r.sangrias, recebidos: r.recebidos, pagos: r.pagos, contas: r.contas.slice(0, 100) } };
+  }
+  /* Venda, conta ou retirada de antes do fechamento que só chegou depois, de um aparelho que estava sem internet: muda o
+     que devia ter na gaveta, e não o que foi contado. "tarde" guarda o que já entrou, para nada contar duas vezes.
+     d: { n, total, dinheiro, suprimentos, sangrias, recebidos, pagos }. formas: [{ forma, valor, n }], quando é venda. */
+  function acertar(c, id, d, formas) {
+    if (!c.fechamento || (c.tarde || []).indexOf(id) >= 0) return c;
+    const r = Object.assign({}, c.resumo), v = function (k) { return Number(d[k]) || 0; };
+    Object.keys(d).forEach(function (k) { r[k] = arred((r[k] || 0) + v(k), 2); });
+    if (formas) {
+      r.formas = (r.formas || []).map(function (f) { return Object.assign({}, f); });
+      formas.forEach(function (p) {
+        let f = r.formas.filter(function (x) { return x.nome === p.forma; })[0];
+        if (!f) { f = { nome: p.forma, valor: 0, n: 0 }; r.formas.push(f); }
+        f.valor = arred(f.valor + p.valor, 2);
+        f.n = (f.n || 0) + p.n;
+      });
+      r.formas = r.formas.filter(function (f) { return f.valor !== 0 || f.n > 0; });
+    }
+    const esperado = arred((c.esperado || 0) + v('dinheiro') + v('suprimentos') + v('recebidos') - v('sangrias') - v('pagos'), 2);
+    return Object.assign({}, c, { resumo: r, esperado: esperado, diferenca: arred(c.contado - esperado, 2), tarde: (c.tarde || []).concat(id) });
+  }
+  /* Retirar, colocar e fechar são um passo cada, e não o caixa inteiro de novo: dois aparelhos na mesma gaveta não apagam
+     o que o outro registrou. Devolve como o caixa fica, ou null quando ele não existe. */
+  function mudarCaixa(lista, op) {
+    const este = lista.filter(function (x) { return x.id === op.alvo; })[0] || null;
+    if (op.op === 'caixa.fechar') return este && !este.fechamento ? Object.assign({}, este, op.fim) : este;
+    const m = op.mov, c = caixaDe(lista, op.alvo, m.data);
+    if (!c || (c.movs || []).some(function (x) { return x.id === m.id; })) return c;
+    const novo = Object.assign({}, c, { movs: (c.movs || []).concat(m) });
+    return c.fechamento && m.data <= c.fechamento ? acertar(novo, m.id, m.tipo === 'Sangria' ? { sangrias: m.valor } : { suprimentos: m.valor }) : novo;
+  }
+
+  /* ---- horário e escala ---- */
+  /* O turno é um texto só: "06:00-14:20/60" vai das 6h às 14h20, com 60 minutos de intervalo. Pode passar da meia-noite. */
+  const AUSENCIAS = ['Folga', 'Férias', 'Falta', 'Afastamento'], SEMANA = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
+  const dois = function (n) { return ('0' + n).slice(-2); };
+  function turno(t) {
+    const m = /^([01]\d|2[0-3]):([0-5]\d)-([01]\d|2[0-3]):([0-5]\d)\/(\d{1,3})$/.exec(t || '');
+    if (!m) return null;
+    const entra = Number(m[1]) * 60 + Number(m[2]), dura = (Number(m[3]) * 60 + Number(m[4]) - entra + 1440) % 1440, pausa = Number(m[5]);
+    return dura > pausa ? { entra: entra, sai: entra + dura, pausa: pausa, minutos: dura - pausa } : null;
+  }
+  /* 440 minutos são "7h20" */
+  function horas(min) { return Math.floor(min / 60) + 'h' + (min % 60 ? dois(min % 60) : ''); }
+  function textoTurno(t, curto) {
+    const x = turno(t), hora = function (m) { return dois(Math.floor(m / 60) % 24) + ':' + dois(m % 60); };
+    return x ? hora(x.entra) + ' às ' + hora(x.sai) + (x.pausa && !curto ? ', com ' + (x.pausa < 60 ? x.pausa + ' min' : horas(x.pausa)) + ' de intervalo' : '') : '';
+  }
+  const ehDia = function (s) { return typeof s === 'string' && /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(s); };
+  function semanaDe(dia) { return new Date(Date.UTC(Number(dia.slice(0, 4)), Number(dia.slice(5, 7)) - 1, Number(dia.slice(8, 10)))).getUTCDay(); }
+  /* horarios: [{ de: "aaaa-mm-dd", dias: [7 turnos, a partir de domingo] }]. Vale o mais novo que já começou; "de" vazio é desde sempre. */
+  function lerHorarios(lista) {
+    const por = Object.create(null);
+    (Array.isArray(lista) ? lista : []).forEach(function (h) {
+      if (!h || (h.de && !ehDia(h.de)) || !Array.isArray(h.dias)) return;
+      por[h.de || ''] = { de: h.de || '', dias: SEMANA.map(function (_, k) { return turno(h.dias[k]) ? h.dias[k] : ''; }) };
+    });
+    return Object.keys(por).sort().slice(-12).map(function (k) { return por[k]; });
+  }
+  function horarioEm(u, dia) { return (u.horarios || []).filter(function (h) { return h.de <= dia; }).slice(-1)[0] || null; }
+  /* O que a pessoa tem no dia: um turno, uma ausência ou "" (folga de costume, ou sem horário nenhum) */
+  function noDia(u, dia) {
+    const x = (u.dias || {})[dia], h = horarioEm(u, dia);
+    return x || (h ? h.dias[semanaDe(dia)] : '') || '';
+  }
+  function textoDia(v, curto) { return !v ? 'Folga' : textoTurno(v, curto) || v; }
+  /* "seg a sex 06:00 às 14:20, com 1h de intervalo; sáb 06:00 às 12:00". A semana começa na segunda. */
+  function textoHorarios(lista) {
+    return (lista || []).map(function (h) {
+      const turnos = [], ORDEM = [1, 2, 3, 4, 5, 6, 0];
+      ORDEM.forEach(function (d) { if (h.dias[d] && turnos.indexOf(h.dias[d]) < 0) turnos.push(h.dias[d]); });
+      const texto = turnos.map(function (t) {
+        const levas = []; // dias seguidos: de três para cima, "seg a sex"
+        ORDEM.forEach(function (d, k) { const l = levas[levas.length - 1]; if (h.dias[d] !== t) return; if (l && l[l.length - 1] === k - 1) l.push(k); else levas.push([k]); });
+        return levas.map(function (l) { const nome = function (k) { return SEMANA[ORDEM[k]]; }; return l.length > 2 ? nome(l[0]) + ' a ' + nome(l[l.length - 1]) : l.map(nome).join(', '); }).join(', ') + ' ' + textoTurno(t);
+      }).join('; ');
+      return (h.de ? 'a partir de ' + h.de.slice(8, 10) + '/' + h.de.slice(5, 7) + '/' + h.de.slice(0, 4) + ': ' : '') + (texto || 'sem horário');
+    }).join(' | ');
+  }
+  /* Junta as mudanças de dias com as que já havia. Vazio devolve o dia ao horário de costume. O que passou de um ano sai. */
+  function juntarDias(antes, muda, hoje) {
+    const r = {}, dia = String(hoje).slice(0, 10), corte = ehDia(dia) ? String(Number(dia.slice(0, 4)) - 1) + dia.slice(4) : '', todos = Object.assign({}, antes, muda);
+    Object.keys(todos).sort().forEach(function (d) { const v = todos[d]; if (v && ehDia(d) && !(d < corte) && (AUSENCIAS.indexOf(v) >= 0 || turno(v))) r[d] = v; });
+    return r;
+  }
+  return { arred: arred, emPromocao: emPromocao, precoDe: precoDe, chaveNome: chaveNome, devedor: devedor, devendo: devendo, limiteDe: limiteDe, abater: abater, lerReceita: lerReceita, textoReceita: textoReceita, devolver: devolver,
+    gavetaDe: gavetaDe, caixaDe: caixaDe, naGaveta: naGaveta, naHora: naHora, resumoCaixa: resumoCaixa, fimDoCaixa: fimDoCaixa, acertar: acertar, mudarCaixa: mudarCaixa,
+    AUSENCIAS: AUSENCIAS, turno: turno, horas: horas, textoTurno: textoTurno, ehDia: ehDia, semanaDe: semanaDe, lerHorarios: lerHorarios, horarioEm: horarioEm, noDia: noDia, textoDia: textoDia, textoHorarios: textoHorarios, juntarDias: juntarDias };
 })();
 
 /* Quem pode o quê, e o que fica no histórico. "g" mostra como está tudo antes da operação: produto(id), conta(id),
-   caixa(id), venda(id), encomenda(id), cliente(id), usuario(id), config, formas, categorias, aparelho (a
-   identificação dele) e administradores(). */
+   caixa(id), venda(id), encomenda(id), cliente(id), usuario(id), config, formas, categorias e administradores(). */
 const ACESSO = (function () {
-  const ADMIN = 'Administrador', USUARIO = 'Usuário';
+  const ADMIN = 'Administrador', USUARIO = 'Usuário', SEM = 'Sem acesso';
+  /* Quem é "Sem acesso" está no cadastro e na escala, mas não entra no aplicativo */
+  function entra(u) { return !!u && !!u.ativo && u.perfil !== SEM; }
+  /* Tirar dinheiro da gaveta: quem administra e quem foi autorizado no cadastro */
+  function retira(u) { return entra(u) && (u.perfil === ADMIN || !!u.sangria); }
 
   /* ---- valores por extenso ---- */
   const nada = function (v) { return v == null || v === ''; };
@@ -917,10 +1044,11 @@ const ACESSO = (function () {
       ['pagoEm', 'Pago em', dia], ['forma', 'Forma', texto], ['obs', 'Observação', texto]],
     config: [['nome', 'Nome da padaria', texto], ['endereco', 'Endereço', texto], ['telefone', 'Telefone', texto], ['cnpj', 'CNPJ', texto], ['logo', 'Logo', imagem], ['rodape', 'Frase do cupom', texto],
       ['margemMinima', 'Margem mínima', pct], ['pixTipo', 'Tipo da chave Pix', texto], ['pixChave', 'Chave Pix', texto], ['pixNome', 'Nome no Pix', texto], ['pixCidade', 'Cidade no Pix', texto],
-      ['saldoInicial', 'Saldo de partida', reais], ['saldoData', 'Data do saldo', dia], ['limiteFiado', 'Limite de fiado', reais]],
+      ['saldoInicial', 'Saldo de partida', reais], ['saldoData', 'Data do saldo', dia], ['limiteFiado', 'Limite de fiado', reais], ['horasSemana', 'Horas por semana', num]],
     cliente: [['nome', 'Nome', texto], ['telefone', 'Telefone', texto], ['limite', 'Limite de fiado', reais], ['obs', 'Observação', texto]],
     encomenda: [['cliente', 'Cliente', texto], ['telefone', 'Telefone', texto], ['entrega', 'Entrega', diaHora], ['itens', 'Itens', itens], ['total', 'Total', reais], ['sinal', 'Sinal', sinal], ['obs', 'Observação', texto]],
-    usuario: [['nome', 'Nome', texto], ['login', 'Usuário', texto], ['perfil', 'Perfil', texto], ['ativo', 'Ativo', simNao]],
+    usuario: [['nome', 'Nome', texto], ['funcao', 'Função', texto], ['telefone', 'Telefone', texto], ['admissao', 'Admissão', dia], ['login', 'Usuário', texto], ['perfil', 'Acesso', texto],
+      ['sangria', 'Faz sangria', simNao], ['horarios', 'Horário', COMUM.textoHorarios], ['ativo', 'Ativo', simNao]],
   };
   const LISTAS = {
     formas: function (f) { return [f.tipo, f.taxa ? 'taxa de ' + pct(f.taxa) : '', f.prazo ? num(f.prazo) + (f.prazo === 1 ? ' dia' : ' dias') : 'na hora', f.ativa === false ? 'desligada' : ''].filter(Boolean).join(', '); },
@@ -954,7 +1082,6 @@ const ACESSO = (function () {
     return comparar(campos, agora.map(function (v, k) { return v === depois[k] && antes[k] != null ? antes[k] : v; }), depois);
   }
   function mesmaConta(x, l) { return texto(x.origem) === texto(l.origem) && texto(x.caixa) === texto(l.caixa) && !comparar(CAMPOS.conta, foto(CAMPOS.conta, x), foto(CAMPOS.conta, l)).length; }
-  function mesmoCaixa(x, c) { return x.fechamento === c.fechamento && x.contado === c.contado && (x.movs || []).length === (c.movs || []).length; }
   function so(pares) { return pares.filter(function (p) { return !nada(p[1]); }).map(function (p) { return [p[0], '', String(p[1])]; }); }
 
   /* ---- o que fica no histórico ---- */
@@ -1028,14 +1155,18 @@ const ACESSO = (function () {
         break;
       }
       case 'caixa': {
-        const c = op.caixa || {}, x = g.caixa(c.id), movs = c.movs || [], refeita = !!x && mesmoCaixa(x, c);
-        if (!x || (refeita && op.faz === 'abrir')) por('Abriu', 'Caixa', c.id, c.aparelho, so([['Fundo de troco', reais(c.fundo)]]));
-        (refeita ? (op.faz === 'mexer' ? movs.slice(-1) : []) : movs.slice(x ? (x.movs || []).length : 0)).forEach(function (m) {
-          por(m.tipo, 'Caixa', c.id, c.aparelho, so([['Valor', reais(m.valor)], ['Motivo', m.motivo]]));
-        });
-        if (c.fechamento && ((x && !x.fechamento) || (refeita && op.faz === 'fechar'))) {
-          por('Fechou', 'Caixa', c.id, c.aparelho, so([['Devia haver', reais(c.esperado)], ['Contado', reais(c.contado)], ['Diferença', reais(c.diferenca)], ['Observação', c.obs]]));
-        }
+        const c = op.caixa || {};
+        por('Abriu', 'Caixa', c.id, c.aparelho, so([['Começou com', reais(c.fundo)], ['Tinha ficado', c.havia != null && c.havia !== c.fundo ? reais(c.havia) : '']]));
+        break;
+      }
+      case 'caixa.mov': {
+        const m = op.mov || {}, c = g.caixa(op.alvo);
+        if (c) por(m.tipo, 'Caixa', c.id, c.aparelho, so([['Valor', reais(m.valor)], ['Motivo', m.motivo], ['Depois do fechamento', c.fechamento && m.data > c.fechamento ? 'sim' : ''], ['No acesso de', m.acesso]]));
+        break;
+      }
+      case 'caixa.fechar': {
+        const f = op.fim || {}, c = g.caixa(op.alvo);
+        if (c) por('Fechou', 'Caixa', c.id, c.aparelho, so([['Começou com', reais(c.fundo)], ['Devia ter', reais(f.esperado)], ['Terminou com', reais(f.contado)], ['Diferença', reais(f.diferenca)], ['Observação', f.obs]]));
         break;
       }
       case 'encomenda': {
@@ -1070,13 +1201,26 @@ const ACESSO = (function () {
       }
       case 'usuario': {
         const x = op.campos || {}, u = g.usuario(op.alvo), d = u ? mudancas(CAMPOS.usuario, u, op.de, x) : [];
-        if (!u || (op.novo && !d.length)) por('Criou', 'Usuário', op.alvo, x.nome, so([['Usuário', x.login], ['Perfil', x.perfil]]));
-        else if (d.length) por('Mudou', 'Usuário', op.alvo, (op.de && op.de.nome) || u.nome, d);
+        if (!u || (op.novo && !d.length)) por('Criou', 'Funcionário', op.alvo, x.nome, so([['Função', x.funcao], ['Usuário', x.login], ['Acesso', x.perfil], ['Faz sangria', x.sangria ? 'Sim' : ''], ['Horário', COMUM.textoHorarios(x.horarios)]]));
+        else if (d.length) por('Mudou', 'Funcionário', op.alvo, (op.de && op.de.nome) || u.nome, d);
+        break;
+      }
+      case 'escala': {
+        const u = g.usuario(op.alvo), grupos = [];
+        if (!u) break;
+        /* dias seguidos com a mesma mudança viram uma linha só, como em férias */
+        Object.keys(op.dias || {}).sort().forEach(function (d) {
+          const costume = { horarios: u.horarios }, agora = (u.dias || {})[d] || '', era = (agora === op.dias[d] && op.de ? op.de[d] : agora) || COMUM.noDia(costume, d), fica = op.dias[d] || COMUM.noDia(costume, d);
+          const curto = COMUM.textoDia(era, true) !== COMUM.textoDia(fica, true), antes = COMUM.textoDia(era, curto), depois = COMUM.textoDia(fica, curto), p = grupos[grupos.length - 1];
+          if (antes === depois) return;
+          if (p && p.antes === antes && p.depois === depois && Date.parse(d + 'T00:00:00Z') - Date.parse(p.ate + 'T00:00:00Z') === 864e5) p.ate = d; else grupos.push({ de: d, ate: d, antes: antes, depois: depois });
+        });
+        if (grupos.length) por('Mudou', 'Escala', op.alvo, u.nome, grupos.map(function (p) { return [dia(p.de) + (p.ate === p.de ? '' : ' a ' + dia(p.ate)), p.antes, p.depois]; }));
         break;
       }
       case 'usuario.senha': {
         const u = g.usuario(op.alvo);
-        if (u) por(op.kr ? 'Recuperou o acesso' : (op.acesso || {}).trocar ? 'Deu código novo' : op.so === 'rec' && u.acesso && u.acesso.prova === (op.acesso || {}).prova ? 'Gerou código de recuperação' : 'Trocou a senha', 'Usuário', op.alvo, u.nome);
+        if (u) por(op.kr ? 'Recuperou o acesso' : (op.acesso || {}).trocar ? 'Deu código novo' : op.so === 'rec' && u.acesso && u.acesso.prova === (op.acesso || {}).prova ? 'Gerou código de recuperação' : 'Trocou a senha', 'Funcionário', op.alvo, u.nome);
         break;
       }
       case 'importar':
@@ -1090,11 +1234,16 @@ const ACESSO = (function () {
 
   /* ---- quem pode o quê ---- */
   /* Devolve o motivo da recusa, ou "" quando pode. "u" vazio quer dizer que ainda não há usuário nenhum:
-     é o primeiro acesso. "liberou": um administrador autorizou esta operação com a senha dele. */
+     é o primeiro acesso. "liberou": quem autorizou esta operação com a própria senha. */
   function permitido(op, u, liberou, g) {
     if (op.op === 'caixa') {
       const c = op.caixa || {}, x = g.caixa(c.id);
-      if (x && x.fechamento && !mesmoCaixa(x, c)) return 'Esse caixa já foi fechado, em ' + dia(x.fechamento) + '.';
+      if (x && (x.abertura !== c.abertura || x.fundo !== c.fundo)) return 'Esse caixa já foi aberto, em ' + diaHora(x.abertura) + '.';
+    }
+    if (op.op === 'caixa.mov' || op.op === 'caixa.fechar') {
+      const x = g.caixa(op.alvo), f = op.fim || {};
+      if (!x) return 'Esse caixa não está na lista.';
+      if (op.op === 'caixa.fechar' && x.fechamento && !(x.fechamento === f.fechamento && x.contado === f.contado)) return 'Esse caixa já foi fechado' + (x.fechou ? ' por ' + x.fechou : '') + ', em ' + diaHora(x.fechamento) + '.';
     }
     if (op.op === 'encomenda') {
       const e = g.encomenda(op.alvo);
@@ -1104,7 +1253,7 @@ const ACESSO = (function () {
       const x = g.usuario(op.alvo), c = op.campos || {}, sai = ('ativo' in c && !c.ativo) || ('perfil' in c && c.perfil !== ADMIN);
       if (x && x.ativo && x.perfil === ADMIN && sai && g.administradores() < 2) return 'Precisa ficar pelo menos um administrador ativo.';
     }
-    if (!u || u.perfil === ADMIN || liberou) return '';
+    if (!u || u.perfil === ADMIN || (liberou && liberou.perfil === ADMIN)) return '';
     switch (op.op) {
       case 'venda': {
         const v = op.venda || {};
@@ -1122,12 +1271,9 @@ const ACESSO = (function () {
       case 'estoque':
         if (op.tipo !== 'Produção' && op.tipo !== 'Perda') return op.tipo + ' de estoque precisa de um administrador.';
         return (op.linhas || []).concat(op.consumo || []).some(function (l) { return l.custo != null; }) ? 'Mudar o custo precisa de um administrador.' : '';
-      case 'caixa': {
-        const c = op.caixa || {}, x = g.caixa(c.id), movs = c.movs || [];
-        if (c.aparelhoId !== g.aparelho) return 'O caixa de outro aparelho é com um administrador.';
-        const intacto = !x || (x.fundo === c.fundo && x.abertura === c.abertura && (x.movs || []).every(function (m, k) { return movs[k] && movs[k].tipo === m.tipo && movs[k].valor === m.valor && movs[k].data === m.data; }));
-        return intacto ? '' : 'O que já foi registrado no caixa não muda.';
-      }
+      /* abrir, colocar dinheiro e fechar são do balcão. Retirar pede quem possa. */
+      case 'caixa': case 'caixa.fechar': return '';
+      case 'caixa.mov': return (op.mov || {}).tipo === 'Sangria' && !retira(u) ? 'Retirar dinheiro da gaveta pede a senha de quem pode fazer sangria.' : '';
       case 'lancamento': {
         const l = op.lancamento || {}, igual = g.conta(l.id), x = igual && op.novo && mesmaConta(igual, l) ? null : igual;
         /* fiado: nasce com a venda e é recebido no balcão, inteiro ou aos poucos */
@@ -1135,22 +1281,63 @@ const ACESSO = (function () {
         /* sinal: entra uma vez só, com o valor que está na encomenda */
         const m = /^encomenda:(.+)$/.exec(l.origem || ''), e = m ? g.encomenda(m[1]) : null;
         if (!x && e && e.situacao === 'aberta' && e.sinal && e.sinal.conta === l.id && e.sinal.valor === l.valor && l.tipo === 'Entrada' && l.pago) return '';
-        /* despesa miúda paga com o dinheiro da gaveta deste aparelho */
+        /* despesa miúda paga com o dinheiro da gaveta: é uma sangria com destino certo */
         const c = !x && l.tipo === 'Saída' && l.pago && l.caixa ? g.caixa(l.caixa) : null;
-        return c && c.aparelhoId === g.aparelho ? '' : 'Contas a pagar e a receber são com um administrador.';
+        return !c ? 'Contas a pagar e a receber são com um administrador.' : retira(u) ? '' : 'Pagar com o dinheiro da gaveta pede a senha de quem pode fazer sangria.';
       }
       case 'usuario.senha': return op.alvo === u.id && !(op.acesso || {}).trocar ? '' : 'Só um administrador dá senha nova a outra pessoa.';
       default: return 'Só um administrador pode fazer isso.';
     }
   }
-  return { ADMIN: ADMIN, USUARIO: USUARIO, CAMPOS: CAMPOS, LISTAS: LISTAS, foto: foto, fotoLista: fotoLista, comparar: comparar, compararListas: compararListas, notar: notar, frase: frase, permitido: permitido };
+  return { ADMIN: ADMIN, USUARIO: USUARIO, SEM: SEM, entra: entra, retira: retira, reais: reais, CAMPOS: CAMPOS, LISTAS: LISTAS, foto: foto, fotoLista: fotoLista, comparar: comparar, compararListas: compararListas, notar: notar, frase: frase, permitido: permitido };
 })();
 /* <<< comum */
+
+  /* ---------------- escala ---------------- */
+
+  /* Desde quando vale, horas na semana, folgas na semana e minutos por dia. A Emenda Constitucional 141, de 2026,
+     trouxe duas folgas e 42 horas, que passam a 40 um ano depois. As 8h24 por dia são as 42 horas em cinco dias. */
+  const JORNADA = [["", 44, 1, 480], ["2026-12-16", 42, 2, 504], ["2027-12-16", 40, 2, 480]];
+  const jornada = (dia, config) => { const x = JORNADA.filter((y) => y[0] <= dia).pop(); return { horas: (config && config.horasSemana) || x[1], folgas: x[2], minutos: x[3] }; };
+  const segundaDe = (d) => U.somaDias(dia(d), -((U.semana(d) + 6) % 7));
+  /* Quem é dono não tem jornada para conferir */
+  const ehDono = (u) => /^(don[oa]|s[óo]ci[oa]|propriet[áa]ri[oa])(?![a-zà-ú])/i.test(u.funcao || "");
+  /* O dia de uma pessoa. "sem": ainda não há horário no cadastro. "mudou": foge do horário de costume. */
+  const diaDaPessoa = (u, d) => {
+    const antes = !!u.admissao && d < u.admissao, v = antes ? "" : COMUM.noDia(u, d), costume = COMUM.horarioEm(u, d);
+    return { dia: d, v, t: COMUM.turno(v), mudou: !antes && !!(u.dias || {})[d], sem: antes || (!v && !(costume && costume.dias.some(Boolean))) };
+  };
+  const temEscala = (u) => (u.horarios || []).some((x) => x.dias.some(Boolean)) || Object.keys(u.dias || {}).length > 0;
+
+  /* A semana de uma pessoa, de segunda a domingo, e o que vale a pena conferir nela. São avisos, e nunca proibições:
+     acordo do sindicato muda parte disso, e quem decide é a padaria. */
+  function semanaDaPessoa(u, segunda, config) {
+    const dias = [0, 1, 2, 3, 4, 5, 6].map((k) => diaDaPessoa(u, U.somaDias(segunda, k))), trabalha = dias.filter((x) => x.t), avisos = [];
+    const minutos = soma(trabalha, (x) => x.t.minutos), r = { dias, minutos, trabalha: trabalha.length, avisos };
+    if (!trabalha.length || ehDono(u)) return r;
+    const lei = jornada(dias[6].dia, config), por = (tipo, texto) => avisos.push({ tipo, texto }), nome = (x) => U.DIAS[U.semana(x.dia)].slice(0, 3);
+    const onde = (l) => (l.length > 3 ? "em " + l.length + " dias" : U.juntar(l.map(nome)));
+    if (minutos > lei.horas * 60) por("horas", COMUM.horas(minutos) + " na semana, e o limite é " + U.num(lei.horas) + "h");
+    const folgas = 7 - trabalha.length;
+    if (folgas < lei.folgas) por("folgas", (folgas ? "só uma folga" : "nenhuma folga") + " na semana, e " + (lei.folgas > 1 ? "são " + lei.folgas : "é uma"));
+    let seguidos = 0, maior = 0, ate = "";
+    for (let k = -13; k < 7; k++) { seguidos = (k < 0 ? diaDaPessoa(u, U.somaDias(segunda, k)) : dias[k]).t ? seguidos + 1 : 0; if (k >= 0 && seguidos > maior) { maior = seguidos; ate = dias[k].dia; } }
+    if (maior > 6) por("seguidos", maior > 13 ? "mais de 13 dias seguidos de trabalho" : maior + " dias seguidos de trabalho, até " + U.dataCurta(ate));
+    if (dias[6].t && [7, 14].every((n) => diaDaPessoa(u, U.somaDias(dias[6].dia, -n)).t)) por("domingo", "terceiro domingo seguido de trabalho");
+    const perto = dias.filter((x, k) => { const y = k ? dias[k - 1] : diaDaPessoa(u, U.somaDias(segunda, -1)); return x.t && y.t && 1440 + x.t.entra - y.t.sai < 660; });
+    if (perto.length) por("descanso", "menos de 11h de descanso antes do turno (" + onde(perto) + ")");
+    const longo = trabalha.filter((x) => x.t.minutos > lei.minutos);
+    if (longo.length) por("dia", "turno com mais de " + COMUM.horas(lei.minutos) + " de trabalho (" + onde(longo) + ")");
+    const hora = trabalha.filter((x) => x.t.minutos > 360 && x.t.pausa < 60), quarto = trabalha.filter((x) => x.t.minutos > 240 && x.t.minutos <= 360 && x.t.pausa < 15);
+    if (hora.length) por("intervalo", "intervalo menor que 1h em turno de mais de 6h (" + onde(hora) + ")");
+    if (quarto.length) por("intervalo", "intervalo menor que 15 min em turno de mais de 4h (" + onde(quarto) + ")");
+    return r;
+  }
 
   P.regras = {
     ACESSO, COMUM, TIPOS, UNIDADES, TIPOS_FORMA, FORMAS_PADRAO, CATEGORIAS_PADRAO, CONFIG_PADRAO,
     margem, precoParaMargem, minimoDe, ratear, fechar, controleMargem, descontoMaximo, pagamento, pagamentoSinal, montarVenda, pagoCerto,
-    gastoDaProducao, gastoDaVenda, custoDaReceita, custoMedio, mexeNoSaldo, estadoVazio, produtoVazio, clienteVazio, encomendaVazia, totalEncomenda, encomendado, vencendo, aplicar, validas, resumo, porDia, ranking, matriz, porHorario, previsao, juntos,
-    dre, fluxo, agruparFluxo, resumoCaixa, situacaoEstoque, posicaoEstoque, perdasPorProduto, crc16, chavePix, pix,
+    gastoDaProducao, gastoDaVenda, custoDaReceita, custoMedio, mexeNoSaldo, estadoVazio, produtoVazio, clienteVazio, pessoaVazia, encomendaVazia, totalEncomenda, encomendado, vencendo, aplicar, validas, resumo, porDia, ranking, matriz, porHorario, previsao, juntos,
+    dre, fluxo, agruparFluxo, jornada, segundaDe, ehDono, diaDaPessoa, temEscala, semanaDaPessoa, resumoCaixa: COMUM.resumoCaixa, situacaoEstoque, posicaoEstoque, perdasPorProduto, crc16, chavePix, pix,
   };
 })((globalThis.Padaria = globalThis.Padaria || {}));

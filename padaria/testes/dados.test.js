@@ -130,7 +130,7 @@ test("dinheiro com outro nome continua entrando e saindo da gaveta", async () =>
   igual.equal(await na(), 106); // Pix não passa pela gaveta
 });
 
-test("conta ou caixa que outro aparelho já resolveu não é mexido de novo", async () => {
+test("conta que outro aparelho já resolveu e caixa já fechado não são mexidos de novo", async () => {
   const { D } = await comProdutos();
   await igual.rejects(D.quitar("f-sumiu", { forma: "Pix" }), /não existe mais/);
   igual.equal(financeiro(D).length, 0);
@@ -138,8 +138,10 @@ test("conta ou caixa que outro aparelho já resolveu não é mexido de novo", as
   const c = D.caixaAberto().id;
   await D.fecharCaixa(c, 50);
   await igual.rejects(D.fecharCaixa(c, 40), /já foi fechado/);
+  await D.mexerCaixa(c, "Sangria", 10, "Cofre"); // depois de fechar, ainda dá para levar o que ficou na gaveta
+  igual.deepEqual([D.est.caixas.get(c).contado, D.est.caixas.get(c).diferenca, R.COMUM.naGaveta(D.est.caixas.get(c))], [50, 0, 40]);
+  await D.abrirCaixa(40);
   await igual.rejects(D.mexerCaixa(c, "Sangria", 10), /já foi fechado/);
-  igual.equal(D.est.caixas.get(c).contado, 50);
 });
 
 test("despesa paga com o dinheiro da gaveta aparece no caixa, no fluxo e no resultado", async () => {

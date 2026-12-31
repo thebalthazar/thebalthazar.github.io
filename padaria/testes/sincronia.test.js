@@ -354,7 +354,11 @@ async function sortear(semente, passos, comContagem) {
     }
   }
   for (const a of m.aparelhos) { a.rede = "boa"; a.perder = 0; }
-  for (let volta = 0; volta < 3; volta++) for (const a of m.aparelhos) { m.t += 5000; igual.equal(await a.S.agora(), true, a.S.mensagem); }
+  const juntar = async () => { for (let volta = 0; volta < 3; volta++) for (const a of m.aparelhos) { m.t += 5000; igual.equal(await a.S.agora(), true, a.S.mensagem); } };
+  await juntar();
+  /* a mesma conta quitada em dois aparelhos: vale a primeira, e quem administra descarta a outra. Nada mais pode ser recusado. */
+  for (const a of m.aparelhos) while (a.D.problemas.length) { igual.match(a.D.problemas[0].motivo, /^Essa conta já foi (recebida|paga) em outro aparelho, em /, "semente " + semente); await a.D.resolverProblema(0); }
+  await juntar();
   return { m, verdade };
 }
 async function conferir(m, verdade, comContagem, nome) {

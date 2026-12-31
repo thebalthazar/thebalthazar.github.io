@@ -61,7 +61,7 @@
   }
   const mostrarRecuperacao = (codigo) => mostrarCodigo({
     titulo: "Código de recuperação", codigo, papel: "Guarde fora da vista do balcão.",
-    texto: ["Anote e guarde fora do balcão. Se você esquecer a senha, é ele que deixa criar outra.", "Serve uma vez só e não aparece de novo. Para gerar outro, abra o menu Usuários."],
+    texto: ["Anote e guarde fora do balcão. Se você esquecer a senha, é ele que deixa criar outra.", "Serve uma vez só e não aparece de novo. Para gerar outro, abra o menu Funcionários."],
   });
   const mostrarPrimeiroAcesso = (nome, login, codigo) => mostrarCodigo({
     titulo: "Código de " + primeiroNome(nome), codigo, papel: "Na primeira entrada, este código vale como senha. O sistema pede uma senha nova em seguida.", dados: [{ e: "Usuário", d: login }],
@@ -95,7 +95,7 @@
     const cUsuario = campo("Usuário", usuario), cCodigo = campo("Código de recuperação", codigo, { ajuda: "O último que apareceu para você." });
     const proximo = await dialogo({
       titulo: "Criar outra senha", classe: "dialogo-pequeno", foco: login ? codigo : usuario,
-      corpo: h("div", { class: "prosa" }, h("p", null, "Quem é Usuário pede um código novo a um administrador, que gera no menu Usuários."), h("p", null, "Administrador usa o código de recuperação:"), h("div", { class: "campos" }, cUsuario, cCodigo, n.nova, n.repete),
+      corpo: h("div", { class: "prosa" }, h("p", null, "Quem é Usuário pede um código novo a um administrador, que gera no menu Funcionários."), h("p", null, "Administrador usa o código de recuperação:"), h("div", { class: "campos" }, cUsuario, cCodigo, n.nova, n.repete),
         h("p", { class: "nota" }, "Sem o código: quem é dono da planilha abre nela o menu Padaria > Recuperar o acesso de um administrador.")),
       acoes: [{ texto: "Voltar", valor: "" }, { texto: "Criar senha", principal: true, ao: () => tentar({ login: cUsuario, codigo: cCodigo, nova: n.nova, repete: n.repete }, async () => { const nova = n.ler(); return A.acesso.recuperar(usuario.ler(), codigo.ler(), nova); }) }],
     });
@@ -104,18 +104,18 @@
 
   /* Quem está usando: trocar de pessoa em um toque, trocar a senha, sair */
   async function pessoa() {
-    const A = P.app, D = A.D, eu = D.est.usuarios.get(D.sessao.id), outros = (D.exemplo ? Array.from(D.est.usuarios.values()) : await A.acesso.recentes()).filter((u) => u.id !== eu.id);
+    const A = P.app, D = A.D, eu = D.est.usuarios.get(D.sessao.id), outros = (D.exemplo ? Array.from(D.est.usuarios.values()).filter(ACESSO.entra) : await A.acesso.recentes()).filter((u) => u.id !== eu.id);
     const r = await dialogo({
       titulo: eu.nome, sub: eu.perfil + ", usuário " + eu.login, classe: "dialogo-pequeno", foco: ".opcao",
       corpo: ({ fechar }) => h("div", { class: "prosa" },
         outros.length > 0 && h("div", null, h("p", { class: "rotulo" }, D.exemplo ? "Ver como outra pessoa" : "Trocar para"), h("div", { class: "pessoas" }, outros.map((u) => botaoPessoa(u, false, () => fechar({ id: u.id }))))),
         h("div", { class: "opcoes" },
           h("button", { type: "button", class: "opcao", onclick: () => fechar("senha") }, icone("key-round"), h("strong", null, "Trocar minha senha"), icone("chevron-right"), h("span", null, "Só você fica sabendo a nova")),
-          A.adm() && h("button", { type: "button", class: "opcao", onclick: () => fechar("usuarios") }, icone("users"), h("strong", null, "Usuários"), icone("chevron-right"), h("span", null, "Cadastrar pessoas e dar acesso")),
+          A.adm() && h("button", { type: "button", class: "opcao", onclick: () => fechar("funcionarios") }, icone("users"), h("strong", null, "Funcionários"), icone("chevron-right"), h("span", null, "Cadastrar pessoas, dar acesso e definir horários")),
           h("button", { type: "button", class: "opcao", onclick: () => fechar("sair") }, icone("log-out"), h("strong", null, "Sair"), icone("chevron-right"), h("span", null, "O cupom em andamento continua guardado")))),
     });
     if (r === "senha") await trocarSenha();
-    else if (r === "usuarios") A.ir("usuarios");
+    else if (r === "funcionarios") A.ir("funcionarios");
     else if (r === "sair") A.sair();
     else if (r && r.id) {
       if (D.exemplo) await A.segurar(() => A.acesso.entrar(D.est.usuarios.get(r.id).login, SENHA_EXEMPLO)); // dados inventados: ver como o outro perfil não pede senha
@@ -269,19 +269,19 @@
         const S = A.S, c = D.caixaAberto();
         trocar(cabeca, marca(), h("div", null, h("h1", null, D.est.config.nome || "Padaria"), h("p", { class: "so-largo" }, c ? "Caixa aberto às " + U.hora(c.abertura) + (c.operador ? " por " + c.operador : "") : "Caixa fechado")));
         trocar(pe, D.conexao ? [{ ok: "Planilha em dia.", enviando: "Conversando com a planilha.", offline: "Sem conexão. Dá para entrar e vender assim mesmo.", erro: "A planilha não está respondendo." }[S.situacao] || "", S.situacao !== "enviando" && [" ", h("button", { type: "button", class: "elo", onclick: acao(() => S.agora()) }, "Atualizar")]] : "");
-        const certos = recentes.map((u) => D.est.usuarios.get(u.id)).filter((u) => u && u.ativo);
+        const certos = recentes.map((u) => D.est.usuarios.get(u.id)).filter(ACESSO.entra);
         caixaChips.hidden = !certos.length;
         trocar(chips, certos.map((u) => botaoPessoa(u, false, () => escolher(u))));
         marcar();
       };
       atualizar();
-      (D.exemplo ? Promise.resolve(Array.from(D.est.usuarios.values())) : A.acesso.recentes()).then((l) => {
+      (D.exemplo ? Promise.resolve(Array.from(D.est.usuarios.values()).filter(ACESSO.entra)) : A.acesso.recentes()).then((l) => {
         recentes = l;
         if (!el.contains(lado)) return;
         atualizar();
         const quem = D.est.usuarios.get(A.quemEntra) || (l.length === 1 ? l[0] : null);
         A.quemEntra = "";
-        if (quem && quem.ativo && !usuario.value) escolher(quem); else if (!ui.toque() && !usuario.value) usuario.focus();
+        if (ACESSO.entra(quem) && !usuario.value) escolher(quem); else if (!ui.toque() && !usuario.value) usuario.focus();
       }).catch(ui.erro);
     }
 
@@ -289,5 +289,5 @@
     return { atualizar: () => atualizar(), sair: () => parar() };
   }
 
-  P.entrada = { SENHA_EXEMPLO, montar, tentar, rosto, marca, primeiroNome, pedirAdministrador, trocarSenha, pessoa, mostrarRecuperacao, mostrarPrimeiroAcesso, perfis: [ACESSO.USUARIO, ACESSO.ADMIN] };
+  P.entrada = { SENHA_EXEMPLO, montar, tentar, senha, rosto, marca, primeiroNome, pedirAdministrador, trocarSenha, pessoa, mostrarRecuperacao, mostrarPrimeiroAcesso, perfis: [ACESSO.USUARIO, ACESSO.ADMIN] };
 })((globalThis.Padaria = globalThis.Padaria || {}));

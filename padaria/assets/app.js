@@ -14,7 +14,8 @@
     { v: "caixa", t: "Caixa", i: "banknote" },
     { v: "financeiro", t: "Financeiro", i: "hand-coins", g: true, extra: true },
     { v: "relatorios", t: "Relatórios", i: "chart-column", g: true },
-    { v: "usuarios", t: "Usuários", i: "users", g: true, extra: true },
+    { v: "funcionarios", t: "Funcionários", i: "users", g: true, extra: true },
+    { v: "escala", t: "Escala", i: "calendar-days", extra: true },
     { v: "ajustes", t: "Ajustes", i: "settings", g: true, extra: true },
     { v: "ajuda", t: "Ajuda", i: "book-open", extra: true },
   ];
@@ -49,7 +50,7 @@
   A.ir = (rota) => { if (location.hash === "#" + rota) navegar(); else location.hash = rota; };
   /* muda o endereço sem criar um passo no botão Voltar. Visualizador que mostra o arquivo dentro de outra página não deixa: aí vai pelo caminho comum */
   A.trocarRota = (rota) => { try { history.replaceState(null, "", rota ? "#" + rota : location.pathname + location.search); } catch (e) { location.hash = rota; } };
-  const lerRota = () => { const p = decodeURIComponent(location.hash.slice(1)).replace(/^(ajustes\/)?equipe$/, "usuarios").split("/"); return { def: TELAS.find((t) => t.v === p[0]) || TELAS[0], partes: p.slice(1) }; };
+  const lerRota = () => { const p = decodeURIComponent(location.hash.slice(1)).replace(/^(ajustes\/)?(equipe|usuarios)$/, "funcionarios").split("/"); return { def: TELAS.find((t) => t.v === p[0]) || TELAS[0], partes: p.slice(1) }; };
 
   /* O que precisa acontecer antes de usar. Vazio: pode entrar. */
   const porta = () => { const D = A.D; return !D.iniciado ? "inicio" : D.esperando() ? "esperando" : !D.est.usuarios.size ? "primeiro" : !D.sessao ? "entrar" : ""; };
@@ -131,7 +132,7 @@
   }
   async function mais() {
     const opcao = (valor, figura, titulo, texto) => ({ fechar }) => h("button", { type: "button", class: "opcao", onclick: () => fechar(valor) }, figura, h("strong", null, titulo), icone("chevron-right"), h("span", null, texto));
-    const eu = A.D.sessao, s = SITUACAO[A.S.situacao], opcoes = visiveis().filter(noMais).map((t) => opcao(t.v, icone(t.i), t.t, { encomendas: "Pedidos com dia e hora de entrega", produtos: "Preços, promoções, custos e cadastro", etiquetas: "Preço, promoção e embalado para imprimir", financeiro: "Contas a pagar, a receber e fiado", usuarios: "Quem entra, com que senha e o que pode", ajustes: "Padaria, impressão, planilha e cópia", ajuda: "O passo a passo de cada coisa" }[t.v]));
+    const eu = A.D.sessao, s = SITUACAO[A.S.situacao], opcoes = visiveis().filter(noMais).map((t) => opcao(t.v, icone(t.i), t.t, { encomendas: "Pedidos com dia e hora de entrega", produtos: "Preços, promoções, custos e cadastro", etiquetas: "Preço, promoção e embalado para imprimir", financeiro: "Contas a pagar, a receber e fiado", funcionarios: "Cadastro, acesso e horário de cada pessoa", escala: "Quem trabalha em cada dia da semana", ajustes: "Padaria, impressão, planilha e cópia", ajuda: "O passo a passo de cada coisa" }[t.v]));
     if (A.adm() || A.D.conexao) opcoes.push(opcao("situacao", icone(s[0]), s[1], A.D.conexao ? (A.D.fila.length ? U.plural(A.D.fila.length, "registro na fila", "registros na fila") : "Nada na fila") : "Ligar à planilha do Google"));
     if (eu) opcoes.push(opcao("pessoa", P.entrada.rosto(eu.nome), eu.nome, "Trocar de usuário, trocar a senha ou sair"));
     const r = await dialogo({ titulo: "Mais", classe: "dialogo-pequeno", corpo: (d) => h("div", { class: "opcoes" }, opcoes.map((f) => f(d))) });

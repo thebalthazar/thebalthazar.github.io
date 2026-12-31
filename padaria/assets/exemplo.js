@@ -44,8 +44,17 @@
   const FORNECEDOR = { Bebidas: "Distribuidora Boa Sede", Frios: "Laticínios Serra Azul", Mercearia: "Atacado Central", Insumos: "Moinho São Bento" };
   const MOVIMENTO = [74, 52, 54, 55, 58, 70, 92]; // vendas por dia, de domingo a sábado
   const HORAS = [0, 0, 0, 0, 0, 0, 7, 13, 12, 9, 6, 5, 6, 5, 4, 6, 9, 12, 10, 6]; // peso de cada hora
-  /* A senha de todos é "padaria". Quem administra, quem fica no balcão, e quem cobre as folgas. */
-  const EQUIPE = [["Helena Prado", "helena", ACESSO.ADMIN], ["Ana Souza", "ana", ACESSO.USUARIO], ["Rafael Lima", "rafael", ACESSO.USUARIO]];
+  /* A senha de todos é "padaria". Quem administra, quem fica no balcão, quem cobre as folgas e, só no cadastro e na escala, os padeiros.
+     nome, usuário, acesso, função, telefone, admissão, faz sangria, dias e turno da semana (a partir de domingo) */
+  const MANHA = "05:00-14:00/60", TARDE = "11:30-20:30/60", FORNO = "03:00-12:00/60";
+  const EQUIPE = [
+    ["Helena Prado", "helena", ACESSO.ADMIN, "Dona", "(31) 95555-0110", "", false, null],
+    ["Ana Souza", "ana", ACESSO.USUARIO, "Atendente", "(31) 95555-0111", "2023-03-01", true, [MANHA, MANHA, "", "", MANHA, MANHA, MANHA]],
+    ["Rafael Lima", "rafael", ACESSO.USUARIO, "Atendente", "(31) 95555-0112", "2024-08-12", true, [TARDE, TARDE, TARDE, TARDE, "", "", TARDE]],
+    ["Beatriz Nunes", "beatriz", ACESSO.USUARIO, "Atendente", "(31) 95555-0113", "2026-02-02", false, ["", "", MANHA, MANHA, TARDE, TARDE, ""]],
+    ["João Batista", "", ACESSO.SEM, "Padeiro", "(31) 95555-0114", "2019-06-03", false, ["", FORNO, FORNO, FORNO, FORNO, FORNO, ""]],
+    ["Davi Rocha", "", ACESSO.SEM, "Padeiro", "(31) 95555-0115", "2025-10-06", false, [FORNO, "", "", "", "", "", FORNO]],
+  ];
   /* preços que subiram no meio do caminho: [produto, antes, quantos dias atrás] */
   const REAJUSTES = [["Pão francês", 1, 34], ["Croissant de manteiga", 8.9, 34], ["Café expresso", 5.5, 21], ["Leite integral 1 L", 6.29, 12], ["Torta holandesa", 13.9, 6]];
   /* nome, telefone, limite de fiado (null usa o da casa) e observação. Os quatro primeiros compram fiado. */
@@ -74,6 +83,8 @@
     [4, { "Pão francês": 200, "Bolo de chocolate inteiro": 3, "Sonho de creme": 40, "Coxinha de frango": 100, "Empada de palmito": 60 }, -4, 3, "16:00", 300, "Entregar na portaria do bloco B"],
   ];
 
+  const FICA = 150; // o que fica na gaveta de um dia para o outro
+
   /* Sem as voltas de uma senha de verdade: aqui ela é pública, e o exemplo precisa abrir na hora */
   function acessoDe(k) { const sal = "exemplo" + (k + 1); return { sal, voltas: 0, prova: P.senha.prova(P.senha.assinar("padaria", sal)) }; }
 
@@ -95,8 +106,8 @@
     const as = (d, h, m, seg) => d + "T" + dois(h) + ":" + dois(m) + ":" + dois(seg || 0);
 
     const est = R.estadoVazio(), vendas = [], movimentos = [], alteracoes = [];
-    EQUIPE.forEach((x, k) => est.usuarios.set("u-ex" + (k + 1), { id: "u-ex" + (k + 1), nome: x[0], login: x[1], perfil: x[2], ativo: true, temChave: false, acesso: acessoDe(k) }));
-    const [helena, ana, rafael] = Array.from(est.usuarios.values());
+    EQUIPE.forEach((x, k) => est.usuarios.set("u-ex" + (k + 1), Object.assign(R.pessoaVazia("u-ex" + (k + 1)), { nome: x[0], login: x[1], perfil: x[2], funcao: x[3], telefone: x[4], admissao: x[5], sangria: x[6], horarios: COMUM.lerHorarios(x[7] && [{ de: "", dias: x[7] }]), acesso: x[1] ? acessoDe(k) : null })));
+    const [helena, ana, rafael, beatriz, joao, davi] = Array.from(est.usuarios.values());
     const olhar = { produto: (i) => est.produtos.get(i), conta: (i) => est.financeiro.get(i), caixa: (i) => est.caixas.get(i), venda: (i) => vendas.find((v) => v.id === i), usuario: (i) => est.usuarios.get(i), cliente: (i) => est.clientes.get(i), encomenda: (i) => est.encomendas.get(i), administradores: () => 1, get config() { return est.config; }, get formas() { return est.formas; }, get categorias() { return est.categorias; } };
     /* quem fez, quando, e se alguém autorizou: vira histórico pelas mesmas regras do uso de verdade */
     const aplicar = (op, quem, data, liberou) => {
@@ -104,6 +115,25 @@
       const d = R.aplicar(est, op); vendas.push.apply(vendas, d.vendas); movimentos.push.apply(movimentos, d.movimentos); if (d.cancelar) Object.assign(vendas[vendas.length - 1], { situacao: "cancelada", cancelada: d.cancelar.dados });
       if (d.devolver) { const k = vendas.findIndex((v) => v.id === op.venda); vendas[k] = COMUM.devolver(vendas[k], Object.assign({}, op, { liberou: liberou ? liberou.nome : "" })).venda; } };
     const primeiro = U.somaDias(hoje, -(op.dias || 63));
+
+    /* Domingo é um de folga por vez, e a escala sai de quatro em quatro semanas. No sábado desta, Rafael pediu folga. */
+    const segundaDe = (d) => U.somaDias(d, -((U.semana(d) + 6) % 7)), esta = segundaDe(U.dia(hoje)), vez = (d) => (((U.diasEntre(esta, segundaDe(d)) / 7) % 3) + 3) % 3;
+    const escalar = (desde, data) => {
+      const m = new Map([ana, rafael, beatriz, joao, davi].map((u) => [u.id, {}])), por = (u, d, v) => { m.get(u.id)[d] = v; };
+      for (let s = desde; s < U.somaDias(desde, 28); s = U.somaDias(s, 7)) {
+        const domingo = U.somaDias(s, 6), qual = vez(s);
+        if (qual === 0) { por(rafael, domingo, "Folga"); por(beatriz, domingo, TARDE); }
+        if (qual === 1) { por(ana, domingo, "Folga"); por(beatriz, domingo, MANHA); }
+        if (qual === 2) { por(davi, domingo, "Folga"); por(joao, domingo, FORNO); por(joao, U.somaDias(s, 2), "Folga"); por(davi, U.somaDias(s, 2), FORNO); }
+      }
+      m.forEach((dias, alvo) => { if (Object.keys(dias).length) aplicar({ op: "escala", alvo, em: data, dias }, helena, data); });
+    };
+    /* quem está no balcão: até 11h30, a manhã; depois das 14h, a tarde; no meio, os dois se revezam */
+    const balcao = (d, h, m, n) => {
+      const ds = U.semana(d), q = vez(d), sabado = d === U.somaDias(esta, 5);
+      const manha = ds === 2 || ds === 3 || (ds === 0 && q === 1) ? beatriz : ana, tarde = ds === 4 || ds === 5 || (ds === 0 && q === 0) || sabado ? beatriz : rafael, hora = h * 60 + (m || 0);
+      return hora < 690 || (hora < 840 && (n || 0) % 2) ? manha : tarde;
+    };
 
     const taxas = { "Débito": 1.4, "Crédito": 3.2, "Vale-refeição": 5.5 };
     est.formas.forEach((f) => { f.taxa = taxas[f.nome] || 0; });
@@ -149,7 +179,10 @@
       const ehHoje = d === U.dia(hoje), ds = U.semana(d);
       if (ehHoje && agoraHora < "06:00") break;
       const passou = (h, m) => !ehHoje || dois(h) + ":" + dois(m) <= agoraHora;
-      const turno = ds === 0 || ds === 3 ? rafael : ana; // quem está no balcão
+      const abre = balcao(d, 6), fecha = balcao(d, 18);
+      if (d === primeiro) escalar(segundaDe(d), as(d, 5, 10));
+      else if (ds === 1 && (U.diasEntre(segundaDe(primeiro), d) / 7) % 4 === 0) escalar(d, as(d, 5, 10));
+      if (d === (U.dia(hoje) > esta ? esta : U.somaDias(esta, -1)) && passou(17, 40)) [[rafael, "Folga"], [beatriz, TARDE]].forEach((x, k) => aplicar({ op: "escala", alvo: x[0].id, em: as(d, 17, 40, k), dias: { [U.somaDias(esta, 5)]: x[1] } }, helena, as(d, 17, 40, k)));
       REAJUSTES.forEach((x, k) => {
         if (U.somaDias(hoje, -x[2]) !== d || !passou(5, 40)) return;
         const p = produto(item(x[0]));
@@ -166,8 +199,8 @@
         estoque("Compra", as(d, 5, 40), [{ p: x.id, qtd: l[1], custo: x.custo, vence: U.somaDias(hoje, l[2]) }], helena);
         lancar({ categoria: "Fornecedores", descricao: "Compra de Atacado Central", valor: r2(l[1] * x.custo), vencimento: d, pago: true, forma: "Pix" }, helena, as(d, 5, 40, 1));
       });
-      agenda.forEach((x, k) => { if (x.criada === d && (passou(10, 20) || ehHoje)) anotar(x, passou(10, 20) ? as(d, 10, 20, k * 5) : as(d, 6, 0), turno); });
-      agenda.forEach((x) => { if (x.desistiu && U.somaDias(x.dia, -1) === d) aplicar({ op: "encomenda", alvo: x.id, campos: { situacao: "cancelada", fim: { data: as(d, 11, 5), quem: turno.nome, motivo: x.desistiu, sinal: "" } } }, turno, as(d, 11, 5)); });
+      agenda.forEach((x, k) => { if (x.criada === d && (passou(10, 20) || ehHoje)) anotar(x, passou(10, 20) ? as(d, 10, 20, k * 5) : as(d, 6, 0), abre); });
+      agenda.forEach((x) => { if (x.desistiu && U.somaDias(x.dia, -1) === d) aplicar({ op: "encomenda", alvo: x.id, campos: { situacao: "cancelada", fim: { data: as(d, 11, 5), quem: abre.nome, motivo: x.desistiu, sinal: "" } } }, abre, as(d, 11, 5)); });
 
       /* o que os clientes vão pedir hoje, para a produção ficar perto disso */
       const pedidos = [];
@@ -197,7 +230,7 @@
         if (parte < 1) feito.set(x.id, (procura.get(x.id) || 0) * entre(1, 1.08) + (x.minimo > 1 ? x.minimo * 0.15 : 0));
         const falta = feito.get(x.id) * parte + (cedo.get(x.id) || 0) * (1 - parte) - (parte < 1 ? Math.max(0, produto(x).estoque) : U.soma(movimentos.filter((y) => y.p === x.id && y.tipo === "Produção" && y.data > d), (y) => y.qtd));
         return { p: x.id, qtd: x.lote > 100 ? Math.ceil(falta / 10) * 10 : Math.round(falta) }; // o pão francês sai em fornadas
-      }), turno);
+      }), balcao(d, h, m));
       fornada(5, 20, 0.68);
       /* segunda-feira: conta os ingredientes e acerta o pouco que a receita não prevê */
       if (ds === 1) estoque("Contagem", as(d, 5, 30), doTipo("Insumo").map((x) => ({ p: x.id, contado: Math.max(0, Math.round(produto(x).estoque * entre(0.96, 1) * 2) / 2) })), helena);
@@ -217,11 +250,13 @@
       };
 
       /* caixa do dia */
-      const caixa = { id: id("c"), aparelho: aparelho.nome, aparelhoId: aparelho.id, operador: turno.nome, abertura: as(d, 5, 50), fundo: 150, movs: [], fechamento: "" };
-      if (passou(5, 50)) aplicar({ op: "caixa", faz: "abrir", caixa: Object.assign({}, caixa) }, turno, caixa.abertura);
+      const caixa = { id: id("c"), aparelho: aparelho.nome, aparelhoId: aparelho.id, gaveta: aparelho.id, operador: abre.nome, abertura: as(d, 5, 50), fundo: FICA, movs: [], fechamento: "" };
+      if (d > primeiro) caixa.havia = FICA;
+      if (passou(5, 50)) aplicar({ op: "caixa", caixa }, abre, caixa.abertura);
       let segunda = false, volta = d === U.somaDias(hoje, -2);
       pedidos.forEach((t) => {
         if (!passou(t[0], t[1])) return;
+        const turno = balcao(d, t[0], t[1], numero);
         if (!comprou && (t[0] > 9 || (t[0] === 9 && t[1] >= 30))) comprar();
         if (!segunda && t[0] >= 14) { segunda = true; fornada(14, 0, 1); }
         const enc = t[4], separado = new Map();
@@ -257,7 +292,7 @@
         if (forma === "Fiado") {
           const venc = pagamento.recebe, quando = U.somaDias(d, Math.round(entre(6, 34))), pago = quando < U.dia(hoje);
           const conta = lancar({ tipo: "Entrada", categoria: "Fiado recebido", descricao: "Fiado de " + cliente + ", venda " + venda.numero, valor: total, vencimento: venc, origem: "fiado:" + venda.id });
-          if (pago) lancar(Object.assign({}, conta, { pago: true, pagoEm: quando, forma: "Pix" }), U.semana(quando) === 0 || U.semana(quando) === 3 ? rafael : ana, as(quando, t[0], t[1]));
+          if (pago) lancar(Object.assign({}, conta, { pago: true, pagoEm: quando, forma: "Pix" }), balcao(quando, t[0], t[1]), as(quando, t[0], t[1]));
         }
         else if (!enc && troca < 0 && sorte(0.004)) aplicar({ op: "cancelar", venda: venda.id, itens: venda.itens.map((i) => ({ p: i.p, qtd: i.qtd })), consumo: venda.consumo, data: as(d, t[0], Math.min(59, t[1] + 2), t[2]), motivo: "Erro no registro", operador: turno.nome, liberadaPor: helena.nome }, turno, as(d, t[0], Math.min(59, t[1] + 2), t[2]), helena);
       });
@@ -266,18 +301,18 @@
 
       /* sobras do dia: o que não dura até amanhã vira perda */
       if (passou(20, 5)) {
-        estoque("Perda", as(d, 20, 5), doTipo("Produção própria").filter((x) => x.cat !== "Confeitaria" || sorte(0.4)).map((x) => ({ p: x.id, qtd: x.un === "kg" ? r3(Math.max(0, produto(x).estoque) * entre(0.7, 1)) : Math.round(Math.max(0, produto(x).estoque) * entre(0.6, 1)), motivo: sorte(0.85) ? "Sobra do dia" : "Quebra" })), turno);
+        estoque("Perda", as(d, 20, 5), doTipo("Produção própria").filter((x) => x.cat !== "Confeitaria" || sorte(0.4)).map((x) => ({ p: x.id, qtd: x.un === "kg" ? r3(Math.max(0, produto(x).estoque) * entre(0.7, 1)) : Math.round(Math.max(0, produto(x).estoque) * entre(0.6, 1)), motivo: sorte(0.85) ? "Sobra do dia" : "Quebra" })), fecha);
       }
       const doDia = vendas.filter((v) => v.caixa === caixa.id);
       const emDinheiro = r2(U.soma(R.validas(doDia), (v) => U.soma(v.pagamentos.filter((p) => p.tipo === "Dinheiro"), (p) => p.valor)));
-      if (passou(16, 0) && emDinheiro > 320) {
-        caixa.movs = [{ tipo: "Sangria", valor: 200, data: as(d, 16, 0), motivo: "Cofre", por: turno.nome }];
-        aplicar({ op: "caixa", faz: "mexer", caixa: Object.assign({}, caixa) }, turno, as(d, 16, 0));
-      }
+      /* Quem está no balcão e não faz sangria chama quem faz: a senha é dessa pessoa, e o nome também */
+      const retirar = (valor, h, m) => { const quem = ACESSO.retira(fecha) ? fecha : helena, data = as(d, h, m); aplicar({ op: "caixa.mov", alvo: caixa.id, mov: Object.assign({ id: id("g"), tipo: "Sangria", valor, data, motivo: "Cofre", por: quem.nome }, quem !== fecha && { acesso: fecha.nome }) }, quem, data); };
+      if (passou(16, 0) && emDinheiro > 320) retirar(200, 16, 0);
       if (passou(20, 15)) {
-        const r = R.resumoCaixa(caixa, doDia, []), erro = sorte(0.72) ? 0 : r2(Math.round(entre(-12, 8)) / 2);
-        Object.assign(caixa, { fechamento: as(d, 20, 15), fechou: turno.nome, esperado: r.esperado, contado: r2(r.esperado + erro), diferenca: erro, obs: "", resumo: { n: r.n, total: r.total, formas: r.formas, dinheiro: r.dinheiro, suprimentos: r.suprimentos, sangrias: r.sangrias, recebidos: r.recebidos, pagos: r.pagos } });
-        aplicar({ op: "caixa", faz: "fechar", caixa }, turno, caixa.fechamento);
+        const r = COMUM.resumoCaixa(est.caixas.get(caixa.id), doDia, []), erro = sorte(0.72) ? 0 : r2(Math.round(entre(-12, 8)) / 2);
+        aplicar({ op: "caixa.fechar", alvo: caixa.id, fim: Object.assign({ fechamento: as(d, 20, 15), fechou: fecha.nome, obs: "" }, COMUM.fimDoCaixa(r, r2(r.esperado + erro))) }, fecha, as(d, 20, 15));
+        const sobra = r2(COMUM.naGaveta(est.caixas.get(caixa.id)) - FICA);
+        if (sobra > 0) retirar(sobra, 20, 18); // só o troco dorme na gaveta
       } else abertoHoje = caixa;
     }
 

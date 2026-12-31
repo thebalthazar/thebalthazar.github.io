@@ -206,17 +206,17 @@
     Produto: { Criou: "cadastrou", Mudou: "mudou", Excluiu: "excluiu" },
     Estoque: { Compra: "lançou compra de", "Produção": "lançou produção de", Perda: "lançou perda de", Contagem: "contou", "Saldo inicial": "informou o saldo de", "Acertou o saldo": "acertou o saldo de" },
     Conta: { Criou: "lançou", "Lançou": "lançou", Mudou: "mudou a conta", Excluiu: "excluiu a conta", Pagou: "pagou", Recebeu: "recebeu" },
-    Caixa: { Abriu: "abriu o caixa", Fechou: "fechou o caixa", Sangria: "retirou dinheiro da gaveta", Suprimento: "colocou dinheiro na gaveta" },
+    Caixa: { Abriu: "abriu o caixa", Fechou: "fechou o caixa", Sangria: "retirou dinheiro da gaveta", Suprimento: "colocou dinheiro na gaveta", "Refez a conta": "refez a conta de um caixa fechado" },
     Venda: { Vendeu: "fez a venda", Cancelou: "cancelou a venda", "Vendeu abaixo da margem": "vendeu abaixo da margem na venda", "Vendeu fiado acima do limite": "vendeu fiado acima do limite na venda", "Devolveu parte": "recebeu de volta parte da venda" },
     Encomenda: { Criou: "anotou a encomenda", Mudou: "mudou a encomenda", Cancelou: "cancelou a encomenda" }, Cliente: { Criou: "cadastrou o cliente", Mudou: "mudou o cliente", Excluiu: "excluiu o cliente" },
-    "Usuário": { Criou: "criou o acesso de", Mudou: "mudou o acesso de", "Deu código novo": "deu código novo a", "Trocou a senha": "trocou a senha de", "Recuperou o acesso": "recuperou o acesso de", "Gerou código de recuperação": "gerou código de recuperação para" },
+    Escala: { Mudou: "mudou a escala de" }, "Funcionário": { Criou: "cadastrou", Mudou: "mudou o cadastro de", "Deu código novo": "deu código novo a", "Trocou a senha": "trocou a senha de", "Recuperou o acesso": "recuperou o acesso de", "Gerou código de recuperação": "gerou código de recuperação para" },
     Ajustes: { Mudou: "mudou" }, Dados: { Enviou: "enviou", Restaurou: "restaurou" },
   };
   const DE_SI = { Mudou: "mudou o próprio cadastro", "Trocou a senha": "trocou a própria senha", "Recuperou o acesso": "recuperou o próprio acesso", "Gerou código de recuperação": "gerou código de recuperação" };
   const minuscula = (t) => t.charAt(0).toLowerCase() + t.slice(1);
   /* [o que fez, em quê] */
   function feito(r) {
-    if (r.tipo === "Usuário" && r.quem && r.quem === r.alvo && DE_SI[r.acao]) return [DE_SI[r.acao], ""];
+    if (r.tipo === "Funcionário" && r.quem && r.quem === r.alvo && DE_SI[r.acao]) return [DE_SI[r.acao], ""];
     const verbo = (FEITO[r.tipo] || {})[r.acao] || minuscula(r.acao || "mexeu em");
     if (r.tipo === "Caixa") return [verbo, ""];
     if (r.tipo === "Ajustes") return [verbo + (r.sobre ? "" : " os ajustes"), r.sobre ? minuscula(r.sobre) : ""];
@@ -252,21 +252,61 @@
 
   /* ---------------- caixa ---------------- */
 
+  /* "hoje às 06:02", "ontem às 19:02", "em 27/12 às 19:02" */
+  const quando = (data) => { const n = U.diasEntre(U.dia(data), U.hoje()); return (n === 0 ? "hoje" : n === 1 ? "ontem" : "em " + U.dataBR(data).slice(0, 5)) + " às " + U.hora(data); };
+  /* Caixa aberto em outro aparelho, enquanto este ainda não disse se usa a mesma gaveta */
+  const deFora = () => { const D = P.app.D; return (!D.gaveta && !D.caixaAberto() && D.caixasAbertos()[0]) || null; };
+  /* O que dizer enquanto não há caixa aberto aqui */
+  function semCaixa() {
+    const x = deFora();
+    return x ? "Em “" + x.aparelho + "” ele já está aberto, por " + x.operador + ". Falta dizer se este aparelho usa a mesma gaveta de dinheiro." : "Conte o dinheiro da gaveta e abra o caixa para começar a vender.";
+  }
+  /* As gavetas de outros aparelhos, a que está em uso primeiro. O nome é o do aparelho que abriu o caixa por último. */
+  function gavetas() {
+    const D = P.app.D, m = new Map();
+    Array.from(D.est.caixas.values()).sort((a, b) => (!a.fechamento === !b.fechamento ? (a.abertura < b.abertura ? 1 : -1) : a.fechamento ? 1 : -1)).forEach((c) => { const k = R.COMUM.gavetaDe(c); if (k !== D.aparelho.id && !m.has(k)) m.set(k, c); });
+    return m;
+  }
+  function nomeGaveta() { const D = P.app.D, c = D.gavetaDaqui() === D.aparelho.id ? null : gavetas().get(D.gaveta); return D.gavetaDaqui() === D.aparelho.id ? "uma gaveta de dinheiro só dele" : c ? "a mesma gaveta de dinheiro de “" + c.aparelho + "”" : "a gaveta de dinheiro de outro aparelho"; }
+  /* No balcão com uma gaveta só, o computador e o celular vendem no mesmo caixa. Com duas gavetas, cada uma tem o seu. */
+  async function escolherGaveta(mudando) {
+    const D = P.app.D;
+    if (mudando && Array.from(D.est.caixas.values()).some((c) => !c.fechamento && c.aparelhoId === D.aparelho.id)) throw new Error("Feche o caixa que este aparelho abriu antes de trocar de gaveta.");
+    const opcao = (figura, titulo, texto, ao) => h("button", { type: "button", class: "opcao", onclick: ao }, icone(figura), h("strong", null, titulo), icone("chevron-right"), h("span", null, texto));
+    const id = await dialogo({
+      titulo: "Qual gaveta de dinheiro este aparelho usa?", classe: "dialogo-pequeno", foco: ".opcao",
+      corpo: ({ fechar }) => h("div", { class: "opcoes" }, Array.from(gavetas()).slice(0, 6).map(([k, c]) => opcao("users", "A mesma de “" + c.aparelho + "”", c.fechamento ? "Os dois vendem no mesmo caixa." : "O caixa já está aberto, por " + c.operador + ". As vendas daqui entram nele.", () => fechar(k))),
+        opcao("monitor-smartphone", "Uma só deste aparelho", "Outro dinheiro, contado e fechado à parte.", () => fechar(D.aparelho.id))),
+    });
+    if (!id) return false;
+    await D.usarGaveta(id);
+    return true;
+  }
+  /* O caixa começa com o que a pessoa conta na gaveta, e não com o que o sistema acha que há nela.
+     Devolve true quando há um caixa aberto para usar aqui. */
   async function abrirCaixa() {
     const D = P.app.D;
-    const caixas = Array.from(D.est.caixas.values()).sort((a, b) => (a.abertura < b.abertura ? 1 : -1));
-    const antes = caixas.find((c) => c.aparelhoId === D.aparelho.id && c.fechamento);
-    const fundo = ui.dinheiro({ valor: 0 });
+    if (deFora() && !(await escolherGaveta())) return false;
+    if (D.caixaAberto()) { aviso("As vendas daqui entram no caixa que " + D.caixaAberto().operador + " abriu."); return true; }
+    const antes = D.ultimoFechamento(), ficou = antes ? R.COMUM.naGaveta(antes) : null;
+    const tem = ui.dinheiro({ aoMudar: () => comparar() }), cTem = campo("Quanto dinheiro tem na gaveta", tem, { ajuda: "Gaveta vazia? Digite 0." });
+    const comparar = () => {
+      const v = tem.ler(), d = ficou == null || v == null ? 0 : U.r2(v - ficou);
+      cTem.dizer(Math.abs(d) < 0.005 ? "" : "São " + U.dinheiro(Math.abs(d)) + (d < 0 ? " a menos" : " a mais") + " do que ficou na gaveta. Se é isso mesmo, abra: a diferença vai para o histórico.", "alerta");
+    };
     const r = await dialogo({
-      titulo: "Abrir o caixa", sub: "Conte o dinheiro que já está na gaveta para dar troco. O caixa fica em nome de " + D.sessao.nome + ".", classe: "dialogo-pequeno", foco: fundo.entrada,
-      corpo: campo("Fundo de troco", fundo, { ajuda: antes ? "No último fechamento havia " + U.dinheiro(antes.contado) + " na gaveta." : "Pode ser zero." }),
-      acoes: [{ texto: "Voltar", valor: false }, { texto: "Abrir caixa", principal: true, ao: async () => {
-        const v = fundo.ler();
-        if (v != null && v < 0) throw new Error("O fundo de troco não pode ser negativo.");
-        await D.abrirCaixa(v || 0);
+      titulo: "Abrir o caixa", sub: "Fica em nome de " + D.sessao.nome + ".", classe: "dialogo-pequeno", foco: tem.entrada,
+      corpo: h("div", { class: "prosa" }, h("p", null, "Conte o dinheiro que está na gaveta agora, antes da primeira venda. É com ele que o caixa começa."),
+        antes && h("div", { class: "recado" }, icone("history"), h("div", null, h("p", null, "No último fechamento, " + quando(antes.fechamento) + ", " + (ficou > 0 ? "ficaram " + U.dinheiro(ficou) + " na gaveta." : "a gaveta ficou vazia.")),
+          h("button", { type: "button", class: "elo", onclick: () => { tem.por(ficou); tem.entrada.focus(); } }, "Contei, e é esse valor"))), cTem),
+      acoes: [{ texto: "Voltar", valor: false }, { texto: "Abrir o caixa", icone: "lock-open", principal: true, ao: async () => {
+        const v = tem.ler();
+        if (v == null || v < 0) { cTem.dizer("Informe quanto há na gaveta. Se está vazia, digite 0.", "erro"); tem.entrada.focus(); return undefined; }
+        await D.abrirCaixa(v);
         return true;
       } }],
     });
+    if (r) aviso("Caixa aberto com " + U.dinheiro(tem.ler()) + ". Boas vendas.");
     return !!r;
   }
 
@@ -311,5 +351,5 @@
     return h("svg", { viewBox: "0 0 " + (n + 8) + " " + (n + 8), role: "img", "aria-label": "QR code", "shape-rendering": "crispEdges" }, h("rect", { width: n + 8, height: n + 8, fill: "#fff" }), h("path", { d, fill: "#000" }));
   };
 
-  P.comum = { SIMBOLO, formasAtivas, procurar, buscaProduto, andarComEnter, quanto, comoPagou, verVenda, cancelarVenda, devolverParte, tabelaVendas, ultimasVendas, abrirCaixa, fiados, clientes, telefoneDe, feito, frase, nomeDe, variosAparelhos, listaAlteracoes, historicoDe };
+  P.comum = { SIMBOLO, formasAtivas, procurar, buscaProduto, andarComEnter, quanto, comoPagou, verVenda, cancelarVenda, devolverParte, tabelaVendas, ultimasVendas, quando, semCaixa, nomeGaveta, escolherGaveta, abrirCaixa, fiados, clientes, telefoneDe, feito, frase, nomeDe, variosAparelhos, listaAlteracoes, historicoDe };
 })((globalThis.Padaria = globalThis.Padaria || {}));
