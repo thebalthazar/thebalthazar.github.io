@@ -83,7 +83,7 @@ button { cursor: pointer; touch-action: manipulation; }
 .situacao-enviando .icone { animation: girar 1.1s linear infinite; }
 @keyframes girar { to { transform: rotate(360deg); } }
 
-/* janela baixa: os onze menus e o pé cabem sem rolar */
+/* janela baixa: os doze menus e o pé cabem sem rolar */
 @media (min-width: 37.51rem) and (max-height: 52rem) {
   .trilho { padding-top: 0.4rem; gap: 0; } .trilho a { padding: 0.2rem 0.1rem; gap: 0.1rem; font-size: 0.6875rem; line-height: 1.3; } .trilho .nav-ico { height: 1.5rem; width: 3.25rem; } .trilho a .icone { width: 1.25rem; height: 1.25rem; }
   .trilho-pe { gap: 0; padding-top: 0.25rem; } .situacao { padding: 0.25rem 0.1rem; gap: 0.1rem; line-height: 1.15; } .quem { padding: 0.3rem 0.1rem; gap: 0.15rem; } .quem .rosto { width: 1.5rem; height: 1.5rem; font-size: 0.6875rem; } .quem strong { -webkit-line-clamp: 1; font-size: 0.6875rem; } .quem small { display: none; }

@@ -66,6 +66,7 @@ async function abrir(b, pasta, op) {
         document.querySelectorAll("dialog[open] .dialogo-corpo").forEach((x) => { x.scrollTop = 0; });
         document.querySelectorAll("p").forEach((x) => { if (/^No exemplo/.test(x.innerText)) x.hidden = true; });
       }, !!sel);
+      await p.mouse.move(1, 1);
       await espera(200);
       await pronta(nome);
       const alvo = sel ? p.locator(sel).last() : null, caixa = alvo ? await alvo.boundingBox() : { x: 0, y: 0, ...p.viewportSize() }, arquivo = path.join(pasta, nome + ".jpg");
@@ -95,8 +96,13 @@ const ROTEIROS = {
     await j.toca('.produto:has-text("Café com leite")'); await j.toca('.produto:has-text("Sonho de creme")'); await j.toca('.produto:has-text("Queijo mussarela")'); await p.keyboard.type("0,25"); await p.keyboard.press("Enter"); await j.espera(300);
     await j.tamanho(1024, 724); await p.evaluate(() => { document.querySelector(".vitrine").scrollTop = 0; }); await j.foto("vender", null, [[".balcao .busca", "Busca por nome, código ou leitor"], ['.produto:has-text("Sonho de creme")', "Produto em promoção"], ['[aria-label="Últimas vendas"]', "Relógio: últimas vendas", "cima"], ['[aria-label="Deixar este cupom em espera"]', "Pausa: deixa o cupom em espera", "cima"], ['.comanda [aria-label^="Mais um Pão"]', "Mais e menos", "direita"], [".cobrar", "Cobrar", "dentro"]]); await j.tamanho(...JANELA);
     await p.keyboard.press("F2"); await j.espera(300); await j.toca('.forma:has-text("Dinheiro")'); await p.keyboard.type("50"); await j.espera(200); await j.foto("troco", "dialog[open]"); await j.fecha();
-    await j.tamanho(900, 560); await j.ir("caixa"); await j.toca('#tela button:has-text("Fechar caixa")'); await p.keyboard.type("310"); await j.espera(150); await j.foto("fechar", "dialog[open]"); await j.fecha();
+    await j.tamanho(900, 560); await j.ir("caixa");
     await j.toca('#tela tbody tr:has-text("A-4167")'); await j.toca('dialog button:has-text("Cancelar venda")'); await j.foto("autorizar", "dialog[open]"); await j.fecha();
+    await j.toca('#tela button:has-text("Sangria")'); await p.keyboard.type("150"); await j.escreve("Motivo", "Depósito no banco"); await j.escreve("Senha", await p.evaluate(() => Padaria.entrada.SENHA_EXEMPLO)); await j.tamanho(620, 760); await j.foto("sangria", "dialog[open]"); await j.fecha();
+    /* o dia inteiro: conta certo, fecha, deixa na gaveta e abre de novo */
+    await j.tamanho(900, 560); await j.toca('#tela button:has-text("Fechar o caixa")'); await p.keyboard.type(await p.evaluate(async () => Padaria.util.valor((await Padaria.app.D.resumoCaixa(Padaria.app.D.caixaAberto())).esperado))); await j.espera(150); await j.foto("fechar", "dialog[open]");
+    await j.toca('dialog[open] .botao-principal'); await j.toca('dialog[open] .botao-principal'); await p.waitForSelector('dialog[open]:has-text("Caixa fechado")'); await j.foto("fechado", "dialog[open]"); await j.toca('dialog[open] button:has-text("Deixar na gaveta")');
+    await j.toca('#tela button:has-text("Abrir o caixa")'); await j.toca('dialog[open] .elo'); await j.foto("abrir", "dialog[open]"); await j.toca('dialog[open] .botao-principal');
     await j.ir("estoque"); await j.toca('#tela button:has-text("Produção")'); await j.tamanho(...JANELA); await por(j, "Pão francês", "150"); await j.foto("producao", "dialog[open]"); await j.fecha();
     await j.tamanho(1100, 640); await j.ir("etiquetas"); await j.foto("etiquetas");
   },
@@ -107,7 +113,9 @@ const ROTEIROS = {
     await j.toca('#tela button:has-text("Promoção")'); await j.tamanho(...JANELA); await por(j, "Pão de queijo", ""); await por(j, "Croissant de manteiga", ""); await p.locator("dialog[open]").getByLabel("Desconto em %").fill("20"); await j.toca('dialog button:has-text("Aplicar")'); await j.escreve("Começa em", "2026-12-28"); await j.escreve("Vai até", "2027-01-03"); await j.foto("promocao", "dialog[open]"); await j.fecha();
     await j.tamanho(1100, 660); await j.ir("etiquetas"); await j.toca('.etiquetar-tipo label:has-text("Promoção")'); await j.foto("plaquinha");
     await j.tamanho(900, 440); await j.ir("estoque"); await p.waitForSelector("#tela .tabela"); await j.foto("estoque"); await j.tamanho(900, 560); await j.ir("financeiro/clientes"); await j.foto("clientes"); await j.tamanho(900, 690); await j.ir("relatorios"); await j.foto("relatorio");
-    await j.tamanho(900, 560); await j.ir("usuarios"); await j.foto("usuarios"); await j.toca('#tela button:has-text("Novo usuário")'); await p.fill("dialog input >> nth=0", "João Pereira"); await j.espera(200); await j.toca('dialog button:has-text("Criar acesso")'); await p.waitForSelector(".codigo-grande"); await j.espera(300); await j.foto("codigo", "dialog[open]");
+    await j.tamanho(900, 640); await j.ir("caixa"); await j.toca('#tela button:has-text("Sangria")'); await p.keyboard.type("100"); await j.escreve("Motivo", "Cofre"); await j.escreve("Senha", await p.evaluate(() => Padaria.entrada.SENHA_EXEMPLO)); await j.toca('dialog[open] .botao-principal'); await p.waitForSelector("dialog[open]", { state: "detached" }); await j.foto("caixa");
+    await j.tamanho(1000, 730); await j.ir("escala"); await j.foto("escala"); await j.toca('#tela .escala tbody tr:has-text("Beatriz") td:nth-child(5) button'); await j.toca('dialog[open] label:has-text("Trocar com")'); await j.tamanho(620, 760); await j.foto("mudar-dia", "dialog[open]"); await j.fecha();
+    await j.tamanho(900, 610); await j.ir("funcionarios"); await j.foto("funcionarios"); await j.tamanho(900, 560); await j.toca('#tela button:has-text("Cadastrar pessoa")'); await j.escreve("Nome", "Camila Reis"); await j.escreve("Função", "Atendente"); await j.toca('dialog[open] .botao-principal'); await p.waitForSelector(".codigo-grande"); await j.espera(300); await j.foto("codigo", "dialog[open]");
   },
   async instalacao(j) {
     const { p } = j;
@@ -120,6 +128,7 @@ const ROTEIROS = {
     await j.tamanho(620, 700); await p.locator(".convite").scrollIntoViewIfNeeded(); await j.foto("qr", ".cartao:has(.convite)");
   },
   async celular(j) { await j.exemplo(); await j.quem(""); await j.toca('.porta button:has-text("Ana Souza")'); await j.foto("entrar"); await j.quem("ana"); await j.ir("vender"); await j.toca('.produto:has-text("Café com leite")'); await j.toca('.produto:has-text("Pão de leite")'); await j.fecha(); await j.foto("bolso");
+    await j.tamanho(390, 900); await j.ir("escala"); await j.foto("minha-escala"); await j.tamanho(390, 760);
     await j.ir("encomendas"); await j.tamanho(390, 1010); await j.toca('button:has-text("Nova encomenda")'); await j.escreve("Cliente", "Dona Lúcia"); await j.escreve("Dia da entrega", "2026-12-31"); await j.escreve("Hora", "17:00"); await por(j, "Bolo de chocolate inteiro", "1"); await j.escreve("Observação", "Escrever no bolo: Feliz 2027"); await j.escreve("Sinal já pago", "20"); await j.foto("encomenda", "dialog[open]");
   },
   async iphone(j) {
@@ -169,7 +178,7 @@ function compor({ qual, fotos, paginas, quando }) {
     const blocos = Array.from(c.children);
     x.c.forEach((b, k) => { if (!b.lado) return; const g = h("div", { class: "ao-lado" }); blocos[k].before(g); g.append(...blocos.slice(k, k + 1 + b.lado)); });
     Array.from(c.children).forEach((e) => { if (!e.matches(".foto-janela, .foto-cel")) return; const antes = e.previousElementSibling; if (antes && antes.matches(".fotos")) antes.append(e); else { const g = h("div", { class: "fotos" }); e.before(g); g.append(e); } });
-    return h("section", { class: "parte", id: "p-" + x.id }, // o "p-" evita os nomes que o estilo do aplicativo já usa
+    return h("section", { class: ["parte", x.pdf && "parte-" + x.pdf], id: "p-" + x.id }, // o "p-" evita os nomes que o estilo do aplicativo já usa
        h("header", null, icone(x.i), h("div", null, h("h2", null, M.titulo(x)), h("p", null, x.r))), c);
   };
   const linha = (t) => h("p", null, h("span", null, t), h("i"));

@@ -265,7 +265,7 @@
       case "lancamento.excluir": return "Exclusão de conta";
       case "caixa": return "Abertura do caixa, em " + U.dataHora(op.caixa.abertura);
       case "caixa.mov": return op.mov.tipo + " de " + U.dinheiro(op.mov.valor);
-      case "caixa.fechar": return "Fechamento do caixa, em " + U.dataHora(op.fim.fechamento);
+      case "caixa.fechar": return "Fechamento do caixa com " + U.dinheiro(op.fim.contado) + " na gaveta, em " + U.dataHora(op.fim.fechamento);
       case "escala": return "Escala de " + de;
       case "usuario": return "Cadastro de " + de;
       case "usuario.senha": return "Senha de " + de;
@@ -276,6 +276,13 @@
   /* venda recusada segura também o fiado e o sinal que dependem dela: resolver uma resolve todos */
   const comEste = (x) => (x.junto && x.junto.length ? " Junto com este registro: " + U.juntar(x.junto.map(descrever)) + "." : "");
   const autor = (op) => { const u = P.app.D.est.usuarios.get(op.quem); return u ? u.nome : ""; };
+  /* O que outro aparelho já resolveu: o mesmo caixa fechado lá, a mesma conta já quitada. Mandar de novo daria na mesma
+     recusa. Se a conta voltar a ficar em aberto, o botão volta. */
+  function jaResolvido(op) {
+    const E = P.app.D.est, l = op.lancamento || {};
+    if (op.op === "caixa.fechar") return !!(E.caixas.get(op.alvo) || {}).fechamento;
+    return op.op === "lancamento" && !!l.pago && !!op.de && op.de.pago === false && !!(E.financeiro.get(l.id) || {}).pago;
+  }
 
   function daPlanilha(lugar) {
     const A = P.app, D = A.D, S = A.S;
@@ -357,7 +364,7 @@
           S.mensagem && recado(S.situacao === "erro" ? "critico" : "alerta", "circle-alert", S.mensagem),
           h("p", null, n ? U.plural(n, "registro espera envio", "registros esperam envio") + "." : "Nada esperando envio."))],
         { acoes: [pl.url && h("a", { class: "botao botao-pequeno", href: pl.url, target: "_blank", rel: "noopener noreferrer" }, icone("sheet"), h("span", null, "Abrir planilha")), botao("Sincronizar", { classe: "botao-pequeno", icone: "refresh-cw", desligado: S.situacao === "enviando", ao: acao(async () => { if (await S.agora()) aviso("Planilha em dia."); }) })].filter(Boolean) }),
-        D.problemas.length > 0 && ui.cartao("Registros recusados", h("ul", { class: "lista-linhas lista-quebra" }, D.problemas.map((x, k) => h("li", null, h("div", null, h("strong", null, descrever(x.op) + (autor(x.op) ? ", por " + autor(x.op) : "")), h("small", null, U.dataHora(x.data) + ". " + x.motivo + comEste(x))), x.op.op !== "usuario.senha" && botao(D.sessao ? "Autorizar e enviar" : "Tentar de novo", { classe: "botao-pequeno", ao: acao(async () => { await D.resolverProblema(k, true); await S.agora(); }) }), botao("Descartar", { classe: "botao-pequeno", ao: acao(async () => { if (await ui.confirmar({ titulo: "Descartar este registro?", texto: descrever(x.op) + "." + comEste(x) + " Não vai para a planilha e não volta.", sim: "Descartar", perigo: true })) await D.resolverProblema(k, false); }) })))), { sub: "A planilha não aceitou estes registros: o perfil de quem fez não permite, ou algo foi apagado nela. Ao autorizar, o seu nome fica no histórico junto com o de quem fez." }),
+        D.problemas.length > 0 && ui.cartao("Registros recusados", h("ul", { class: "lista-linhas lista-quebra" }, D.problemas.map((x, k) => h("li", null, h("div", null, h("strong", null, descrever(x.op) + (autor(x.op) ? ", por " + autor(x.op) : "")), h("small", null, U.dataHora(x.data) + ". " + x.motivo + (jaResolvido(x.op) ? " Vale o que chegou primeiro: confira o dinheiro e descarte este." : "") + comEste(x))), x.op.op !== "usuario.senha" && !jaResolvido(x.op) && botao(D.sessao ? "Autorizar e enviar" : "Tentar de novo", { classe: "botao-pequeno", ao: acao(async () => { await D.resolverProblema(k, true); await S.agora(); }) }), botao("Descartar", { classe: "botao-pequeno", ao: acao(async () => { if (await ui.confirmar({ titulo: "Descartar este registro?", texto: descrever(x.op) + "." + comEste(x) + " Não vai para a planilha e não volta.", sim: "Descartar", perigo: true })) await D.resolverProblema(k, false); }) })))), { sub: "A planilha não aceitou estes registros, e o motivo está em cada um. Ao autorizar, o seu nome fica no histórico junto com o de quem fez." }),
         D.aparelhos.length > 0 && ui.cartao("Aparelhos ligados", ui.tabela({ legenda: "Aparelhos", densa: true, linhas: D.aparelhos, colunas: [{ t: "Aparelho", v: (a) => [a.nome, a.id === D.aparelho.id && h("small", null, "este")] }, { t: "Vendas com a letra", v: (a) => a.letra }, { t: "Visto em", n: true, v: (a) => U.dataHora(a.visto) }] })));
     }
     const desenhar = () => {

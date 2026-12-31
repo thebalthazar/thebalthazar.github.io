@@ -1,6 +1,6 @@
 # Padaria
 
-Registro de vendas, estoque, margem e caixa para padaria. Abre no navegador do Windows, do Android e do iPhone, instala como aplicativo, vende sem internet e usa uma planilha do Google Drive como base de dados. Cada pessoa entra com usuário e senha, e toda alteração fica registrada com o nome de quem fez. Não tem servidor nem mensalidade.
+Registro de vendas, estoque, margem, caixa e escala da equipe para padaria. Abre no navegador do Windows, do Android e do iPhone, instala como aplicativo, vende sem internet e usa uma planilha do Google Drive como base de dados. Cada pessoa entra com usuário e senha, e toda alteração fica registrada com o nome de quem fez. Não tem servidor nem mensalidade.
 
 ## Manuais
 
@@ -18,7 +18,7 @@ São três peças, todas gratuitas: a página da padaria entrega o aplicativo, c
 3. **Criar a padaria.** Abra o endereço, toque em "Começar a minha padaria" e informe o nome da casa, o seu nome, o usuário e a senha. Quem cria é o primeiro administrador. Anote o código de recuperação que aparece em seguida.
 4. **Ligar a planilha.** Em Ajustes > Planilha, o passo a passo é feito uma vez só, no computador.
 5. **Instalar nos outros aparelhos.** Aponte a câmera para o QR code de Ajustes > Planilha. O aplicativo mostra o caminho de cada aparelho.
-6. **Cadastrar as pessoas.** No menu Usuários, crie um acesso por pessoa. O aplicativo dá um código de primeiro acesso, e a pessoa escolhe a própria senha ao entrar.
+6. **Cadastrar os funcionários.** No menu Funcionários, cadastre cada pessoa, com o acesso, o horário e se pode fazer sangria. O aplicativo dá um código de primeiro acesso, e a pessoa escolhe a própria senha ao entrar.
 7. **Conferir antes da primeira venda.** Custo dos produtos, margem mínima, taxas da maquininha, chave Pix, impressora, contagem inicial e saldo de partida do fluxo de caixa.
 
 O passo a passo com fotos está no manual do administrador.
@@ -47,10 +47,11 @@ Também funciona aberto direto da pasta (`index.html`), em um computador só, se
 | Produtos | Preço, descrição, custo, margem calculada, preço sugerido, margem mínima própria, estoque mínimo, promoção com começo e fim, ficha técnica, validade e histórico de preços |
 | Etiquetas | Preço de vitrine, plaquinha de promoção em outra cor e etiqueta de embalado, com escolha dos produtos, da quantidade, do tamanho e da cor |
 | Estoque | Posição, entrada de compra com custo médio, produção que baixa os ingredientes, perda, contagem, o que está perto de vencer, lista de compras |
-| Caixa | Abertura, sangria, suprimento, despesa paga com o dinheiro da gaveta, fiado recebido no balcão, conferência no fechamento (quem é Usuário conta o dinheiro antes de ver quanto deveria haver) |
+| Caixa | Abertura com o dinheiro contado na gaveta, sangria com a senha de quem retira, suprimento, despesa paga na hora, fiado recebido no balcão e fechamento: com quanto começou, o que entrou, o que saiu, com quanto terminou e a diferença (quem é Usuário conta o dinheiro antes de ver quanto deveria haver) |
 | Financeiro | Contas a pagar e a receber, repetição mensal, fiado, clientes com limite próprio |
 | Relatórios | Resultado, fluxo de caixa com previsão, mais vendidos e quanto produzir, estoque, vendas (também por pessoa) e alterações, para imprimir, salvar em PDF ou exportar |
-| Usuários | Pessoas, perfis, código de primeiro acesso, o que cada perfil faz e o tempo de tela parada |
+| Funcionários | Cadastro, acesso, permissão de sangria, horário de trabalho, código de primeiro acesso, o que cada acesso faz e o tempo de tela parada |
+| Escala | Quem trabalha em cada dia, com troca, folga, férias e falta, avisos de jornada e a folha da semana ou do mês para o mural |
 | Ajustes | Dados e logo da casa, margem e limite de fiado, pagamentos, impressora, planilha, cópia de segurança |
 | Ajuda | Os dois manuais. O do administrador só abre para quem é administrador |
 
@@ -59,28 +60,44 @@ Também funciona aberto direto da pasta (`index.html`), em um computador só, se
 | | Usuário | Administrador |
 | --- | --- | --- |
 | Vender, imprimir e reimprimir o cupom | Sim | Sim |
-| Abrir, movimentar e fechar o caixa do aparelho | Sim | Sim |
+| Abrir e fechar o caixa, e colocar troco | Sim | Sim |
 | Lançar produção e perda | Sim | Sim |
-| Anotar e receber fiado, pagar despesa miúda da gaveta | Sim | Sim |
+| Anotar e receber fiado | Sim | Sim |
 | Anotar, mudar e entregar encomenda | Sim | Sim |
 | Imprimir etiquetas e plaquinhas | Sim | Sim |
+| Ver a escala | Sim | Sim |
+| Fazer sangria ou pagar despesa com o dinheiro da gaveta | Se tiver permissão | Sim |
 | Desconto abaixo da margem mínima, fiado acima do limite | Com autorização | Sim |
 | Cancelar venda, devolver uma parte, cancelar encomenda que tem sinal | Com autorização | Sim |
 | Compra e contagem de estoque | Com autorização | Sim |
 | Ver custos, margem, financeiro e relatórios | Não | Sim |
 | Mudar preços, promoções, produtos e limite de fiado | Não | Sim |
-| Usuários, ajustes, planilha e cópia | Não | Sim |
+| Funcionários, horários, ajustes, planilha e cópia | Não | Sim |
 
-"Com autorização" pede, na hora, a senha de um administrador, e os dois nomes ficam registrados.
+"Com autorização" pede, na hora, a senha de um administrador, e os dois nomes ficam registrados. A sangria pede sempre a senha de quem retira, mesmo de quem já entrou. Há ainda quem fica "Sem acesso": está no cadastro e na escala, e não entra no aplicativo.
 
-- **Tela parada.** Depois de 15 minutos sem uso, o aparelho pede a senha de novo. O tempo muda no menu Usuários.
-- **Senha esquecida, Usuário.** Um administrador dá um código novo no menu Usuários.
+- **Tela parada.** Depois de 15 minutos sem uso, o aparelho pede a senha de novo. O tempo muda no menu Funcionários.
+- **Senha esquecida, Usuário.** Um administrador dá um código novo no menu Funcionários.
 - **Senha esquecida, administrador.** Na tela de entrada, "Esqueci a senha" aceita o código de recuperação, que aparece uma vez só, quando a pessoa cria a senha dela. Se outra pessoa der um código de acesso novo, o de recuperação antigo deixa de valer e vem outro. Sem ele, a planilha tem o menu Padaria > Recuperar o acesso de um administrador.
-- **Alguém saiu da equipe.** Desligue o acesso no menu Usuários. O que a pessoa fez continua no histórico.
+- **Alguém saiu da equipe.** No menu Funcionários, desligue "Trabalha na padaria". A pessoa perde o acesso e sai da escala, e o que fez continua no histórico.
 
 ## O que fica registrado
 
-Relatórios > Alterações mostra o que mudou, o valor antes e depois, quem fez, quando, em que aparelho e quem autorizou. Entram preços, promoções e cadastro de produtos, compra, contagem, produção e perda, contas, caixa, encomendas, clientes, cancelamentos, devoluções, descontos abaixo da margem, fiado acima do limite, usuários e ajustes. A venda comum não aparece ali porque já leva o nome de quem vendeu. O que for mudado à mão na planilha entra com o nome "Planilha".
+Relatórios > Alterações mostra o que mudou, o valor antes e depois, quem fez, quando, em que aparelho e quem autorizou. Entram preços, promoções e cadastro de produtos, compra, contagem, produção e perda, contas, abertura, fechamento e sangria do caixa, encomendas, clientes, cancelamentos, devoluções, descontos abaixo da margem, fiado acima do limite, funcionários, escala e ajustes. A venda comum não aparece ali porque já leva o nome de quem vendeu. O que for mudado à mão na planilha entra com o nome "Planilha".
+
+## Caixa
+
+Um caixa vai de uma contagem a outra. Quem abre conta o dinheiro que está na gaveta, e é com ele que o caixa começa. Quem fecha conta de novo, e o sistema compara com o que deveria haver: começou com, mais vendas em dinheiro, suprimento e fiado recebido, menos sangria e contas pagas.
+
+- **Uma gaveta, mais de um aparelho.** O segundo aparelho pergunta qual gaveta usa. Na mesma gaveta, todos vendem no mesmo caixa.
+- **Sangria.** Pede a senha de quem retira. Pode quem é administrador e quem tem a permissão no cadastro. A planilha confere a senha e a permissão antes de aceitar.
+- **Registro que chega depois.** O aparelho que estava sem internet pode entregar uma venda de um caixa já fechado. A planilha refaz quanto deveria haver, não muda o que foi contado e deixa "Refez a conta" no histórico.
+
+## Escala
+
+O horário de costume fica no cadastro da pessoa, e a escala de todas as semanas sai dele. Na tela Escala só se marca o que foge do costume. Os avisos de horas, folgas, domingos e descanso não proíbem nada. Os números usados são 42 horas e duas folgas por semana desde 16/12/2026, e 40 horas a partir de 16/12/2027 ([Emenda Constitucional 141](https://www.planalto.gov.br/ccivil_03/constituicao/emendas/emc/emc141.htm)). O limite de horas pode ser mudado na tela, porque o acordo do sindicato pode dizer outra coisa. Confirme com a contabilidade. Onde há trabalho aos domingos, a [escala do mês precisa ficar à vista da equipe](https://www.gov.br/trabalho-e-emprego/pt-br/assuntos/escala-5x2), e a tela a imprime em uma folha.
+
+A escala mostra o combinado e não é registro de ponto. O cadastro não pede CPF, salário nem atestado.
 
 ## Pão por unidade ou por peso
 
@@ -93,7 +110,7 @@ Cada produto tem a própria unidade de venda: `un`, `kg` ou outra. Para vender p
 | Aba | Quem alimenta |
 | --- | --- |
 | Produtos, Financeiro, Clientes, Formas de pagamento, Categorias, Configurações | O aplicativo ou a mão |
-| Usuários | O aplicativo. A mão, só o nome, o perfil e se está ativo |
+| Funcionários | O aplicativo. A mão, tudo menos o horário e as mudanças na escala |
 | Vendas, Itens vendidos, Encomendas, Movimentos, Caixa, Alterações | Só o aplicativo. Consulte e filtre à vontade, mas não edite |
 
 - Para cadastrar pela planilha, preencha uma linha nova em Produtos. Código e identificação são criados na próxima sincronização.
@@ -110,9 +127,9 @@ Depois que existe um administrador, cada operação vai assinada por quem fez. O
 
 Em três casos a planilha aceita e marca, em vez de recusar, porque o fato já aconteceu no balcão: desconto abaixo da margem, fiado acima do limite e encomenda combinada abaixo da margem, quando o aparelho não pediu a senha. O histórico mostra que não houve autorização.
 
-Um aparelho que ficou sem internet pode entregar registros assinados com uma senha que já mudou, ou de quem já saiu da equipe. Nesse caso só entra o trabalho do balcão: venda, estoque, caixa, fiado e encomenda. Preço, cadastro, usuários, contas e ajustes precisam da senha de hoje. O que a planilha recusa fica guardado no aparelho, com o motivo, e um administrador autoriza ou descarta.
+Um aparelho que ficou sem internet pode entregar registros assinados com uma senha que já mudou, ou de quem já saiu da equipe. Nesse caso só entra o trabalho do balcão: venda, estoque, caixa, fiado e encomenda. Preço, cadastro, funcionários, escala, contas e ajustes precisam da senha de hoje. O que a planilha recusa fica guardado no aparelho, com o motivo, e um administrador autoriza ou descarta.
 
-Cada aparelho tem o próprio caixa e uma letra na numeração das vendas (A-0001, B-0001), por isso dois podem vender ao mesmo tempo sem repetir número.
+Cada aparelho tem uma letra na numeração das vendas (A-0001, B-0001), por isso dois podem vender ao mesmo tempo sem repetir número. A mesma conta recebida em dois aparelhos, um deles sem internet, entra uma vez só: vale a primeira, e a segunda espera um administrador.
 
 ## Segurança
 
@@ -120,7 +137,7 @@ Cada aparelho tem o próprio caixa e uma letra na numeração das vendas (A-0001
 - Se o link vazar, ou se alguém que usava o próprio celular sair da equipe, use Ajustes > Planilha > Trocar chave ou endereço e refaça o convite nos outros aparelhos. As vendas que esperam envio não se perdem.
 - Cada aparelho guarda uma cópia dos dados para funcionar sem internet. Quem é Usuário não vê custo nem relatório na tela, mas quem entende de computador consegue ler o que está no próprio aparelho. Ligue só aparelhos de confiança.
 - Quem abre a planilha pelo Google passa por fora do aplicativo. Compartilhe a planilha só com quem administra.
-- A planilha confere quem fez e o que a pessoa pode fazer. Duas coisas ela recebe como o aparelho informou: de qual aparelho veio o registro e quanto deveria haver na gaveta no fechamento.
+- A planilha confere quem fez e o que a pessoa pode fazer, e refaz a conta de cada fechamento com as vendas de todos. Uma coisa ela recebe como o aparelho informou: de qual aparelho veio o registro.
 - Troque senhas com internet. Sem ela, o dado que a planilha usa para conferir a assinatura nova espera guardado no aparelho até ele se conectar.
 - A chave fica no código da planilha e nos aparelhos ligados. Ela nunca entra neste repositório, que é público, nem na página da padaria.
 - Sem a planilha ligada, os dados existem só no aparelho: baixe uma cópia toda semana em Ajustes > Aparelho. Em um aparelho novo, a primeira tela tem "Restaurar uma cópia".
@@ -147,7 +164,7 @@ Serve o leitor que funciona como teclado, com ou sem fio, sem nada para configur
 - A etiqueta do embalado traz descrição, data e validade. Ela não substitui a rotulagem obrigatória, como lista de ingredientes e alergênicos.
 - A validade é por lote de entrada, e a conta supõe que o que chegou primeiro saiu primeiro.
 - Cada aparelho recebe os últimos 400 dias de vendas ao ser ligado. O histórico completo fica na planilha.
-- Não controla ponto nem folha de pagamento.
+- Não registra ponto nem calcula folha de pagamento.
 - Em conta de empresa (Google Workspace), a administração pode bloquear a opção "Qualquer pessoa" na publicação. Nesse caso, crie a planilha em uma conta comum.
 
 ## Mexer no código
@@ -158,7 +175,7 @@ Sem dependências e sem etapa de compilação.
 - `assets/dados.js`, `assets/banco.js`, `assets/sincronia.js`: cópia local, fila e conversa com a planilha.
 - `assets/senha.js`, `assets/acesso.js`: senha, assinatura, sessão e pessoas.
 - `assets/ui.js`, `assets/util.js`: janelas, campos e tabelas, e o que reconhece o leitor de código de barras.
-- `assets/telas/`: uma tela por arquivo. `entrar.js` é a porta, `equipe.js` o menu Usuários, `instalar.js` o caminho de instalação de cada aparelho e `comum.js` o que mais de uma tela usa.
+- `assets/telas/`: uma tela por arquivo. `entrar.js` é a porta, `equipe.js` o menu Funcionários, `escala.js` a escala, `instalar.js` o caminho de instalação de cada aparelho e `comum.js` o que mais de uma tela usa.
 - `assets/manual.js`: o texto dos dois manuais. Vira a tela Ajuda e os PDFs.
 - `assets/logo.js`: apara, reduz e converte a imagem da logo.
 - `assets/impressao.js`: cupom, A4, etiquetas e ESC/POS.

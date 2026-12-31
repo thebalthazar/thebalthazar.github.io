@@ -16,15 +16,19 @@ body.livro { height: auto; overflow: visible; background: #fff; line-height: 1.5
 /* índice */
 .indice h2, .parte > header h2 { font-family: var(--preco); font-weight: 700; font-size: 25pt; line-height: 1.05; }
 .indice ol { margin-top: 7mm; } .indice li { border-top: 0.25mm solid var(--fio); break-inside: avoid; } .indice li:last-child { border-bottom: 0.25mm solid var(--fio); }
-.indice a { display: grid; grid-template-columns: 7mm minmax(0, 1fr) auto; gap: 3.5mm; align-items: center; padding: 1.85mm 0; color: inherit; text-decoration: none; } .indice .icone { color: var(--caramelo); width: 5.5mm; height: 5.5mm; }
+.indice a { display: grid; grid-template-columns: 7mm minmax(0, 1fr) auto; gap: 3.5mm; align-items: center; padding: 1.4mm 0; color: inherit; text-decoration: none; } .indice .icone { color: var(--caramelo); width: 5.5mm; height: 5.5mm; }
 .indice strong { display: block; font-size: 11pt; line-height: 1.25; } .indice small { display: block; color: var(--tinta-2); font-size: 9pt; line-height: 1.35; } .indice a > b { font-family: var(--preco); font-size: 15pt; }
 
 /* uma parte só divide a folha com outra quando cabe inteira: ninguém vira a página no meio de um passo a passo curto */
-.parte { break-inside: avoid; } .parte + .parte, .indice + .parte { margin-top: 13mm; }
+.parte { break-inside: avoid; } .parte-solta { break-inside: auto; } .parte + .parte, .indice + .parte { margin-top: 13mm; }
 .parte > header { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4.5mm; align-items: center; border-bottom: 0.6mm solid var(--cafe); padding-bottom: 4mm; margin-bottom: 6mm; break-after: avoid; } .parte > header .icone { width: 12mm; height: 12mm; padding: 2.4mm; border-radius: 3mm; background: var(--etiqueta); color: var(--cafe); } .parte > header p { color: var(--tinta-2); margin-top: 1mm; }
 .livro .manual { display: block; } .livro .manual > * + * { margin-top: 4mm; } .livro .manual > p, .livro .manual li p, .livro .manual-lista, .livro .manual .recado { max-width: none; } .livro .manual h3 { font-size: 12.5pt; margin-top: 7mm; break-after: avoid; } .livro .manual > .ao-lado { margin-top: 7mm; } .livro .manual > .ao-lado:first-child { margin-top: 0; } .livro .manual > h3:first-child { margin-top: 0; }
 .livro .passo-a-passo { display: block; break-inside: avoid; } .livro .passo-a-passo > li { min-height: 1.75rem; padding-top: 0.15rem; } .livro .passo-a-passo > li::before { top: 0; } .livro .passo-a-passo > li + li { margin-top: 2mm; } .livro .manual-lista { display: block; } .livro .manual-lista li + li { margin-top: 1.6mm; } .livro .manual-lista li { break-inside: avoid; }
 .livro .recado { break-inside: avoid; } .livro .tabela-caixa { overflow: visible; break-inside: avoid; } .livro .manual .tabela { font-size: inherit; } .livro .tabela tr { break-inside: avoid; } .livro .tabela thead { display: table-header-group; } .livro .manual .tabela tbody th { width: 34%; } .livro .manual .tabela tbody th:nth-last-child(3) { width: 22%; } .livro .manual .perfis .tabela tbody th { width: 52%; }
+
+/* a folha para deixar à vista no balcão: poucas linhas, para ler de longe */
+.livro .parte-cartaz .passo-a-passo > li { font-size: 16pt; line-height: 1.4; padding: 0 0 0 16mm; min-height: 11mm; } .livro .parte-cartaz .passo-a-passo > li + li { margin-top: 8mm; }
+.livro .parte-cartaz .passo-a-passo > li::before { width: 11mm; height: 11mm; font-size: 15pt; } .livro .parte-cartaz .manual { margin-top: 12mm; } .livro .parte-cartaz .recado { margin-top: 14mm; font-size: 12pt; }
 
 /* fotos */
 .foto { break-inside: avoid; margin-inline: auto; } .foto-caixa { position: relative; border: 0.3mm solid var(--fio-forte); border-radius: 2mm; } .foto-caixa img { display: block; width: 100%; border-radius: 1.8mm; } .foto-cel .foto-caixa { border: 1.1mm solid var(--cafe); border-radius: 5mm; } .foto-cel .foto-caixa img { border-radius: 4mm; }
