@@ -181,7 +181,7 @@
     function parado() {
       const u = D.ultimoFechamento(), tem = u ? COMUM.naGaveta(u) : 0, tirou = u ? U.r2(u.contado - tem) : 0;
       return h("div", { class: ["colunas-2", "caixa-parado"] },
-        ui.cartao(null, h("div", { class: "caixa-convite" }, icone("lock"), h("h2", null, "O caixa está fechado"), h("p", null, C.semCaixa()), botao("Abrir o caixa", { tipo: "principal", icone: "lock-open", ao: abrir }))),
+        ui.cartao(null, C.conviteDoCaixa(abrir)),
         u && ui.cartao("Último fechamento", h("div", null, linha("Terminou com", U.dinheiro(u.contado)), tirou > 0 && linha("Retirado depois de fechar", U.dinheiro(-tirou)), linha("Está na gaveta", U.dinheiro(tem), "forte"), tem > 0 && h("div", { class: "acoes-form" }, botao("Retirar dinheiro", { classe: "botao-pequeno", icone: "arrow-up", ao: acao(() => mexer(D.ultimoFechamento(), "Sangria")) }))),
           { sub: C.quando(u.fechamento).replace(/^./, (x) => x.toUpperCase()) + ", por " + (u.fechou || u.operador) }));
     }
@@ -202,21 +202,21 @@
       const r = c ? await D.resumoCaixa(c) : null, vendas = c ? (await D.vendas(c.abertura, U.hoje())).filter((v) => v.caixa === c.id).reverse() : [];
       if (!vivo || eu !== vez) return;
       const emDinheiro = new Set(adm ? [] : vendas.flatMap((v) => v.pagamentos.filter((x) => x.tipo === "Dinheiro").map((x) => x.forma)));
-      const deFora = caixas.some((x) => COMUM.gavetaDe(x) !== D.aparelho.id || x.aparelhoId !== D.aparelho.id);
+      const escolher = !!C.deFora(), outraGaveta = caixas.some((x) => COMUM.gavetaDe(x) !== D.aparelho.id || x.aparelhoId !== D.aparelho.id);
       trocar(pagina,
-        h("header", { class: "topo" }, h("h1", null, "Caixa ", c ? ui.selo("Aberto", "bom", "lock-open") : ui.selo("Fechado", "", "lock")), h("div", { class: "topo-acoes" }, c ? [botao("Sangria", { icone: "arrow-up", dica: "Retirar dinheiro da gaveta, com senha", ao: acao(() => mexer(atual(), "Sangria")) }), botao("Suprimento", { icone: "arrow-down", dica: "Colocar dinheiro na gaveta", ao: acao(() => mexer(atual(), "Suprimento")) }), C.fiados().length > 0 && botao("Receber fiado", { icone: "hand-coins", ao: acao(receberFiado) }), botao("Fechar o caixa", { tipo: "principal", icone: "lock", ao: acao(() => fechar(atual())) })]
+        h("header", { class: "topo" }, h("h1", null, "Caixa ", c ? ui.selo("Aberto", "bom", "lock-open") : !escolher && ui.selo("Fechado", "", "lock")), h("div", { class: "topo-acoes" }, c ? [botao("Sangria", { icone: "arrow-up", dica: "Retirar dinheiro da gaveta, com senha", ao: acao(() => mexer(atual(), "Sangria")) }), botao("Suprimento", { icone: "arrow-down", dica: "Colocar dinheiro na gaveta", ao: acao(() => mexer(atual(), "Suprimento")) }), C.fiados().length > 0 && botao("Receber fiado", { icone: "hand-coins", ao: acao(receberFiado) }), botao("Fechar o caixa", { tipo: "principal", icone: "lock", ao: acao(() => fechar(atual())) })]
           : botao("Últimas vendas", { icone: "history", ao: acao(C.ultimasVendas) }))),
         c ? andando(c, r, adm) : parado(),
         c && h("div", { class: "colunas-2" }, ui.cartao("Recebido por forma de pagamento", r.formas.length ? h("div", null, r.formas.map((f) => linha(f.nome + " (" + f.n + ")", emDinheiro.has(f.nome) ? "a contar" : U.dinheiro(f.valor))), adm && linha(U.plural(r.n, "venda", "vendas") + (r.canceladas ? " e " + U.plural(r.canceladas, "cancelada", "canceladas") : ""), U.dinheiro(r.total), "forte")) : ui.vazio("Nenhuma venda neste caixa ainda.")),
           ui.cartao("Entradas e saídas da gaveta", movimentosDe(c, r) || ui.vazio("Nada além das vendas em dinheiro."))),
         c && ui.cartao("Vendas deste caixa", C.tabelaVendas(vendas, { limite: 15, vazio: "As vendas aparecem aqui." })),
-        outros.length > 0 && ui.cartao("Abertos em outra gaveta", h("ul", { class: "lista-linhas" }, outros.map((x) => h("li", null, icone("monitor-smartphone"), h("div", null, h("strong", null, x.aparelho), h("small", null, "Aberto " + C.quando(x.abertura) + (x.operador ? ", por " + x.operador : ""))), adm && botao("Ver", { classe: "botao-pequeno", ao: acao(() => ver(x)) }), adm && botao("Fechar", { classe: "botao-pequeno", ao: acao(() => fechar(x)) })))), adm ? { sub: "Feche daqui só se aquele aparelho não estiver mais em uso." } : null),
+        outros.length > 0 && ui.cartao("Abertos em outro aparelho", h("ul", { class: "lista-linhas" }, outros.map((x) => h("li", null, icone("monitor-smartphone"), h("div", null, h("strong", null, x.aparelho), h("small", null, "Aberto " + C.quando(x.abertura) + (x.operador ? ", por " + x.operador : ""))), adm && botao("Ver", { classe: "botao-pequeno", ao: acao(() => ver(x)) }), adm && botao("Fechar", { classe: "botao-pequeno", ao: acao(() => fechar(x)) })))), adm ? { sub: "Feche daqui só se aquele aparelho não estiver mais em uso." } : null),
         dias.length > 0 && ui.cartao(adm ? "Aberturas e fechamentos" : "Suas aberturas e fechamentos", ui.tabela({ legenda: "Aberturas e fechamentos do caixa", limite: 15, linhas: dias, aoClicar: (x) => ver(x).catch(ui.erro), colunas: [
           { t: "Dia", v: (x) => [U.dataBR(x.abertura), h("small", null, U.hora(x.abertura) + " às " + U.hora(x.fechamento))] },
           { t: "Abriu e fechou", so: "medio", v: (x) => [x.operador + (x.fechou && x.fechou !== x.operador ? " e " + x.fechou : ""), h("small", null, x.aparelho)] },
           { t: "Vendido", n: true, so: "grande", v: (x) => (x.resumo ? U.dinheiro(x.resumo.total) : "") },
           { t: "Começou com", n: true, v: (x) => U.dinheiro(x.fundo) }, { t: "Terminou com", n: true, v: (x) => [U.dinheiro(x.contado), h("span", { class: "so-celular quebra" }, seloDiferenca(x.diferenca))] }, { t: "Diferença", n: true, so: "medio", v: (x) => seloDiferenca(x.diferenca) }] })),
-        (deFora || D.aparelhos.length > 1) && h("p", { class: "nota" }, icone("wallet"), " Este aparelho usa " + C.nomeGaveta() + ". ", h("button", { type: "button", class: "elo", onclick: acao(() => C.escolherGaveta(true)) }, "Mudar")));
+        !escolher && (outraGaveta || D.aparelhos.length > 1) && h("p", { class: "nota" }, icone("wallet"), " Este aparelho usa " + C.nomeGaveta() + ". ", h("button", { type: "button", class: "elo", onclick: acao(() => C.escolherGaveta(true)) }, "Mudar")));
     }
     desenhar().catch(ui.erro);
     return { atualizar: () => desenhar().catch(ui.erro), sair: () => { vivo = false; } };

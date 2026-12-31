@@ -545,6 +545,7 @@ input:focus-visible, select:focus-visible, textarea:focus-visible, .entrada:focu
 @media screen and (max-width: 600px) {
   .so-medio { display: none; } .so-celular { display: inline; } .so-celular.quebra { display: block; }
   .logo-escolha { grid-template-columns: minmax(0, 1fr); } .logo-previa { width: 100%; }
+  .convite { grid-template-columns: minmax(0, 1fr); gap: 1rem; } .convite-qr { justify-self: center; }
   .tabela :is(th, td):nth-last-child(1 of :not(.so-medio, .so-grande)) { padding-right: 1rem; }
   .vitrine { grid-template-columns: repeat(auto-fill, minmax(8.75rem, 1fr)); gap: 0.5rem; }
   .campos > .campo-4, .campos > .campo-3 { grid-column: span 6; } .campos > .campo-8, .campos > .campo-tudo { grid-column: span 12; }

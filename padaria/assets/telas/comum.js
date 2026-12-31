@@ -2,7 +2,7 @@
 (function (P) {
   "use strict";
   const U = P.util, R = P.regras, ui = P.ui;
-  const { h, trocar, icone, aviso, dialogo, campo } = ui;
+  const { h, trocar, icone, aviso, dialogo, campo, botao } = ui;
   P.telas = P.telas || {};
 
   const SIMBOLO = { Dinheiro: "banknote", Pix: "qr-code", "Cartão": "credit-card", Vale: "ticket", Fiado: "notebook-pen", Sinal: "calendar-clock", Outro: "wallet" };
@@ -256,10 +256,15 @@
   const quando = (data) => { const n = U.diasEntre(U.dia(data), U.hoje()); return (n === 0 ? "hoje" : n === 1 ? "ontem" : "em " + U.dataBR(data).slice(0, 5)) + " às " + U.hora(data); };
   /* Caixa aberto em outro aparelho, enquanto este ainda não disse se usa a mesma gaveta */
   const deFora = () => { const D = P.app.D; return (!D.gaveta && !D.caixaAberto() && D.caixasAbertos()[0]) || null; };
-  /* O que dizer enquanto não há caixa aberto aqui */
+  /* O que dizer enquanto não há caixa aberto aqui: ou está mesmo fechado, ou falta dizer de qual gaveta é este aparelho */
   function semCaixa() {
     const x = deFora();
-    return x ? "Em “" + x.aparelho + "” ele já está aberto, por " + x.operador + ". Falta dizer se este aparelho usa a mesma gaveta de dinheiro." : "Conte o dinheiro da gaveta e abra o caixa para começar a vender.";
+    return x ? { figura: "wallet", titulo: "O caixa já está aberto", curto: "Escolha a gaveta", faixa: "Falta escolher a gaveta", botao: "Escolher a gaveta", acao: "Escolher", texto: x.operador + " abriu em “" + x.aparelho + "”, " + quando(x.abertura) + ". Diga se este aparelho usa a mesma gaveta de dinheiro." }
+      : { figura: "lock", titulo: "O caixa está fechado", curto: "Caixa fechado", faixa: "O caixa está fechado", botao: "Abrir o caixa", acao: "Abrir", texto: "Conte o dinheiro da gaveta e abra o caixa para começar a vender." };
+  }
+  function conviteDoCaixa(ao) {
+    const s = semCaixa();
+    return h("div", { class: "caixa-convite" }, icone(s.figura), h("h2", null, s.titulo), h("p", null, s.texto), botao(s.botao, { tipo: "principal", icone: s.figura === "lock" ? "lock-open" : s.figura, ao }));
   }
   /* As gavetas de outros aparelhos, a que está em uso primeiro. O nome é o do aparelho que abriu o caixa por último. */
   function gavetas() {
@@ -351,5 +356,5 @@
     return h("svg", { viewBox: "0 0 " + (n + 8) + " " + (n + 8), role: "img", "aria-label": "QR code", "shape-rendering": "crispEdges" }, h("rect", { width: n + 8, height: n + 8, fill: "#fff" }), h("path", { d, fill: "#000" }));
   };
 
-  P.comum = { SIMBOLO, formasAtivas, procurar, buscaProduto, andarComEnter, quanto, comoPagou, verVenda, cancelarVenda, devolverParte, tabelaVendas, ultimasVendas, quando, semCaixa, nomeGaveta, escolherGaveta, abrirCaixa, fiados, clientes, telefoneDe, feito, frase, nomeDe, variosAparelhos, listaAlteracoes, historicoDe };
+  P.comum = { SIMBOLO, formasAtivas, procurar, buscaProduto, andarComEnter, quanto, comoPagou, verVenda, cancelarVenda, devolverParte, tabelaVendas, ultimasVendas, quando, deFora, semCaixa, conviteDoCaixa, nomeGaveta, escolherGaveta, abrirCaixa, fiados, clientes, telefoneDe, feito, frase, nomeDe, variosAparelhos, listaAlteracoes, historicoDe };
 })((globalThis.Padaria = globalThis.Padaria || {}));

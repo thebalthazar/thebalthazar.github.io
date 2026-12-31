@@ -70,3 +70,13 @@ test("pacote para publicar: leva o aplicativo inteiro, sem testes nem README, e 
   });
   assert.deepEqual(lidos.map((x) => [x[0], x[1].toString("hex")]), itens.map((x) => [x[0], x[1].toString("hex")]));
 });
+
+/* Os outros testes não abrem as telas: uma peça de ui.js usada sem ser declarada só apareceria no balcão, como tela em branco */
+test("cada tela declara as peças de ui.js que usa", () => {
+  const pecas = ["h", "trocar", "icone", "botao", "botaoIcone", "aviso", "acao", "dialogo", "campo"], faltam = [];
+  for (const f of fs.readdirSync(path.join(RAIZ, "assets/telas")).map((x) => "assets/telas/" + x).concat("assets/app.js", "assets/impressao.js")) {
+    const t = ler(f).replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, "").replace(/"(?:[^"\\\n]|\\.)*"/g, '""'), tem = (t.match(/\{ ([^}]*) \} = (?:P\.)?ui[;,]/) || ["", ""])[1].split(/,\s*/);
+    pecas.forEach((x) => { if (new RegExp("(?<![.\\w])" + x + "\\(").test(t) && !tem.includes(x) && !new RegExp("(?:const|let|function) " + x + "\\b|[,({] ?" + x + "(?: =[^=]|[,)])").test(t)) faltam.push(f + ": " + x); });
+  }
+  assert.deepEqual(faltam, []);
+});

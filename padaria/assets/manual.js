@@ -58,7 +58,7 @@
         ["Alguém vai tirar dinheiro da gaveta", "Toque em [[Sangria]]. A próxima parte mostra como."],
         ["Pôr mais troco", "Toque em [[Suprimento]] e escreva o valor."],
         ["Alguém veio pagar o fiado", "Toque em [[Receber fiado]], depois em [[Receber]] ao lado do nome, e escreva quanto a pessoa pagou."],
-        ["O computador e o celular usam a mesma gaveta", "Uma pessoa abre e fecha pelos dois. Quando o outro aparelho perguntar, escolha a mesma gaveta, e as vendas dele entram no mesmo caixa."],
+        ["O computador e o celular usam a mesma gaveta", "Uma pessoa abre e fecha pelos dois. No outro aparelho, toque em [[Escolher a gaveta]] e na opção “A mesma de”. As vendas dele entram no mesmo caixa."],
       ] },
       { foto: "fechar", leg: "A contagem vem antes, sem mostrar quanto deveria haver.", tipo: "janela", mm: 68, lado: 2 },
       { h: "Fechar, no fim do dia" },
@@ -193,7 +193,7 @@
       { cab: ["O que acontece", "O que é"], t: [
         ["Faltou ou sobrou dinheiro", "Toque no fechamento e veja as retiradas e a observação de quem fechou. Procure troco errado, venda sem registro e dinheiro retirado sem sangria."],
         ["“Refez a conta” no histórico", "Um aparelho que estava sem internet entregou depois uma venda daquele caixa. O sistema refaz quanto devia ter. O valor contado não muda."],
-        ["O caixa ficou aberto em um aparelho que não se usa mais", "Em Caixa, na parte [[Abertos em outra gaveta]], toque em [[Fechar]]."],
+        ["O caixa ficou aberto em um aparelho que não se usa mais", "Em Caixa, na parte [[Abertos em outro aparelho]], toque em [[Fechar]]."],
       ] },
       { dica: "Combine um valor fixo para dormir na gaveta. A abertura do dia seguinte fica rápida de conferir." },
     ] },
